@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'CareerPilot_Complete_Project.zip'
+      - 'patches/MainActivity.java'
       - '.github/workflows/android-apk.yml'
 
 permissions:
