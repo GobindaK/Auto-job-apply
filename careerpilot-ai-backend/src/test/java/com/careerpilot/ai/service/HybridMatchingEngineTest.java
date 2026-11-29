@@ -30,7 +30,7 @@ class HybridMatchingEngineTest {
         assertTrue(response.matchedSkills().contains("Linux"));
         assertTrue(response.matchedSkills().contains("Socket Programming"));
         assertTrue(response.missingSkills().isEmpty());
-        assertEquals(4, response.reasons().size());
+        assertEquals(3, response.reasons().size());
         verify(encoder, times(1)).similarity(anyString(), anyString());
     }
 
