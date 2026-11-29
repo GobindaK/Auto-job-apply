@@ -42,7 +42,7 @@ docker build -t careerpilot-ai .
 docker run --rm -p 8080:8080 --env-file .env careerpilot-ai
 ```
 
-Deploy this container to a Java/Docker host. Add secrets in the hosting provider's environment-variable/secret settings, not in the repository. The Android app is not yet wired to a deployed URL; that requires deploying this service and configuring a secure authenticated client connection.
+Deploy this container to a Java/Docker host. Add secrets in the hosting provider's environment-variable/secret settings, not in the repository. The Android app supports a runtime-configured HTTPS backend URL in Profile and requests the shared bearer token on the first AI match. The token is held in app memory only; it is not embedded in the APK or saved to persistent preferences. The OpenAI API key remains exclusively on the backend.
 
 ## Data handling
 
