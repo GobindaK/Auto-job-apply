@@ -39,6 +39,10 @@ public class MainActivity extends Activity {
     Button primaryBtn(String s,Runnable r){Button b=btn(s,r);b.setTextColor(Color.WHITE);b.setBackground(shape(BRAND,14));return b;}
     EditText field(String h){EditText e=new EditText(this);e.setHint(h);e.setSingleLine(true);e.setTextSize(15);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setPadding(dp(14),dp(11),dp(14),dp(11));e.setMinHeight(dp(50));e.setBackground(shape(SURFACE,12));e.setIncludeFontPadding(false);return e;}
     void addField(EditText e){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(10);content.addView(e,p);}
+    void addLabeledField(String label,EditText input){
+        TextView caption=txt(label,12,true);caption.setTextColor(MUTED);caption.setPadding(dp(2),dp(5),0,dp(5));content.addView(caption);
+        addField(input);
+    }
     String today(){return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
 
@@ -171,15 +175,16 @@ public class MainActivity extends Activity {
         skills.setText(prefs.getString("skills","C, C++, Linux, TCP/IP, DPDK, 5G Core, DHCP, QoS, PFCP, UPF, Ethernet"));
         head("Personal details");
         note("Basic contact information for your profile.");
-        for(EditText e:new EditText[]{name,email,phone})addField(e);
+        addLabeledField("Full name",name);addLabeledField("Email address",email);addLabeledField("Mobile number",phone);
         head("Job preferences");
         note("These preferences are included when CareerPilot searches and evaluates a job.");
-        for(EditText e:new EditText[]{role,loc,exp,current,expected,notice})addField(e);
-        addField(skills);
+        addLabeledField("Target role",role);addLabeledField("Preferred location",loc);addLabeledField("Experience (years)",exp);
+        addLabeledField("Current CTC (LPA)",current);addLabeledField("Expected CTC (LPA)",expected);addLabeledField("Notice period (days)",notice);
+        addLabeledField("Skills",skills);
         head("AI matching connection");
         note("Configure this once. Every job uses the same backend URL and access token. The token is stored locally on this phone; keep your device protected. Your OpenAI API key stays on Render and must never be entered here.");
-        addField(aiUrl);
-        addField(backendToken);
+        addLabeledField("Backend HTTPS URL",aiUrl);
+        addLabeledField("Shared backend access token",backendToken);
         content.addView(primaryBtn("Save profile",()->{
             prefs.edit().putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
             .putString("candidatePhone",phone.getText().toString()).putString("role",role.getText().toString())
