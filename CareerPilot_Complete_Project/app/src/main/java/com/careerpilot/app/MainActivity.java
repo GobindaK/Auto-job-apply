@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
     static final int PICK_PDF=41, LIMIT=20;
     SharedPreferences prefs;
     LinearLayout content, navigation;
+    ScrollView scroller;
     String currentTab="Discover";
     ArrayList<JSONObject> saved=new ArrayList<>(), results=new ArrayList<>();
     ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -43,7 +44,8 @@ public class MainActivity extends Activity {
     EditText field(String h){EditText e=new EditText(this);e.setHint(h);e.setSingleLine(true);e.setTextSize(15);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setPadding(dp(14),dp(11),dp(14),dp(11));e.setMinHeight(dp(50));e.setBackground(shape(SURFACE,12));e.setIncludeFontPadding(false);return e;}
     void addField(EditText e){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(10);content.addView(e,p);}
     void addLabeledField(String label,EditText input){
-        TextView caption=txt(label,12,true);caption.setTextColor(MUTED);caption.setPadding(dp(2),dp(5),0,dp(5));content.addView(caption);
+        if(input.getId()==android.view.View.NO_ID)input.setId(android.view.View.generateViewId());
+        TextView caption=txt(label,12,true);caption.setLabelFor(input.getId());caption.setTextColor(MUTED);caption.setPadding(dp(2),dp(5),0,dp(5));content.addView(caption);
         addField(input);
     }
     String today(){return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());}
@@ -69,12 +71,12 @@ public class MainActivity extends Activity {
             view.setPadding(0,bars.top,0,bars.bottom);
             return insets;
         });
-        ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(BG);
+        ScrollView sc=new ScrollView(this);scroller=sc;sc.setFillViewport(true);sc.setBackgroundColor(BG);
         LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(18),dp(18),dp(18),dp(28));sc.addView(page);
         LinearLayout brand=new LinearLayout(this);brand.setOrientation(1);brand.setPadding(dp(18),dp(16),dp(18),dp(16));brand.setBackground(shape(SURFACE,18));
         TextView title=txt("CareerPilot",25,true);title.setTextColor(BRAND);brand.addView(title);
         brand.addView(txt("A clearer path to your next opportunity.",13,false));page.addView(brand);
-        status=txt("Ready to discover roles",12,false);status.setPadding(dp(12),dp(10),dp(12),dp(10));status.setBackground(shape(0xffeaf0ff,12));
+        status=txt("Ready to discover roles",12,false);status.setPadding(dp(12),dp(10),dp(12),dp(10));status.setGravity(android.view.Gravity.CENTER_VERTICAL);status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);status.setBackground(shape(0xffeaf0ff,12));
         LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(10);page.addView(status,sp);
         content=new LinearLayout(this);content.setOrientation(1);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(4);page.addView(content,cp);
         root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
@@ -113,7 +115,7 @@ public class MainActivity extends Activity {
             if(icon!=null)icon.setTint(selected?BRAND:MUTED);
         }
     }
-    void show(String tab){currentTab=tab;content.removeAllViews();if(tab.equals("Discover"))discover();else if(tab.equals("Applications"))applications();else if(tab.equals("Resume"))resume();else profile();updateNavigation();}
+    void show(String tab){currentTab=tab;content.removeAllViews();if(tab.equals("Discover"))discover();else if(tab.equals("Applications"))applications();else if(tab.equals("Resume"))resume();else profile();updateNavigation();if(scroller!=null)scroller.post(()->scroller.scrollTo(0,0));}
     void head(String s){TextView h=txt(s,19,true);h.setPadding(0,dp(18),0,dp(9));content.addView(h);}
     void note(String s){TextView t=txt(s,13,false);t.setPadding(dp(14),dp(13),dp(14),dp(13));t.setBackground(shape(SURFACE,14));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);content.addView(t,p);}
     void gap(){Space v=new Space(this);content.addView(v,new LinearLayout.LayoutParams(1,dp(8)));}
