@@ -1,49 +1,39 @@
-# CareerPilot AI backend
+# CareerPilot AI Backend
 
-A small Java 17 / Spring Boot service for AI-based resume-to-job matching. It is deliberately separate from the Android APK so the OpenAI secret never ships inside the app.
+Spring Boot 3.3 / Java 17 backend for CareerPilot's resume-to-job matching.
 
-## Current scope
+## Matching engine
 
-- `POST /api/v1/match`: evaluates a resume against one job using OpenAI and returns a 0–100 score, matched/missing skills, reasons, and resume improvement suggestions.
-- `GET /api/v1/health`: health check.
-- Bearer-token protection on the matching endpoint.
-- Request-size validation and conservative JSON-only AI output.
-- No LinkedIn scraping, browser automation, session-cookie access, or auto-application.
+The backend uses a hybrid local engine and does not call a paid AI API:
 
-## LinkedIn data policy
+- **Local semantic model:** quantized all-MiniLM-L6-v2 ONNX model from Xenova, Apache-2.0, run with ONNX Runtime on CPU.
+- **Deterministic matching:** skill ontology, required-skill coverage, target-role relevance, and experience matching.
+- **Score:** weighted combination of skill coverage (50%), semantic similarity (25%), role relevance (15%), and experience fit (10%).
+- Explanations are derived from detected evidence. The engine does not invent candidate experience or qualifications.
 
-The service does not crawl LinkedIn. Job information must come from LinkedIn-approved APIs/permissions or user-authorized LinkedIn job-alert emails. The current Android Gmail notification listener is only a notification-preview intake; it is not Gmail inbox OAuth and may not expose the full alert content. Do not treat it as a complete inbox integration.
+The ONNX model and tokenizer vocabulary are downloaded at Docker build time from a pinned Hugging Face revision and copied into the image. They are not committed as large binary files.
 
-## Required server environment
+## API compatibility
 
-- `OPENAI_API_KEY`: OpenAI API key (server only).
-- `OPENAI_MODEL`: defaults to `gpt-4o-mini`.
-- `CAREERPILOT_APP_TOKEN`: random secret of at least 32 characters. The Android client must send it as `Authorization: Bearer <token>` after the backend is deployed.
-- `PORT`: optional, defaults to 8080.
+The Android app continues to call:
 
-Never put any of these secrets in GitHub source, Android resources, BuildConfig, or the APK. For production, put the app token behind a proper user-authentication system and rotate it if exposed.
+- `GET /api/v1/health`
+- `POST /api/v1/match`
 
-## Run locally
+The request and response records remain unchanged. `CAREERPILOT_APP_TOKEN` remains the only required runtime secret. No OpenAI or Gemini API key is needed.
 
-```bash
-export OPENAI_API_KEY='...'
-export CAREERPILOT_APP_TOKEN='use-a-random-secret-with-at-least-32-characters'
-mvn spring-boot:run
-```
+## Local development
 
-Health: `GET http://localhost:8080/api/v1/health`
+Run with Java 17 and Maven. Set `CAREERPILOT_MODEL_DIR` to a directory containing:
+- `all-MiniLM-L6-v2-int8.onnx`
+- `vocab.txt`
 
-Matching: `POST http://localhost:8080/api/v1/match` with JSON matching the `MatchRequest` fields and the bearer token.
+The Dockerfile downloads these model files automatically. The first matching request initializes ONNX Runtime; subsequent requests reuse the loaded model.
 
-## Docker
+## Render
 
-```bash
-docker build -t careerpilot-ai .
-docker run --rm -p 8080:8080 --env-file .env careerpilot-ai
-```
+Keep the existing Docker runtime and existing `CAREERPILOT_APP_TOKEN` environment variable. No Android app URL or token changes are required. The Docker image is larger because it includes the 23 MB quantized model. Render free instances may have cold starts and limited CPU/RAM; measure latency and memory after deployment before treating this as production capacity.
 
-Deploy this container to a Java/Docker host. Add secrets in the hosting provider's environment-variable/secret settings, not in the repository. The Android app supports a runtime-configured HTTPS backend URL in Profile and requests the shared bearer token on the first AI match. The token is held in app memory only; it is not embedded in the APK or saved to persistent preferences. The OpenAI API key remains exclusively on the backend.
+## Privacy
 
-## Data handling
-
-Resume text, selected job preferences and job descriptions are sent to the configured OpenAI API for matching. The original application URL is not part of the matching request contract and is not sent to the backend or OpenAI. Do not submit sensitive personal identifiers that are not needed for job matching. Add a privacy notice and retention policy before public release.
+Resume text is processed in the backend and the local ONNX model. The matching path does not transmit resume or job text to OpenAI, Gemini, or a third-party inference API. Do not log full resume or job-description text.

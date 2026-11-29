@@ -2,7 +2,11 @@ name: CareerPilot AI Backend CI
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'feature/hybrid-local-matching']
+    paths:
+      - 'careerpilot-ai-backend/**'
+      - '.github/workflows/careerpilot-ai-backend.yml'
+  pull_request:
     paths:
       - 'careerpilot-ai-backend/**'
       - '.github/workflows/careerpilot-ai-backend.yml'
@@ -23,3 +27,5 @@ jobs:
           cache: maven
       - name: Build and test backend
         run: mvn --batch-mode --no-transfer-progress verify
+      - name: Build Docker image with bundled MiniLM model
+        run: docker build --tag careerpilot-ai-backend:test .
