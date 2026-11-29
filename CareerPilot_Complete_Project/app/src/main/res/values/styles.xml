@@ -1,0 +1,12 @@
+<resources>
+    <style name="CareerPilotTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/cp_brand</item>
+        <item name="android:statusBarColor">@color/cp_background</item>
+        <item name="android:navigationBarColor">@color/cp_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">@color/cp_background</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
