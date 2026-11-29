@@ -151,6 +151,9 @@ public class MainActivity extends Activity {
         head("Personal details");for(EditText e:new EditText[]{name,email,phone})addField(e);
         head("Job preferences");for(EditText e:new EditText[]{role,loc,exp,current,expected,notice})addField(e);
         LinearLayout.LayoutParams skillParams=new LinearLayout.LayoutParams(-1,dp(112));skillParams.bottomMargin=dp(10);content.addView(skills,skillParams);
+        head("AI matching");
+        note("Add your deployed HTTPS backend address. The access token is requested only when you match a job and stays in memory for this session. OpenAI credentials belong on the backend, never in this app.");
+        addField(aiUrl);
         content.addView(primaryBtn("Save profile",()->{
             prefs.edit().putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
             .putString("candidatePhone",phone.getText().toString()).putString("role",role.getText().toString())
@@ -159,9 +162,6 @@ public class MainActivity extends Activity {
             .putString("noticePeriod",notice.getText().toString()).putString("skills",skills.getText().toString())
             .putString("aiBackendUrl",aiUrl.getText().toString().trim()).apply();toast("Profile saved on this phone");
         }));
-        head("AI matching");
-        note("Add your deployed HTTPS backend address. The access token is requested only when you match a job and stays in memory for this session. OpenAI credentials belong on the backend, never in this app.");
-        addField(aiUrl);
         head("Job sources");
         note("Set job alerts on LinkedIn or Naukri and enable Gmail notifications. CareerPilot can import a job URL visible in a Gmail notification preview, or you can share a listing directly. It never asks for job-site passwords, OTPs or cookies.");
         content.addView(btn("Search matching jobs on LinkedIn",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
