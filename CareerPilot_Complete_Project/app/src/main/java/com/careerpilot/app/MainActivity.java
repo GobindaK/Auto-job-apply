@@ -134,13 +134,15 @@ public class MainActivity extends Activity {
     void gap(){Space v=new Space(this);content.addView(v,new LinearLayout.LayoutParams(1,dp(8)));}
     void discover(){
         head("Discover jobs");
-        note("Search LinkedIn and Naukri using your target role and skills from your profile and uploaded resume. Set your preferred location in Profile to narrow results.");
+        note("Open a prefilled search on LinkedIn or Naukri. CareerPilot uses your target role and skills from your profile and resume; import a listing with Android Share.");
         content.addView(primaryBtn("Enable Gmail job-alert previews",()->{try{startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));}catch(Exception e){toast("Open Android Settings → Notification access");}}));
         content.addView(btn("Reload imported jobs",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
         long lastAlert=prefs.getLong("lastJobAlertAt",0L);
         String alertLabel=lastAlert==0?"No Gmail job alert captured yet":"Last Gmail alert · "+new SimpleDateFormat("dd MMM, hh:mm a",Locale.getDefault()).format(new Date(lastAlert));
         content.addView(txt(alertLabel,12,false));
         head("Search job boards");
+        String searchLocation=prefs.getString("location","").trim();
+        note("Search terms · "+personalizedQuery()+(searchLocation.isEmpty()?"":" · "+searchLocation));
         LinearLayout searchRow=new LinearLayout(this);searchRow.setOrientation(0);
         LinearLayout.LayoutParams linkedinParams=new LinearLayout.LayoutParams(0,-2,1);linkedinParams.rightMargin=dp(4);
         LinearLayout.LayoutParams naukriParams=new LinearLayout.LayoutParams(0,-2,1);naukriParams.leftMargin=dp(4);
@@ -153,35 +155,14 @@ public class MainActivity extends Activity {
         for(JSONObject j:results)jobCard(j,true);
     }
     String candidateSkillText(){
-        LinkedHashSet<String> skills = new LinkedHashSet<>();
-        String profileSkills = prefs.getString("skills", "");
-        for (String skill : profileSkills.split("[,;\\n]+")) {
-            String value = skill.trim();
-            if (value.length() > 1) skills.add(value);
-        }
-        String source = resumeText == null ? "" : resumeText;
-        String lower = source.toLowerCase(Locale.ROOT);
-        String[] known = {"C","C++","Java","Python","Linux","TCP/IP","UDP","DPDK","eBPF","5G Core","UPF","SMF","PFCP","GTP","DHCP","QoS","Ethernet","socket programming","multithreading","IPC","ARP","ICMP","REST API","Docker","Kubernetes","SQL","Git","Bash","network protocols","packet processing"};
-        for (String skill : known) {
-            String needle = skill.toLowerCase(Locale.ROOT);
-            boolean found = skill.equals("C")
-                ? java.util.regex.Pattern.compile("(?i)(?<![A-Za-z0-9])C(?![A-Za-z0-9])").matcher(source).find()
-                : lower.contains(needle);
-            if (found) skills.add(skill);
-        }
-        return join(new ArrayList<>(skills));
+        return CandidateSearchProfile.skillsText(prefs.getString("skills",""), resumeText);
     }
     String personalizedQuery(){
-        String role = prefs.getString("role", "").trim();
-        String skills = candidateSkillText();
-        LinkedHashSet<String> terms = new LinkedHashSet<>();
-        if (!role.isEmpty()) terms.add(role);
-        for (String skill : skills.split("[,;]+")) {
-            String value = skill.trim();
-            if (value.length() > 1 && terms.size() < 5) terms.add(value);
-        }
-        if (terms.isEmpty()) return "software engineer";
-        return join(new ArrayList<>(terms));
+        return CandidateSearchProfile.searchQuery(
+            prefs.getString("role",""),
+            prefs.getString("skills",""),
+            resumeText
+        );
     }
     void jobCard(JSONObject j,boolean canSave){
         LinearLayout card=new LinearLayout(this);card.setOrientation(1);
@@ -191,7 +172,8 @@ public class MainActivity extends Activity {
         String company=j.optString("company","").trim();
         String location=j.optString("location","").trim();
         if(company.isEmpty())company="Company not provided";
-        if(location.isEmpty())location=prefs.getString("location","Location not provided");
+        if(location.isEmpty())location=prefs.getString("location","").trim();
+        if(location.isEmpty())location="Location not provided";
         card.addView(txt(company+" · "+location,12,false));
         String source=j.optString("source","Job board");
         TextView sourceChip=txt(source,11,true);sourceChip.setTextColor(MUTED);
@@ -258,7 +240,12 @@ public class MainActivity extends Activity {
             content.addView(btn("Preview extracted text",()->new AlertDialog.Builder(this).setTitle("Resume text preview").setMessage(resumeText.substring(0,Math.min(3000,resumeText.length()))).setPositiveButton("Close",null).show()));
             content.addView(btn("Replace PDF resume",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE),PICK_PDF)));
             content.addView(btn("Share original PDF",this::share));
-            content.addView(btn("Update profile skills from resume",()->{String[] known={"C","C++","Linux","TCP/IP","UDP","DPDK","eBPF","5G Core","UPF","SMF","PFCP","GTP","DHCP","QoS","Ethernet","socket programming","multithreading","IPC","ARP","ICMP"};ArrayList<String> f=new ArrayList<>();for(String k:known)if(resumeText.toLowerCase(Locale.ROOT).contains(k.toLowerCase(Locale.ROOT)))f.add(k);prefs.edit().putString("skills",join(f)).apply();toast("Profile skills updated");}));
+            content.addView(btn("Update profile skills from resume",()->{
+                String detected=CandidateSearchProfile.skillsText("",resumeText);
+                prefs.edit().putString("skills",detected).apply();
+                toast(detected.isEmpty()?"No supported skills were detected. You can add skills in Profile.":"Profile skills updated from your resume");
+                show("Profile");
+            }));
         }
         note("PDF text extraction runs locally. Scanned-image PDFs need OCR and may not produce readable text.");
     }
@@ -274,20 +261,18 @@ public class MainActivity extends Activity {
         aiUrl.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         aiUrl.setText(prefs.getString("aiBackendUrl",""));
         name.setText(prefs.getString("candidateName",""));email.setText(prefs.getString("candidateEmail",""));email.setInputType(33);phone.setText(prefs.getString("candidatePhone",""));phone.setInputType(3);
-        role.setText(prefs.getString("role","Senior C/C++ Network Engineer"));loc.setText(prefs.getString("location","Bengaluru"));
-        exp.setText(prefs.getString("experience","3.5"));exp.setInputType(8194);current.setText(prefs.getString("currentCtc","7.8"));current.setInputType(8194);expected.setText(prefs.getString("expectedCtc","18"));expected.setInputType(8194);
-        notice.setText(prefs.getString("noticePeriod","60"));notice.setInputType(2);
-        skills.setText(prefs.getString("skills","C, C++, Linux, TCP/IP, DPDK, 5G Core, DHCP, QoS, PFCP, UPF, Ethernet"));
+        role.setText(prefs.getString("role",""));loc.setText(prefs.getString("location",""));
+        exp.setText(prefs.getString("experience",""));exp.setInputType(8194);current.setText(prefs.getString("currentCtc",""));current.setInputType(8194);expected.setText(prefs.getString("expectedCtc",""));expected.setInputType(8194);
+        notice.setText(prefs.getString("noticePeriod",""));notice.setInputType(2);
+        skills.setText(prefs.getString("skills",""));
         head("Personal details");
-        note("Basic contact information for your profile.");
         addLabeledField("Full name",name);addLabeledField("Email address",email);addLabeledField("Mobile number",phone);
         head("Job preferences");
-        note("These preferences are included when CareerPilot searches and evaluates a job.");
         addLabeledField("Target role",role);addLabeledField("Preferred location",loc);addLabeledField("Experience (years)",exp);
         addLabeledField("Current CTC (LPA)",current);addLabeledField("Expected CTC (LPA)",expected);addLabeledField("Notice period (days)",notice);
         addLabeledField("Skills",skills);
         head("AI matching connection");
-        note("Set the HTTPS backend URL once. Enter your shared backend access token once when you first run AI Match; CareerPilot stores it encrypted on this phone and reuses it for all jobs. You can update or forget it here. Your OpenAI API key stays on the server and must never be entered here.");
+        note("Set the HTTPS backend URL and access token. The backend runs CareerPilot's local MiniLM matching model; no OpenAI API key is needed. Your token is encrypted on this phone.");
         addLabeledField("Backend HTTPS URL",aiUrl);
         content.addView(btn(securePrefs != null && !aiToken.isEmpty() ? "Update backend access token" : "Set backend access token", this::promptForBackendToken));
         if (!aiToken.isEmpty()) content.addView(btn("Forget saved backend token", () -> {
@@ -305,7 +290,7 @@ public class MainActivity extends Activity {
             .putString("aiBackendUrl",aiUrl.getText().toString().trim()).apply();
             toast("Profile and AI settings saved on this phone");
         }));
-        note("Your profile and resume stay on this phone unless you confirm an AI match. Then selected preferences, extracted resume text and available job details are sent to your configured backend. The original listing URL stays on this phone.");
+        note("Your resume and job details are sent to the configured backend only after you confirm each match. The matching model runs on that backend; the original listing URL stays on this phone.");
     }
     void promptForBackendToken() {
         if (securePrefs == null) {
@@ -414,13 +399,13 @@ public class MainActivity extends Activity {
         }else confirmAiSend(job);
     }
     void confirmAiSend(JSONObject job){
-        new AlertDialog.Builder(this).setTitle("Send resume for AI matching?")
-            .setMessage("CareerPilot will send your extracted resume text, target role, preferred location, experience, expected salary and available job details to your configured backend and OpenAI. The original listing URL stays on this phone. A short alert preview may not include the full job description, so verify the original listing. Continue?")
+        new AlertDialog.Builder(this).setTitle("Send resume for matching?")
+            .setMessage("CareerPilot will send your extracted resume text, selected job preferences and available job details to your configured backend. The backend uses a locally hosted MiniLM model; this data is not sent to OpenAI. The original listing URL stays on this phone. Verify the job description before continuing.")
             .setNegativeButton("Cancel",null).setPositiveButton("Send and match",(d,w)->runAiMatch(job)).show();
     }
     void runAiMatch(JSONObject job){
         if(busy)return;final String returnTab=currentTab;final boolean fromDiscover=results.contains(job);
-        busy=true;if(status!=null){status.setText("AI matching in progress…");status.setTextColor(BRAND);}
+        busy=true;if(status!=null){status.setText("Matching in progress…");status.setTextColor(BRAND);}
         show(returnTab);
         worker.execute(()->{
             HttpURLConnection conn=null;
@@ -581,7 +566,7 @@ public class MainActivity extends Activity {
             job.put("title",parsed.title);
             job.put("company",parsed.company);
             job.put("url",parsed.url);
-            job.put("location",parsed.location.isEmpty()?prefs.getString("location","Bengaluru"):parsed.location);
+            job.put("location",parsed.location.isEmpty()?prefs.getString("location",""):parsed.location);
             job.put("description",parsed.description);
             job.put("skills",parsed.description);
             job.put("source",parsed.source);
@@ -596,19 +581,19 @@ public class MainActivity extends Activity {
     String bounded(String value,int max){if(value==null)return "";String clean=value.trim();return clean.length()>max?clean.substring(0,max):clean;}
     String friendlyAiError(int code,String body){
         String detail=body==null?"":body.toLowerCase(Locale.ROOT);
-        if(detail.contains("insufficient_quota")||detail.contains("credit_balance_exhausted")||detail.contains("no credits remaining"))
-            return "OpenAI API credits are exhausted. Add credits to the backend's OpenAI account, then retry.";
-        if(code==429||detail.contains("rate_limit_exceeded"))
-            return "OpenAI rate limit reached. Wait a little and try again.";
         if(code==401||detail.contains("invalid application token"))
-            return "CareerPilot backend token is incorrect. Check the shared token in Profile.";
-        if(detail.contains("backend app token is not configured")||detail.contains("ai provider is not configured"))
-            return "The backend is missing its app token or server-side OpenAI API key. Check its environment settings.";
+            return "CareerPilot backend token is incorrect. Check the saved token in Profile.";
+        if(code==503||detail.contains("backend app token is not configured"))
+            return "The backend access token is not configured on the server. Check its environment settings.";
         if(detail.contains("jobdescription")||detail.contains("must not be blank"))
             return "Job description is missing. Open the listing, choose Edit details, and add the responsibilities before matching.";
-        if(code==504)return "AI matching timed out. Check the backend and try again.";
-        if(code==502)return "The AI backend could not complete this request. Check OpenAI billing and backend logs.";
-        return "AI backend returned HTTP "+code+". Check Profile settings and try again.";
+        if(code==429)
+            return "The matching service is busy or rate-limited. Wait a moment and try again.";
+        if(code==504)
+            return "Matching timed out. The backend may be starting or loading its local model; try again shortly.";
+        if(code==502)
+            return "The matching backend could not complete this request. Check its health and server logs.";
+        return "Matching backend returned HTTP "+code+". Check Profile settings and try again.";
     }
     void load(){try{JSONArray a=new JSONArray(prefs.getString("jobs","[]"));for(int i=0;i<a.length();i++)saved.add(a.getJSONObject(i));}catch(Exception e){}}
     void persist(){JSONArray a=new JSONArray();for(JSONObject j:saved)a.put(j);prefs.edit().putString("jobs",a.toString()).apply();}

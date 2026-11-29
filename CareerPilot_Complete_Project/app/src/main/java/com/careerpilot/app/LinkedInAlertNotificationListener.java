@@ -45,7 +45,7 @@ public class LinkedInAlertNotificationListener extends NotificationListenerServi
             job.put("title", parsed.title);
             job.put("company", "See original listing");
             job.put("url", parsed.url);
-            job.put("location", prefs.getString("location", "Bengaluru"));
+            job.put("location", prefs.getString("location", ""));
             job.put("description", parsed.description);
             job.put("skills", parsed.description);
             job.put("source", parsed.source + " Gmail alert");

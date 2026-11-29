@@ -10,6 +10,69 @@ import static org.mockito.Mockito.*;
 
 class HybridMatchingEngineTest {
     @Test
+    void doesNotTreatSubstringsInsideJavaScriptNoSqlOrDigitalAsSkills() {
+        LocalMiniLmEncoder encoder = mock(LocalMiniLmEncoder.class);
+        when(encoder.similarity(anyString(), anyString())).thenReturn(0.90);
+        HybridMatchingEngine engine = new HybridMatchingEngine(encoder);
+
+        MatchRequest request = new MatchRequest(
+            "JavaScript developer using NoSQL databases and digital product tools.",
+            "Web Developer", null, "3 years", null, "Web Developer",
+            null, null, "JavaScript, NoSQL and digital product experience."
+        );
+
+        MatchResponse response = engine.match(request);
+
+        assertFalse(response.matchedSkills().contains("Java"));
+        assertFalse(response.matchedSkills().contains("SQL"));
+        assertFalse(response.matchedSkills().contains("Git"));
+        assertTrue(response.matchedSkills().isEmpty());
+    }
+
+    @Test
+    void doesNotRecommendWhenJobDescriptionHasNoRecognizedRequirementsEvenAboveSeventy() {
+        LocalMiniLmEncoder encoder = mock(LocalMiniLmEncoder.class);
+        when(encoder.similarity(anyString(), anyString())).thenReturn(0.95);
+        HybridMatchingEngine engine = new HybridMatchingEngine(encoder);
+
+        MatchRequest request = new MatchRequest(
+            "Project Manager with 5 years leading teams and delivering projects.",
+            "Project Manager", null, "5 years", null, "Project Manager",
+            null, null, "Coordinate stakeholders, budgets, timelines and project delivery."
+        );
+
+        MatchResponse response = engine.match(request);
+
+        assertTrue(response.score() >= 70);
+        assertFalse(response.recommended());
+        assertTrue(response.summary().contains("Not enough recognized job requirements"));
+    }
+
+    @Test
+    void identifiesCAndCppWithoutConfusingCppForC() {
+        LocalMiniLmEncoder encoder = mock(LocalMiniLmEncoder.class);
+        when(encoder.similarity(anyString(), anyString())).thenReturn(0.80);
+        HybridMatchingEngine engine = new HybridMatchingEngine(encoder);
+
+        MatchRequest cppOnly = new MatchRequest(
+            "C++ developer with Linux experience.", "C++ Developer", null, "2 years",
+            null, "C++ Developer", null, null, "C++ and Linux required."
+        );
+        MatchResponse cppResponse = engine.match(cppOnly);
+        assertTrue(cppResponse.matchedSkills().contains("C++"));
+        assertFalse(cppResponse.matchedSkills().contains("C"));
+
+        MatchRequest both = new MatchRequest(
+            "C programming and C++ developer with Linux experience.", "Network Developer",
+            null, "2 years", null, "C/C++ Developer", null, null,
+            "C programming, C++ and Linux required."
+        );
+        MatchResponse bothResponse = engine.match(both);
+        assertTrue(bothResponse.matchedSkills().contains("C"));
+        assertTrue(bothResponse.matchedSkills().contains("C++"));
+    }
+
+    @Test
     void combinesSkillSemanticRoleAndExperienceSignalsWithoutChangingResponseContract() {
         LocalMiniLmEncoder encoder = mock(LocalMiniLmEncoder.class);
         when(encoder.similarity(anyString(), anyString())).thenReturn(0.82);

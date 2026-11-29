@@ -78,28 +78,42 @@ public class HybridMatchingEngine {
             .toList();
         if (improvements.isEmpty()) improvements = List.of("Add measurable outcomes and project details that demonstrate the skills relevant to this role.");
 
-        String summary = score >= 80 ? "Strong match based on the supplied resume and job description."
+        String summary = required.isEmpty()
+            ? "Not enough recognized job requirements to make a reliable recommendation. Add a fuller job description."
+            : score >= 80 ? "Strong match based on the supplied resume and job description."
             : score >= 70 ? "Good potential match. Review the missing requirements before applying."
             : score >= 50 ? "Partial match. Strengthen evidence for the job's key requirements."
             : "Low match based on the evidence currently present in the resume.";
-        return new MatchResponse(score, score >= 70, summary, new ArrayList<>(matched),
+        return new MatchResponse(score, !required.isEmpty() && score >= 70, summary, new ArrayList<>(matched),
             new ArrayList<>(missing), reasons, improvements);
     }
 
     private Set<String> extractSkills(String text) {
-        String normalized = " " + text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+#./ -]", " ") + " ";
+        String normalized = " " + safe(text).toLowerCase(Locale.ROOT)
+            .replaceAll("[^a-z0-9+#./ -]", " ").replaceAll("\\s+", " ") + " ";
         Set<String> found = new TreeSet<>();
         for (var entry : SKILL_GROUPS.entrySet()) {
+            if ("C".equals(entry.getKey())) {
+                boolean explicitC = containsAlias(normalized, "c programming")
+                    || containsAlias(normalized, "embedded c")
+                    || Pattern.compile("(?<![a-z0-9])c(?!\\s*\\+)(?![a-z0-9])").matcher(normalized).find();
+                if (explicitC) found.add("C");
+                continue;
+            }
             for (String alias : entry.getValue()) {
-                String needle = alias.toLowerCase(Locale.ROOT);
-                if (normalized.contains(needle.startsWith(" ") ? needle : " " + needle + " ")
-                    || normalized.contains(needle)) {
+                if (containsAlias(normalized, alias)) {
                     found.add(entry.getKey());
                     break;
                 }
             }
         }
         return found;
+    }
+
+    private boolean containsAlias(String text, String alias) {
+        String quoted = Pattern.quote(alias.trim().toLowerCase(Locale.ROOT)).replace(" ", "\\E\\s+\\Q");
+        return Pattern.compile("(?<![a-z0-9])" + quoted + "(?![a-z0-9])")
+            .matcher(text).find();
     }
 
     private double lexicalSimilarity(String left, String right) {
