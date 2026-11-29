@@ -6,6 +6,7 @@ RUN mkdir -p /workspace/model \
  && curl -fL --retry 3 "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/${MINILM_REVISION}/onnx/model_quantized.onnx" -o /workspace/model/all-MiniLM-L6-v2-int8.onnx \
  && curl -fL --retry 3 "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/${MINILM_REVISION}/vocab.txt" -o /workspace/model/vocab.txt \
  && test "$(stat -c%s /workspace/model/all-MiniLM-L6-v2-int8.onnx)" -gt 10000000 \
+ && echo '2f9a2cd8a5955f62908d5087be47516e9d91849f50579c3e47c73fd2c563b224  /workspace/model/all-MiniLM-L6-v2-int8.onnx' | sha256sum -c - \
  && test "$(stat -c%s /workspace/model/vocab.txt)" -gt 100000
 COPY pom.xml .
 COPY src ./src
