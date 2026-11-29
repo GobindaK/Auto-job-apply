@@ -363,7 +363,6 @@ public class MainActivity extends Activity {
             job.put("description",sharedDetails);job.put("skills",sharedDetails);job.put("source",source);job.put("status","Saved");
             results.add(0,job);persistImportedJobs();render();show("Discover");
             toast("Importing job details automatically…");
-            final String sharedPayload=shared;
             worker.execute(()->{
                 JSONObject extracted=fetchPublicJobDetails(url);
                 runOnUiThread(()->{
