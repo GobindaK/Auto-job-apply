@@ -164,7 +164,10 @@ public class MainActivity extends Activity {
         String[] known = {"C","C++","Java","Python","Linux","TCP/IP","UDP","DPDK","eBPF","5G Core","UPF","SMF","PFCP","GTP","DHCP","QoS","Ethernet","socket programming","multithreading","IPC","ARP","ICMP","REST API","Docker","Kubernetes","SQL","Git","Bash","network protocols","packet processing"};
         for (String skill : known) {
             String needle = skill.toLowerCase(Locale.ROOT);
-            if (lower.matches("(?s).*\\\\b" + java.util.regex.Pattern.quote(needle) + "\\\\b.*") || lower.contains(needle)) skills.add(skill);
+            boolean found = skill.equals("C")
+                ? java.util.regex.Pattern.compile("(?i)(?<![A-Za-z0-9])C(?![A-Za-z0-9])").matcher(source).find()
+                : lower.contains(needle);
+            if (found) skills.add(skill);
         }
         return join(new ArrayList<>(skills));
     }
