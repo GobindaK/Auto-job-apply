@@ -6,6 +6,8 @@ import android.content.*;
 import android.net.Uri;
 import android.provider.OpenableColumns;
 import android.graphics.Typeface;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.widget.*;
 import androidx.core.content.FileProvider;
 import org.json.*;
@@ -28,44 +30,55 @@ public class MainActivity extends Activity {
     TextView status;
     boolean busy=false;
 
+    static final int INK=0xff17243b, MUTED=0xff64748b, BRAND=0xff3157d5, BG=0xfff5f7fb, SURFACE=0xffffffff;
     int dp(int x){return (int)(x*getResources().getDisplayMetrics().density);}
-    TextView txt(String s,int z,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(z);t.setTextColor(0xff20242b);t.setPadding(0,dp(5),0,dp(5));if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
-    Button btn(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->r.run());return b;}
+    GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    TextView txt(String s,int z,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(z);t.setTextColor(bold?INK:MUTED);t.setPadding(0,dp(5),0,dp(5));t.setLineSpacing(dp(2),1f);if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
+    Button btn(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setTextSize(13);b.setAllCaps(false);b.setTextColor(BRAND);b.setMinHeight(dp(48));b.setPadding(dp(12),dp(8),dp(12),dp(8));b.setBackground(shape(0xffe9efff,14));b.setOnClickListener(v->r.run());return b;}
     EditText field(String h){EditText e=new EditText(this);e.setHint(h);e.setSingleLine(true);return e;}
     String today(){return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
 
     public void onCreate(Bundle b){super.onCreate(b);PDFBoxResourceLoader.init(getApplicationContext());prefs=getSharedPreferences("careerpilot",0);resumePath=prefs.getString("resumePath","");resumeText=prefs.getString("resumeText","");load();loadImportedJobs();render();handleIncomingShare(getIntent());}
     void render(){
-        ScrollView sc=new ScrollView(this);LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(16),dp(18),dp(16),dp(30));sc.addView(page);setContentView(sc);
-        TextView title=txt("CareerPilot",28,true);page.addView(title);page.addView(txt("Job discovery • resume matching • application tracking",13,false));
-        LinearLayout tabs=new LinearLayout(this);for(String s:new String[]{"Discover","Applications","Resume","Profile"})tabs.addView(btn(s,()->show(s)),new LinearLayout.LayoutParams(0,-2,1));page.addView(tabs);
-        status=txt("Ready",12,false);page.addView(status);content=new LinearLayout(this);content.setOrientation(1);page.addView(content);show("Discover");
+        ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(BG);
+        LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(18),dp(20),dp(18),dp(32));sc.addView(page);setContentView(sc);
+        LinearLayout brand=new LinearLayout(this);brand.setOrientation(1);brand.setPadding(dp(16),dp(15),dp(16),dp(15));brand.setBackground(shape(SURFACE,18));
+        TextView title=txt("CareerPilot",26,true);title.setTextColor(BRAND);brand.addView(title);
+        brand.addView(txt("Your next opportunity starts here.",14,false));page.addView(brand);
+        LinearLayout tabs=new LinearLayout(this);tabs.setPadding(0,dp(12),0,dp(8));
+        for(String tab:new String[]{"Discover","Applications","Resume","Profile"}){Button b=btn(tab,()->show(tab));b.setTextSize(12);tabs.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));}
+        page.addView(tabs);
+        status=txt("Ready",12,false);status.setPadding(dp(2),dp(4),0,dp(8));page.addView(status);
+        content=new LinearLayout(this);content.setOrientation(1);page.addView(content);show("Discover");
     }
     void show(String tab){content.removeAllViews();if(tab.equals("Discover"))discover();else if(tab.equals("Applications"))applications();else if(tab.equals("Resume"))resume();else profile();}
-    void head(String s){content.addView(txt(s,19,true));}
+    void head(String s){TextView h=txt(s,20,true);h.setPadding(0,dp(12),0,dp(8));content.addView(h);}
+    void note(String s){TextView t=txt(s,13,false);t.setPadding(dp(12),dp(10),dp(12),dp(10));t.setBackground(shape(SURFACE,14));content.addView(t);}
+    void gap(){Space v=new Space(this);content.addView(v,new LinearLayout.LayoutParams(1,dp(8)));}
     void discover(){
-        head("LinkedIn & Naukri matching jobs");
-        content.addView(txt("LinkedIn alert intake: Gmail notifications (opt-in). Enable notification access below, turn on Gmail notifications, and create LinkedIn job alerts in Gmail. CareerPilot can import a job only when the Gmail notification preview contains a LinkedIn job URL.",13,true));
-        content.addView(btn("Enable Gmail notification access",()->{try{startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));}catch(Exception e){toast("Open Android Settings and search for Notification access");}}));
-        content.addView(btn("Refresh imported LinkedIn alerts",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
+        head("Find your next role");
+        note("Import jobs from LinkedIn or Naukri, then use AI Match to compare them with your resume. Only recommended matches of 70% or higher stay in your shortlist.");
+        gap();
+        content.addView(btn("Enable Gmail job-alert access",()->{try{startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));}catch(Exception e){toast("Open Android Settings → Notification access");}}));
+        content.addView(btn("Refresh job alerts",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
         long lastAlert=prefs.getLong("lastLinkedInAlertAt",0L);
-        content.addView(txt(lastAlert==0?"No LinkedIn alert notification received yet.":"Last LinkedIn alert received: "+new java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(new java.util.Date(lastAlert)),12,false));
-        content.addView(txt("This opt-in method reads notification previews from Gmail only. It does not read your inbox, fetch full email bodies, or access LinkedIn directly. If Gmail hides the job URL in its notification, the job cannot be imported. Android notification access can expose other notification content to this app while enabled.",12,false));
-        content.addView(txt("For now, search in the official platform and share a job to CareerPilot. Jobs scoring 70% or higher are saved here with their original application links. Never enter your account password or OTP into CareerPilot.",13,false));
-        content.addView(btn("Open my LinkedIn account",()->open("https://www.linkedin.com/login")));
-        content.addView(btn("Search LinkedIn jobs",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
-        content.addView(btn("Open my Naukri account",()->open("https://www.naukri.com/mnj/dashboard")));
-        content.addView(btn("Search Naukri jobs",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
-        content.addView(txt("Matching jobs imported from LinkedIn and Naukri: "+results.size(),12,true));
-        if(results.isEmpty())content.addView(txt("No shared jobs yet. Find a job on LinkedIn or Naukri, tap Share, then select CareerPilot.",12,false));
+        content.addView(txt(lastAlert==0?"Waiting for a LinkedIn job-alert notification":"Last alert: "+new SimpleDateFormat("dd MMM, hh:mm a",Locale.getDefault()).format(new Date(lastAlert)),12,false));
+        gap();
+        head("Search jobs");
+        content.addView(btn("Search LinkedIn",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
+        content.addView(btn("Search Naukri",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
+        content.addView(txt("After finding a role, use Share → CareerPilot to add its original listing link.",12,false));
+        gap();
+        head("Your shortlist ("+results.size()+")");
+        if(results.isEmpty())note("No jobs yet. Share a job from LinkedIn or Naukri, or wait for an eligible Gmail job alert.");
         for(JSONObject j:results)jobCard(j,true);
     }
     int score(JSONObject j){String p=candidateSkillText().toLowerCase(Locale.ROOT);String h=(j.optString("title")+" "+j.optString("description")+" "+j.optString("skills")).toLowerCase(Locale.ROOT);String[] a=p.split("[,;]+");int n=0,m=0;for(String x:a){x=x.trim();if(x.length()>1){n++;if(h.contains(x))m++;}}int skill=n==0?0:(m*65/n);String role=prefs.getString("role","").trim().toLowerCase(Locale.ROOT);int roleBonus=0;if(!role.isEmpty()){String[] rt=role.split("\\s+");for(String t:rt)if(t.length()>2&&h.contains(t))roleBonus+=7;roleBonus=Math.min(25,roleBonus);}String loc=prefs.getString("location","").trim().toLowerCase(Locale.ROOT);String jl=j.optString("location","").toLowerCase(Locale.ROOT);int locBonus=0;if(!loc.isEmpty()&&(jl.contains(loc)||loc.contains(jl)&&!jl.isEmpty()||jl.contains("remote")||jl.contains("india")))locBonus=10;return Math.min(100,skill+roleBonus+locBonus);}
     String candidateSkillText(){StringBuilder b=new StringBuilder(prefs.getString("skills","C, C++, Linux, TCP/IP, DPDK, 5G Core, DHCP, QoS, PFCP, UPF"));String[] known={"C++","Linux","TCP/IP","UDP","DPDK","eBPF","5G Core","UPF","SMF","PFCP","GTP","DHCP","QoS","Ethernet","socket programming","multithreading","IPC","ARP","ICMP"};String r=resumeText.toLowerCase(Locale.ROOT);for(String k:known)if(r.contains(k.toLowerCase(Locale.ROOT))&&!b.toString().toLowerCase(Locale.ROOT).contains(k.toLowerCase(Locale.ROOT)))b.append(", ").append(k);return b.toString();}
     String personalizedQuery(){String role=prefs.getString("role","Senior C/C++ Network Engineer");String skills=candidateSkillText();StringBuilder q=new StringBuilder(role);String[] a=skills.split("[,;]+");int count=0;for(String s:a){s=s.trim();if(s.length()>1&&count<6){q.append(" ").append(s);count++;}}String loc=prefs.getString("location","Bengaluru");if(!loc.isEmpty())q.append(" ").append(loc);return q.toString();}
     void jobCard(JSONObject j,boolean canSave){
-        LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(10),dp(8),dp(10),dp(8));c.setBackgroundColor(0xffeef2f7);content.addView(c);
+        LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(10),dp(8),dp(10),dp(8));c.setBackground(shape(SURFACE,16));c.setElevation(dp(1));content.addView(c);
         c.addView(txt(j.optString("title","Job opening"),16,true));
         c.addView(txt(j.optString("company","Company not identified")+" • "+j.optString("location",prefs.getString("location","Bengaluru")),12,false));
         int shownScore=j.has("aiScore")?j.optInt("aiScore"):score(j);
@@ -82,13 +95,14 @@ public class MainActivity extends Activity {
     }
     void save(JSONObject j){for(JSONObject x:saved)if(x.optString("url").equals(j.optString("url"))){toast("Already saved");return;}try{JSONObject n=new JSONObject(j.toString());n.put("status","Saved");n.put("appliedDate","");saved.add(0,n);persist();toast("Job saved");}catch(Exception e){}}
     int appliedToday(){int n=0;for(JSONObject j:saved)if(j.optString("status").equals("Applied")&&j.optString("appliedDate").equals(today()))n++;return n;}
-    void applications(){head("Application tracker");content.addView(txt("Applications today: "+appliedToday()+" / "+LIMIT,14,true));content.addView(btn("Add job manually",this::manual));for(JSONObject j:saved)jobCard(j,false);}
+    void applications(){head("Application tracker");note("Track every opportunity from saved to offer. Applications marked today: "+appliedToday()+" / "+LIMIT);gap();content.addView(btn("＋ Add a job",this::manual));gap();if(saved.isEmpty())note("Your tracker is empty. Save a job from Discover or add one manually.");for(JSONObject j:saved)jobCard(j,false);}
     void changeStatus(JSONObject j){String[] a={"Saved","Reviewing","Applied","Interview","Rejected","Offer"};new AlertDialog.Builder(this).setTitle("Update status").setItems(a,(d,w)->{if(a[w].equals("Applied")&&!j.optString("status").equals("Applied")&&appliedToday()>=LIMIT){toast("Daily limit reached");return;}try{j.put("status",a[w]);if(a[w].equals("Applied"))j.put("appliedDate",today());persist();show("Applications");}catch(Exception e){}}).show();}
     void manual(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);EditText co=field("Company"),ti=field("Job title"),url=field("Job URL"),loc=field("Location"),sk=field("Skills");for(EditText e:new EditText[]{co,ti,url,loc,sk})l.addView(e);new AlertDialog.Builder(this).setTitle("Add job").setView(l).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{try{if(co.length()==0||ti.length()==0){toast("Company and title required");return;}JSONObject j=new JSONObject();j.put("company",co.getText());j.put("title",ti.getText());j.put("url",url.getText());j.put("location",loc.getText());j.put("skills",sk.getText());j.put("description",sk.getText());j.put("source","Manual");j.put("status","Saved");saved.add(0,j);persist();show("Applications");}catch(Exception e){}}).show();}
-    void resume(){head("Resume");content.addView(txt(resumePath.isEmpty()?"No resume imported":new File(resumePath).getName(),13,false));content.addView(btn("Import original PDF",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE),PICK_PDF)));content.addView(btn("Share original PDF",this::share));if(!resumeText.isEmpty()){content.addView(txt("Extracted text preview",16,true));content.addView(txt(resumeText.substring(0,Math.min(3000,resumeText.length())),12,false));content.addView(btn("Update skills from resume",()->{String[] known={"C","C++","Linux","TCP/IP","UDP","DPDK","eBPF","5G Core","UPF","SMF","PFCP","GTP","DHCP","QoS","Ethernet","socket programming","multithreading","IPC","ARP","ICMP"};ArrayList<String> f=new ArrayList<>();for(String k:known)if(resumeText.toLowerCase(Locale.ROOT).contains(k.toLowerCase(Locale.ROOT)))f.add(k);prefs.edit().putString("skills",join(f)).apply();toast("Profile skills updated");}));}else content.addView(txt("Text-based PDF extraction runs locally. Scanned-image PDFs need OCR.",12,false));}
+    void resume(){head("Your resume");note("Upload a text-based PDF so CareerPilot can compare your experience and skills with job descriptions.");gap();content.addView(txt(resumePath.isEmpty()?"No resume uploaded yet":new File(resumePath).getName(),14,true));content.addView(btn("Import original PDF",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE),PICK_PDF)));content.addView(btn("Share original PDF",this::share));if(!resumeText.isEmpty()){content.addView(txt("Extracted text preview",16,true));content.addView(txt(resumeText.substring(0,Math.min(3000,resumeText.length())),12,false));content.addView(btn("Update skills from resume",()->{String[] known={"C","C++","Linux","TCP/IP","UDP","DPDK","eBPF","5G Core","UPF","SMF","PFCP","GTP","DHCP","QoS","Ethernet","socket programming","multithreading","IPC","ARP","ICMP"};ArrayList<String> f=new ArrayList<>();for(String k:known)if(resumeText.toLowerCase(Locale.ROOT).contains(k.toLowerCase(Locale.ROOT)))f.add(k);prefs.edit().putString("skills",join(f)).apply();toast("Profile skills updated");}));}else content.addView(txt("Text-based PDF extraction runs locally. Scanned-image PDFs need OCR.",12,false));}
     String join(List<String> a){StringBuilder b=new StringBuilder();for(String x:a){if(b.length()>0)b.append(", ");b.append(x);}return b.toString();}
     void profile(){
-        head("Your candidate profile");
+        head("Profile & preferences");
+        note("Keep your role, location, experience and salary preferences up to date to improve job discovery and AI matching.");
         EditText name=field("Full name"),email=field("Email address"),phone=field("Mobile number");
         EditText role=field("Target job title"),loc=field("Preferred locations"),exp=field("Total experience (years)");
         EditText current=field("Current CTC (LPA)"),expected=field("Expected CTC (LPA)"),notice=field("Notice period (days)");
