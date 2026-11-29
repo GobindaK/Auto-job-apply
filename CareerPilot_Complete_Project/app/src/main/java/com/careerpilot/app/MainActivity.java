@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
     String today(){return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
 
-    public void onCreate(Bundle b){super.onCreate(b);PDFBoxResourceLoader.init(getApplicationContext());prefs=getSharedPreferences("careerpilot",0);resumePath=prefs.getString("resumePath","");resumeText=prefs.getString("resumeText","");load();loadImportedJobs();render();handleIncomingShare(getIntent());}
+    public void onCreate(Bundle b){super.onCreate(b);PDFBoxResourceLoader.init(getApplicationContext());prefs=getSharedPreferences("careerpilot",0);resumePath=prefs.getString("resumePath","");resumeText=prefs.getString("resumeText","");aiToken=prefs.getString("backendAccessToken","");load();loadImportedJobs();render();handleIncomingShare(getIntent());}
     void render(){
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(BG);
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(BG);
@@ -120,6 +120,16 @@ public class MainActivity extends Activity {
         if(canSave)row.addView(btn("Save job",()->save(j)),actionParams);
         else row.addView(btn("Update status",()->changeStatus(j)),actionParams);
         c.addView(row);
+        c.addView(btn("Remove from list",()->confirmRemoveJob(j,canSave)));
+    }
+    void confirmRemoveJob(JSONObject job,boolean fromDiscover){
+        new AlertDialog.Builder(this).setTitle("Remove this job?")
+            .setMessage(fromDiscover?"This removes the job from your imported Discover shortlist.":"This removes the job from your Applications list.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Remove",(dialog,which)->{
+                if(fromDiscover){results.remove(job);persistImportedJobs();show("Discover");}
+                else{saved.remove(job);persist();show("Applications");}
+                toast("Job removed from list");
+            }).show();
     }
     void save(JSONObject j){for(JSONObject x:saved)if(x.optString("url").equals(j.optString("url"))){toast("Already saved");return;}try{JSONObject n=new JSONObject(j.toString());n.put("status","Saved");n.put("appliedDate","");saved.add(0,n);persist();toast("Job saved");}catch(Exception e){}}
     int appliedToday(){int n=0;for(JSONObject j:saved)if(j.optString("status").equals("Applied")&&j.optString("appliedDate").equals(today()))n++;return n;}
@@ -151,6 +161,9 @@ public class MainActivity extends Activity {
         EditText skills=new EditText(this);skills.setHint("Skills separated by commas");skills.setTextSize(15);skills.setTextColor(INK);skills.setHintTextColor(MUTED);skills.setPadding(dp(14),dp(12),dp(14),dp(12));skills.setMinLines(3);skills.setBackground(shape(SURFACE,12));
         EditText aiUrl=field("AI backend HTTPS URL");
         aiUrl.setText(prefs.getString("aiBackendUrl",""));
+        EditText backendToken=field("CareerPilot backend access token");
+        backendToken.setInputType(129);
+        backendToken.setText(prefs.getString("backendAccessToken",""));
         name.setText(prefs.getString("candidateName",""));email.setText(prefs.getString("candidateEmail",""));email.setInputType(33);phone.setText(prefs.getString("candidatePhone",""));phone.setInputType(3);
         role.setText(prefs.getString("role","Senior C/C++ Network Engineer"));loc.setText(prefs.getString("location","Bengaluru"));
         exp.setText(prefs.getString("experience","3.5"));exp.setInputType(8194);current.setText(prefs.getString("currentCtc","7.8"));current.setInputType(8194);expected.setText(prefs.getString("expectedCtc","18"));expected.setInputType(8194);
@@ -160,15 +173,18 @@ public class MainActivity extends Activity {
         head("Job preferences");for(EditText e:new EditText[]{role,loc,exp,current,expected,notice})addField(e);
         LinearLayout.LayoutParams skillParams=new LinearLayout.LayoutParams(-1,dp(112));skillParams.bottomMargin=dp(10);content.addView(skills,skillParams);
         head("AI matching");
-        note("Add your deployed HTTPS backend address. The access token is requested only when you match a job and stays in memory for this session. OpenAI credentials belong on the backend, never in this app.");
+        note("Set the backend HTTPS URL and one shared CareerPilot access token here. Every job will use the same token automatically. It is stored in this app's local preferences; use a private phone lock and never share the token. OpenAI credentials belong on the backend, never in this app.");
         addField(aiUrl);
+        addField(backendToken);
         content.addView(primaryBtn("Save profile",()->{
             prefs.edit().putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
             .putString("candidatePhone",phone.getText().toString()).putString("role",role.getText().toString())
             .putString("location",loc.getText().toString()).putString("experience",exp.getText().toString())
             .putString("currentCtc",current.getText().toString()).putString("expectedCtc",expected.getText().toString())
             .putString("noticePeriod",notice.getText().toString()).putString("skills",skills.getText().toString())
-            .putString("aiBackendUrl",aiUrl.getText().toString().trim()).apply();toast("Profile saved on this phone");
+            .putString("aiBackendUrl",aiUrl.getText().toString().trim())
+            .putString("backendAccessToken",backendToken.getText().toString().trim()).apply();
+            aiToken=backendToken.getText().toString().trim();toast("Profile and AI settings saved on this phone");
         }));
         head("Job sources");
         note("Set job alerts on LinkedIn or Naukri and enable Gmail notifications. CareerPilot can import a job URL visible in a Gmail notification preview, or you can share a listing directly. It never asks for job-site passwords, OTPs or cookies.");
@@ -243,13 +259,14 @@ public class MainActivity extends Activity {
         if(resumeText.trim().isEmpty()){toast("Import a text-based PDF resume before AI matching.");show("Resume");return;}
         String availableDescription=job.optString("description",job.optString("skills","")).replaceAll("https?://[^\\s<>]+"," ").trim();
         if(availableDescription.isEmpty()){toast("This shared listing contains only a link. Add the full job description first.");editImportedJob(job);return;}
+        aiToken=prefs.getString("backendAccessToken",aiToken);
         if(aiToken.isEmpty()){
             EditText token=field("Backend access token"); token.setInputType(129);
             LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(18),dp(8),dp(18),0);
             box.addView(txt("Your resume text, selected job preferences and available job details will be sent to your configured CareerPilot backend and forwarded to OpenAI. The original listing URL is not sent for matching. Continue only if you trust this service.",12,false));box.addView(token);
             new AlertDialog.Builder(this).setTitle("Connect AI matching").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{
                 String entered=token.getText().toString().trim();if(entered.length()<32){toast("Access token must contain at least 32 characters.");return;}
-                aiToken=entered;confirmAiSend(job);
+                aiToken=entered;prefs.edit().putString("backendAccessToken",entered).apply();confirmAiSend(job);
             }).show();
         }else confirmAiSend(job);
     }
