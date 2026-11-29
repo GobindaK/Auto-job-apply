@@ -134,7 +134,7 @@ public class MainActivity extends Activity {
     void gap(){Space v=new Space(this);content.addView(v,new LinearLayout.LayoutParams(1,dp(8)));}
     void discover(){
         head("Discover jobs");
-        note("Share a specific LinkedIn or Naukri job to import it. AI Match keeps recommended roles at 70% or higher; the original listing URL stays on this phone.");
+        note("Search LinkedIn and Naukri using your target role and skills from your profile and uploaded resume. Set your preferred location in Profile to narrow results.");
         content.addView(primaryBtn("Enable Gmail job-alert previews",()->{try{startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));}catch(Exception e){toast("Open Android Settings → Notification access");}}));
         content.addView(btn("Reload imported jobs",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
         long lastAlert=prefs.getLong("lastJobAlertAt",0L);
@@ -144,16 +144,42 @@ public class MainActivity extends Activity {
         LinearLayout searchRow=new LinearLayout(this);searchRow.setOrientation(0);
         LinearLayout.LayoutParams linkedinParams=new LinearLayout.LayoutParams(0,-2,1);linkedinParams.rightMargin=dp(4);
         LinearLayout.LayoutParams naukriParams=new LinearLayout.LayoutParams(0,-2,1);naukriParams.leftMargin=dp(4);
-        searchRow.addView(btn("LinkedIn",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))),linkedinParams);
-        searchRow.addView(btn("Naukri",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))),naukriParams);
+        searchRow.addView(btn("LinkedIn",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","")))),linkedinParams);
+        searchRow.addView(btn("Naukri",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","")))),naukriParams);
         content.addView(searchRow);
         note("Gmail import reads visible notification previews only. It does not open your inbox or sign in to job sites.");
         head("AI-reviewed shortlist · "+results.size());
         if(results.isEmpty())note("Your shortlist is empty. Share a LinkedIn or Naukri job, or enable Gmail notification access for job-alert previews.");
         for(JSONObject j:results)jobCard(j,true);
     }
-    String candidateSkillText(){StringBuilder b=new StringBuilder(prefs.getString("skills","C, C++, Linux, TCP/IP, DPDK, 5G Core, DHCP, QoS, PFCP, UPF"));String[] known={"C++","Linux","TCP/IP","UDP","DPDK","eBPF","5G Core","UPF","SMF","PFCP","GTP","DHCP","QoS","Ethernet","socket programming","multithreading","IPC","ARP","ICMP"};String r=resumeText.toLowerCase(Locale.ROOT);for(String k:known)if(r.contains(k.toLowerCase(Locale.ROOT))&&!b.toString().toLowerCase(Locale.ROOT).contains(k.toLowerCase(Locale.ROOT)))b.append(", ").append(k);return b.toString();}
-    String personalizedQuery(){String role=prefs.getString("role","Senior C/C++ Network Engineer");String skills=candidateSkillText();StringBuilder q=new StringBuilder(role);String[] a=skills.split("[,;]+");int count=0;for(String s:a){s=s.trim();if(s.length()>1&&count<6){q.append(" ").append(s);count++;}}String loc=prefs.getString("location","Bengaluru");if(!loc.isEmpty())q.append(" ").append(loc);return q.toString();}
+    String candidateSkillText(){
+        LinkedHashSet<String> skills = new LinkedHashSet<>();
+        String profileSkills = prefs.getString("skills", "");
+        for (String skill : profileSkills.split("[,;\\n]+")) {
+            String value = skill.trim();
+            if (value.length() > 1) skills.add(value);
+        }
+        String source = resumeText == null ? "" : resumeText;
+        String lower = source.toLowerCase(Locale.ROOT);
+        String[] known = {"C","C++","Java","Python","Linux","TCP/IP","UDP","DPDK","eBPF","5G Core","UPF","SMF","PFCP","GTP","DHCP","QoS","Ethernet","socket programming","multithreading","IPC","ARP","ICMP","REST API","Docker","Kubernetes","SQL","Git","Bash","network protocols","packet processing"};
+        for (String skill : known) {
+            String needle = skill.toLowerCase(Locale.ROOT);
+            if (lower.matches("(?s).*\\\\b" + java.util.regex.Pattern.quote(needle) + "\\\\b.*") || lower.contains(needle)) skills.add(skill);
+        }
+        return join(new ArrayList<>(skills));
+    }
+    String personalizedQuery(){
+        String role = prefs.getString("role", "").trim();
+        String skills = candidateSkillText();
+        LinkedHashSet<String> terms = new LinkedHashSet<>();
+        if (!role.isEmpty()) terms.add(role);
+        for (String skill : skills.split("[,;]+")) {
+            String value = skill.trim();
+            if (value.length() > 1 && terms.size() < 5) terms.add(value);
+        }
+        if (terms.isEmpty()) return "software engineer";
+        return join(new ArrayList<>(terms));
+    }
     void jobCard(JSONObject j,boolean canSave){
         LinearLayout card=new LinearLayout(this);card.setOrientation(1);
         card.setPadding(dp(16),dp(15),dp(16),dp(15));card.setBackground(shape(SURFACE,18));card.setElevation(dp(1));
