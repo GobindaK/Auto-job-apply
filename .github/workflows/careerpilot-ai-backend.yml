@@ -3,6 +3,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - 'careerpilot-ai-backend/**'
+      - '.github/workflows/careerpilot-ai-backend.yml'
     paths:
       - 'careerpilot-ai-backend/**'
       - '.github/workflows/careerpilot-ai-backend.yml'
