@@ -192,7 +192,7 @@ public class MainActivity extends Activity {
                 toast("Job removed from list");
             }).show();
     }
-    void save(JSONObject j){for(JSONObject x:saved)if(x.optString("url").equals(j.optString("url"))){toast("Already saved");return;}try{JSONObject n=new JSONObject(j.toString());n.put("status","Saved");n.put("appliedDate","");saved.add(0,n);persist();toast("Job saved");}catch(Exception e){}}
+    void save(JSONObject j){String key=JobShareParser.canonicalKey(j.optString("url"));for(JSONObject x:saved){String existing=JobShareParser.canonicalKey(x.optString("url"));if(!key.isEmpty()&&key.equals(existing)){toast("Already saved");return;}}try{JSONObject n=new JSONObject(j.toString());n.put("status","Saved");n.put("appliedDate","");saved.add(0,n);persist();toast("Job saved");}catch(Exception e){}}
     int appliedToday(){int n=0;for(JSONObject j:saved)if(j.optString("status").equals("Applied")&&j.optString("appliedDate").equals(today()))n++;return n;}
     void applications(){
         head("Applications");
@@ -419,9 +419,17 @@ public class MainActivity extends Activity {
         String subject=intent.getStringExtra(Intent.EXTRA_SUBJECT);
         JobShareParser.ParsedJob parsed=JobShareParser.parse(shared,subject);
         if(parsed==null){toast("Share a direct HTTPS LinkedIn or Naukri job listing.");return;}
+        String sharedJobKey=JobShareParser.canonicalKey(parsed.url);
         for(JSONObject existing:results){
-            if(parsed.url.equals(existing.optString("url"))){
-                toast("This job is already in CareerPilot.");show("Discover");return;
+            if(sharedJobKey.equals(JobShareParser.canonicalKey(existing.optString("url")))){
+                toast("This job is already in CareerPilot.");
+                show("Discover");return;
+            }
+        }
+        for(JSONObject existing:saved){
+            if(!sharedJobKey.isEmpty()&&sharedJobKey.equals(JobShareParser.canonicalKey(existing.optString("url")))){
+                toast("This job is already in Applications.");
+                show("Applications");return;
             }
         }
         try{
