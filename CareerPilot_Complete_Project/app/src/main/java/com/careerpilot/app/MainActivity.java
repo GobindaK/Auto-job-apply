@@ -46,8 +46,11 @@ public class MainActivity extends Activity {
     void head(String s){content.addView(txt(s,19,true));}
     void discover(){
         head("LinkedIn & Naukri matching jobs");
-        content.addView(txt("Share a job from LinkedIn or Naukri and choose CareerPilot. Jobs scoring 70% or higher will appear here with their original application link.",13,false));
+        content.addView(txt("Account-based automatic sync: Not connected. CareerPilot can open your official LinkedIn and Naukri accounts, but signing in alone does not grant this app access to private job listings. Direct account sync requires an approved platform integration.",13,true));
+        content.addView(txt("For now, search in the official platform and share a job to CareerPilot. Jobs scoring 70% or higher are saved here with their original application links. Never enter your account password or OTP into CareerPilot.",13,false));
+        content.addView(btn("Open my LinkedIn account",()->open("https://www.linkedin.com/login")));
         content.addView(btn("Search LinkedIn jobs",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
+        content.addView(btn("Open my Naukri account",()->open("https://www.naukri.com/mnj/dashboard")));
         content.addView(btn("Search Naukri jobs",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
         content.addView(txt("Matching jobs imported from LinkedIn and Naukri: "+results.size(),12,true));
         if(results.isEmpty())content.addView(txt("No shared jobs yet. Find a job on LinkedIn or Naukri, tap Share, then select CareerPilot.",12,false));
@@ -97,12 +100,12 @@ public class MainActivity extends Activity {
             .putString("skills",skills.getText().toString()).apply();toast("Candidate profile saved");
         }));
         head("LinkedIn");
-        content.addView(txt("LinkedIn job search opens in the official LinkedIn website/app using your target role, skills and preferred location. Review listings there, then use Add job manually in Applications to track a job.",12,false));
+        content.addView(txt("Account access status: shortcut only; not connected to CareerPilot. Sign in on LinkedIn's official page. CareerPilot does not receive your password, OTP, cookies or private job-search session.",12,false));
         content.addView(btn("Search matching jobs on LinkedIn",()->open(linkedinJobsUrl(prefs.getString("role","Senior C/C++ Network Engineer")+" "+prefs.getString("skills",""),prefs.getString("location","Bengaluru")))));
         content.addView(btn("Open LinkedIn sign-in",()->open("https://www.linkedin.com/login")));
         content.addView(txt("LinkedIn does not provide a public job-search or job-application API to ordinary developers. CareerPilot will not collect your LinkedIn password, scrape private pages, or auto-submit applications.",12,false));
         head("Naukri account");
-        content.addView(txt("Sign in only on Naukri's official app or website. CareerPilot does not collect your password or OTP and cannot read your private Naukri dashboard without an approved integration.",12,false));
+        content.addView(txt("Account access status: shortcut only; not connected to CareerPilot. Sign in on Naukri's official page. CareerPilot does not receive your password, OTP, cookies or private job-search session.",12,false));
         content.addView(btn("Open Naukri sign-in",()->open("https://www.naukri.com/mnj/dashboard")));
         content.addView(btn("Search LinkedIn jobs using my profile",()->{show("Discover");open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")));}));
         content.addView(btn("Search Naukri jobs using my profile",()->{show("Discover");open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")));}));
