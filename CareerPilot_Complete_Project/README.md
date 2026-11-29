@@ -6,7 +6,7 @@ Native Android job-search companion built with Java.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
-- Import a job by using Android Share from a LinkedIn or Naukri listing. CareerPilot keeps the original URL.
+- Import a job by using Android Share from a LinkedIn or Naukri listing. CareerPilot parses only text, HTML or URI-list content supplied by the share sheet, keeps the original URL, and never fetches the job-board page.
 - Optional Gmail notification-preview import for job-alert emails that visibly contain a supported LinkedIn or Naukri job URL.
 - Import a text-based PDF resume and extract its text locally with PDFBox.
 - Optional matching through the separate Spring Boot backend, using a local MiniLM semantic model plus deterministic skill, role and experience scoring. The app asks for consent before sending resume text and available job details. Only recommended results scoring at least 70% remain in the Discover shortlist; no OpenAI API key is required.

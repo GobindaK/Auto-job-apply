@@ -542,10 +542,18 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIncomingShare(intent);}
     void handleIncomingShare(Intent intent){
         if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
-        String shared=intent.getStringExtra(Intent.EXTRA_TEXT);
-        if(shared==null||shared.trim().isEmpty())shared=intent.getStringExtra(Intent.EXTRA_SUBJECT);
-        if(shared==null||shared.trim().isEmpty())return;
+        StringBuilder sharedPayload=new StringBuilder();
+        CharSequence plainValue=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        String plain=plainValue==null?"":plainValue.toString();
+        String html=intent.getStringExtra(Intent.EXTRA_HTML_TEXT);
         String subject=intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        appendSharePart(sharedPayload,plain);
+        if(html!=null&&!html.equals(plain))appendSharePart(sharedPayload,html);
+        String streamed=readSharedStream(intent);
+        if(!streamed.isEmpty()&&!streamed.equals(plain)&&!streamed.equals(html))appendSharePart(sharedPayload,streamed);
+        if(sharedPayload.length()==0)appendSharePart(sharedPayload,subject);
+        String shared=sharedPayload.toString();
+        if(shared.trim().isEmpty())return;
         JobShareParser.ParsedJob parsed=JobShareParser.parse(shared,subject);
         if(parsed==null){toast("Share a direct HTTPS LinkedIn or Naukri job listing.");return;}
         String sharedJobKey=JobShareParser.canonicalKey(parsed.url);
@@ -574,9 +582,36 @@ public class MainActivity extends Activity {
             results.add(0,job);
             persistImportedJobs();
             show("Discover");
-            if(parsed.description.length()>80)toast("Imported shared job details. Review the listing before AI Match.");
+            if(parsed.description.length()>80)toast("Shared preview imported. Review the listing before AI Match.");
             else toast("Job link imported. Add the job description before AI Match.");
-        }catch(Exception e){toast("Could not import this shared job.");}
+        }catch(Exception e){toast("Could not import this job.");}
+    }
+
+    private void appendSharePart(StringBuilder target,String value){
+        if(value==null||value.trim().isEmpty())return;
+        if(target.length()>0)target.append('\n');
+        target.append(value.trim());
+    }
+
+    private String readSharedStream(Intent intent){
+        String type=intent.getType();
+        if(type==null||!(type.equalsIgnoreCase("text/plain")
+            ||type.equalsIgnoreCase("text/html")||type.equalsIgnoreCase("text/uri-list")))return "";
+        android.os.Parcelable stream=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if(!(stream instanceof Uri))return "";
+        try(InputStream input=getContentResolver().openInputStream((Uri)stream);
+            ByteArrayOutputStream output=new ByteArrayOutputStream()){
+            if(input==null)return "";
+            byte[] buffer=new byte[4096];int count;
+            while((count=input.read(buffer))!=-1){
+                int remaining=65536-output.size();
+                if(remaining<=0)break;
+                int write=Math.min(count,remaining);
+                output.write(buffer,0,write);
+                if(write<count)break;
+            }
+            return output.toString("UTF-8");
+        }catch(Exception ignored){return "";}
     }
     String bounded(String value,int max){if(value==null)return "";String clean=value.trim();return clean.length()>max?clean.substring(0,max):clean;}
     String friendlyAiError(int code,String body){

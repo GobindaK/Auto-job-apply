@@ -4,6 +4,22 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class JobShareParserTest {
+    @Test public void parsesHtmlSharePayloadLocallyAndPreservesTheListingUrl() {
+        String url = "https://www.linkedin.com/jobs/view/123456789";
+        String html = "<div><a href=\"" + url + "\">Senior Java Developer</a></div>"
+            + "<p>Acme · Remote</p>"
+            + "<p>Requirements: Java, Spring Boot &amp; SQL</p>";
+
+        JobShareParser.ParsedJob job = JobShareParser.parse(html, "");
+
+        assertNotNull(job);
+        assertEquals(url, job.url);
+        assertEquals("Senior Java Developer", job.title);
+        assertEquals("Acme", job.company);
+        assertEquals("Remote", job.location);
+        assertTrue(job.description.contains("Requirements: Java, Spring Boot & SQL"));
+    }
+
     @Test public void parsesLinkedInJobAndKeepsOriginalUrl() {
         String url = "https://www.linkedin.com/jobs/view/123456789/?trackingId=abc&refId=xyz";
         JobShareParser.ParsedJob job = JobShareParser.parse(

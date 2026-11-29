@@ -46,11 +46,12 @@ final class JobShareParser {
         }
         if (originalUrl.isEmpty()) return null;
 
+        String normalizedText = normalizeSharedText(sharedText);
         String title = cleanTitle(subject);
-        if (title.isEmpty()) title = firstUsefulLine(sharedText);
-        String company = companyFrom(sharedText, title);
-        String location = locationFrom(sharedText);
-        String description = descriptionFrom(sharedText, title);
+        if (title.isEmpty()) title = firstUsefulLine(normalizedText);
+        String company = companyFrom(normalizedText, title);
+        String location = locationFrom(normalizedText);
+        String description = descriptionFrom(normalizedText, title);
         return new ParsedJob(title.isEmpty() ? "Job opening" : title, company, location, source, originalUrl, description);
     }
 
@@ -94,7 +95,7 @@ final class JobShareParser {
 
     private static String cleanTitle(String value) {
         if (value == null) return "";
-        String title = URL_PATTERN.matcher(value).replaceAll(" ").trim();
+        String title = URL_PATTERN.matcher(normalizeSharedText(value)).replaceAll(" ").trim();
         title = title.replaceAll("(?i)\\s*[-|·]\\s*(linkedin|naukri)(\\.com)?\\s*$", "").trim();
         String lower = title.toLowerCase(Locale.ROOT);
         if (lower.isEmpty() || lower.equals("share") || lower.equals("linkedin") || lower.equals("naukri")
@@ -156,8 +157,20 @@ final class JobShareParser {
         return result.length() > 12000 ? result.substring(0, 12000) : result;
     }
 
+    private static String normalizeSharedText(String value) {
+        if (value == null) return "";
+        String text = value.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ");
+        text = text.replaceAll("(?i)<br\\s*/?>", "\n");
+        text = text.replaceAll("(?i)</(p|div|li|h[1-6]|section|article|tr)>", "\n");
+        text = text.replaceAll("(?i)<[^>]+>", " ");
+        return text.replace("&nbsp;", " ").replace("&#160;", " ")
+            .replace("&amp;", "&").replace("&quot;", String.valueOf('"'))
+            .replace("&#39;", "'").replace("&#x27;", "'")
+            .replace("&lt;", "<").replace("&gt;", ">");
+    }
+
     private static String cleanLine(String line) {
-        String candidate = URL_PATTERN.matcher(line == null ? "" : line).replaceAll(" ").trim();
+        String candidate = URL_PATTERN.matcher(normalizeSharedText(line)).replaceAll(" ").trim();
         String lower = candidate.toLowerCase(Locale.ROOT);
         if (candidate.isEmpty() || lower.equals("share") || lower.equals("linkedin") || lower.equals("naukri")
             || lower.contains("job alert") || lower.contains("jobs for you") || lower.contains("job recommendations")

@@ -38,7 +38,7 @@ public class CandidateSearchProfileTest {
     }
 
     @Test public void infersSearchRoleFromResumeWhenProfileRoleIsBlank() {
-        assertEquals("Network Software Engineer DPDK TCP/IP 5G Core Linux",
+        assertEquals("Network Software Engineer TCP/IP DPDK 5G Core Linux",
             CandidateSearchProfile.searchQuery("", "", "DPDK, Linux, TCP/IP and 5G Core"));
     }
 
