@@ -34,7 +34,7 @@ jobs:
           test -f CareerPilot_Complete_Project/app/src/main/java/com/careerpilot/app/MainActivity.java
       - name: Build debug APK
         working-directory: CareerPilot_Complete_Project
-        run: gradle assembleDebug
+        run: gradle testDebugUnitTest assembleDebug
       - name: Verify APK package metadata
         run: |
           APK=CareerPilot_Complete_Project/app/build/outputs/apk/debug/app-debug.apk

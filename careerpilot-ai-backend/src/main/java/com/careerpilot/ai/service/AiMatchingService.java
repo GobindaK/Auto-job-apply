@@ -86,7 +86,9 @@ public class AiMatchingService {
                     case 404: category = "The configured OpenAI model or endpoint was not found. Check OPENAI_MODEL."; break;
                     default: category = "OpenAI provider returned HTTP " + response.statusCode() + ".";
                 }
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, category + " " + providerMessage);
+                HttpStatus mappedStatus = response.statusCode() == 429
+                    ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.BAD_GATEWAY;
+                throw new ResponseStatusException(mappedStatus, category + " " + providerMessage);
             }
             JsonNode root = mapper.readTree(response.body());
             String content = root.path("choices").path(0).path("message").path("content").asText("");

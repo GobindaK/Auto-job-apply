@@ -1,0 +1,46 @@
+package com.careerpilot.app;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class JobShareParserTest {
+    @Test public void parsesLinkedInJobAndKeepsOriginalUrl() {
+        String url = "https://www.linkedin.com/jobs/view/123456789/?trackingId=abc&refId=xyz";
+        JobShareParser.ParsedJob job = JobShareParser.parse(
+            "Senior C Developer\nCisco · Bengaluru\nRequired: C, Linux and TCP/IP\n" + url,
+            "Senior C Developer | LinkedIn");
+        assertNotNull(job);
+        assertEquals("LinkedIn", job.source);
+        assertEquals(url, job.url);
+        assertEquals("Senior C Developer", job.title);
+        assertTrue(job.description.contains("Required: C, Linux and TCP/IP"));
+        assertFalse(job.description.contains("https://"));
+    }
+
+    @Test public void parsesNaukriJobListing() {
+        String url = "https://www.naukri.com/job-listings-senior-network-engineer-12345";
+        JobShareParser.ParsedJob job = JobShareParser.parse("Network Engineer\n3-5 years\n" + url, "");
+        assertNotNull(job);
+        assertEquals("Naukri", job.source);
+        assertEquals(url, job.url);
+        assertEquals("Network Engineer", job.title);
+    }
+
+    @Test public void rejectsLookalikeDomains() {
+        assertNull(JobShareParser.parse(
+            "Senior Engineer\nhttps://linkedin.com.evil.example/jobs/view/123", ""));
+    }
+
+    @Test public void rejectsSearchPagesAndNonHttpsLinks() {
+        assertNull(JobShareParser.parse("https://www.linkedin.com/jobs/search/?keywords=C", ""));
+        assertNull(JobShareParser.parse("http://www.linkedin.com/jobs/view/123", ""));
+    }
+
+    @Test public void linkOnlyShareIsImportedWithoutInventingDescription() {
+        JobShareParser.ParsedJob job = JobShareParser.parse(
+            "https://www.linkedin.com/jobs/view/123", "Share");
+        assertNotNull(job);
+        assertEquals("Job opening", job.title);
+        assertEquals("", job.description);
+    }
+}
