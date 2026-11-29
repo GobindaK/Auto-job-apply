@@ -52,6 +52,40 @@ final class JobShareParser {
         return new ParsedJob(title.isEmpty() ? "Job opening" : title, source, originalUrl, description);
     }
 
+    /**
+     * Stable comparison key for duplicate detection. The original URL is never changed
+     * or replaced in storage; only common tracking parameters are ignored here.
+     */
+    static String canonicalKey(String value) {
+        if (value == null || value.trim().isEmpty()) return "";
+        try {
+            URI uri = new URI(value.trim());
+            String host = uri.getHost();
+            if (host == null) return value.trim().toLowerCase(Locale.ROOT);
+            host = host.toLowerCase(Locale.ROOT);
+            if (host.startsWith("www.")) host = host.substring(4);
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            while (path.length() > 1 && path.endsWith("/")) path = path.substring(0, path.length() - 1);
+            java.util.SortedSet<String> query = new java.util.TreeSet<>();
+            String rawQuery = uri.getRawQuery();
+            if (rawQuery != null) {
+                for (String pair : rawQuery.split("&")) {
+                    if (pair.isEmpty()) continue;
+                    String name = pair.contains("=") ? pair.substring(0, pair.indexOf('=')) : pair;
+                    String key = name.toLowerCase(Locale.ROOT);
+                    if (key.startsWith("utm_") || key.equals("trackingid") || key.equals("refid")
+                        || key.equals("trk") || key.equals("trkinfo") || key.equals("from")
+                        || key.equals("src") || key.equals("fbclid") || key.equals("gclid")) continue;
+                    query.add(pair);
+                }
+            }
+            String port = uri.getPort() == -1 || uri.getPort() == 443 ? "" : ":" + uri.getPort();
+            return host + port + path + (query.isEmpty() ? "" : "?" + String.join("&", query));
+        } catch (Exception ignored) {
+            return value.trim().toLowerCase(Locale.ROOT);
+        }
+    }
+
     private static boolean isDomain(String host, String domain) {
         return host.equals(domain) || host.endsWith("." + domain);
     }
