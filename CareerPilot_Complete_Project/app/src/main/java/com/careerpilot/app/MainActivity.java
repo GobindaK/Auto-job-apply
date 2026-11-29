@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
     String today(){return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
 
-    public void onCreate(Bundle b){super.onCreate(b);PDFBoxResourceLoader.init(getApplicationContext());prefs=getSharedPreferences("careerpilot",0);resumePath=prefs.getString("resumePath","");resumeText=prefs.getString("resumeText","");load();render();}
+    public void onCreate(Bundle b){super.onCreate(b);PDFBoxResourceLoader.init(getApplicationContext());prefs=getSharedPreferences("careerpilot",0);resumePath=prefs.getString("resumePath","");resumeText=prefs.getString("resumeText","");load();loadImportedJobs();render();handleIncomingShare(getIntent());}
     void render(){
         ScrollView sc=new ScrollView(this);LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(16),dp(18),dp(16),dp(30));sc.addView(page);setContentView(sc);
         TextView title=txt("CareerPilot",28,true);page.addView(title);page.addView(txt("Job discovery • resume matching • application tracking",13,false));
@@ -45,41 +45,29 @@ public class MainActivity extends Activity {
     void show(String tab){content.removeAllViews();if(tab.equals("Discover"))discover();else if(tab.equals("Applications"))applications();else if(tab.equals("Resume"))resume();else profile();}
     void head(String s){content.addView(txt(s,19,true));}
     void discover(){
-        head("Search jobs on your preferred platforms");
-        EditText q=field("Target role and skills");q.setText(prefs.getString("query",personalizedQuery()));content.addView(q);
-        EditText loc=field("Preferred location");loc.setText(prefs.getString("location","Bengaluru"));content.addView(loc);
-        content.addView(btn("Search LinkedIn jobs",()->{
-            String query=q.getText().toString().trim();String place=loc.getText().toString().trim();
-            prefs.edit().putString("query",query).putString("location",place).apply();
-            open(linkedinJobsUrl(query,place));
-        }));
-        content.addView(btn("Search Naukri jobs",()->{
-            String query=q.getText().toString().trim();String place=loc.getText().toString().trim();
-            prefs.edit().putString("query",query).putString("location",place).apply();
-            open(naukriJobsUrl(query,place));
-        }));
-        content.addView(txt("CareerPilot searches only LinkedIn and Naukri. Searches open on each platform's official website/app. Sign in there to view listings and apply.",12,false));
-        content.addView(txt("Direct import of private job listings from these platforms is not available through ordinary public APIs. You can add a job manually in Applications to track it.",12,false));
+        head("LinkedIn & Naukri matching jobs");
+        content.addView(txt("Share a job from LinkedIn or Naukri and choose CareerPilot. Jobs scoring 70% or higher will appear here with their original application link.",13,false));
+        content.addView(btn("Search LinkedIn jobs",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
+        content.addView(btn("Search Naukri jobs",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
+        content.addView(txt("Matching jobs imported from LinkedIn and Naukri: "+results.size(),12,true));
+        if(results.isEmpty())content.addView(txt("No shared jobs yet. Find a job on LinkedIn or Naukri, tap Share, then select CareerPilot.",12,false));
+        for(JSONObject j:results)jobCard(j,true);
     }
-    void fetch(String query){
-        if(busy){toast("Search already running");return;}busy=true;status.setText("Fetching listings…");
-        worker.execute(()->{ArrayList<JSONObject> all=new ArrayList<>();String err="";
-            try{JSONObject a=get("https://www.arbeitnow.com/api/job-board-api?page=1");JSONArray ar=a.optJSONArray("data");if(ar!=null)for(int i=0;i<ar.length();i++)all.add(normalize(ar.optJSONObject(i),"Arbeitnow"));}catch(Exception e){err=e.getMessage();}
-            try{JSONObject a=get("https://remotive.com/api/remote-jobs?limit=100");JSONArray ar=a.optJSONArray("jobs");if(ar!=null)for(int i=0;i<ar.length();i++)all.add(normalize(ar.optJSONObject(i),"Remotive"));}catch(Exception e){err+=(err.isEmpty()?"":"; ")+e.getMessage();}
-            LinkedHashMap<String,JSONObject> unique=new LinkedHashMap<>();for(JSONObject j:all){String u=j.optString("url");if(!u.isEmpty())unique.put(u,j);}
-            ArrayList<JSONObject> filtered=new ArrayList<>();String[] terms=query.toLowerCase(Locale.ROOT).trim().split("\\s+");
-            for(JSONObject j:unique.values()){String hay=(j.optString("title")+" "+j.optString("company")+" "+j.optString("description")+" "+j.optString("skills")).toLowerCase(Locale.ROOT);boolean match=query.trim().isEmpty();for(String t:terms)if(t.length()>1&&hay.contains(t))match=true;if(match)filtered.add(j);}
-            Collections.sort(filtered,(x,y)->Integer.compare(score(y),score(x)));
-            final String error=err;runOnUiThread(()->{busy=false;results.clear();results.addAll(filtered);status.setText("Found "+results.size()+" jobs • ranked by profile match"+(error.isEmpty()?"":" • Some feeds unavailable"));show("Discover");if(results.isEmpty())toast(error.isEmpty()?"No matches found":"Feeds unavailable: "+error);});
-        });
-    }
-    JSONObject get(String u)throws Exception{HttpURLConnection c=(HttpURLConnection)new URL(u).openConnection();c.setConnectTimeout(15000);c.setReadTimeout(20000);c.setRequestProperty("User-Agent","CareerPilot/2.0");try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);return new JSONObject(out.toString("UTF-8"));}finally{c.disconnect();}}
-    JSONObject normalize(JSONObject r,String source){JSONObject j=new JSONObject();try{j.put("company",source.equals("Arbeitnow")?r.optString("company_name"):r.optString("company_name"));j.put("title",r.optString("title"));j.put("url",r.optString("url"));j.put("location",source.equals("Arbeitnow")?r.optString("location"):r.optString("candidate_required_location"));j.put("salary",r.optString("salary"));j.put("source",source);String d=r.optString("description");j.put("description",android.text.Html.fromHtml(d,android.text.Html.FROM_HTML_MODE_COMPACT).toString().replaceAll("\\s+"," "));j.put("skills",source.equals("Arbeitnow")?tags(r.optJSONArray("tags")):r.optString("category"));j.put("status","Saved");}catch(Exception e){}return j;}
-    String tags(JSONArray a){StringBuilder b=new StringBuilder();if(a!=null)for(int i=0;i<a.length();i++){if(i>0)b.append(", ");b.append(a.optString(i));}return b.toString();}
     int score(JSONObject j){String p=candidateSkillText().toLowerCase(Locale.ROOT);String h=(j.optString("title")+" "+j.optString("description")+" "+j.optString("skills")).toLowerCase(Locale.ROOT);String[] a=p.split("[,;]+");int n=0,m=0;for(String x:a){x=x.trim();if(x.length()>1){n++;if(h.contains(x))m++;}}int skill=n==0?0:(m*65/n);String role=prefs.getString("role","").trim().toLowerCase(Locale.ROOT);int roleBonus=0;if(!role.isEmpty()){String[] rt=role.split("\\s+");for(String t:rt)if(t.length()>2&&h.contains(t))roleBonus+=7;roleBonus=Math.min(25,roleBonus);}String loc=prefs.getString("location","").trim().toLowerCase(Locale.ROOT);String jl=j.optString("location","").toLowerCase(Locale.ROOT);int locBonus=0;if(!loc.isEmpty()&&(jl.contains(loc)||loc.contains(jl)&&!jl.isEmpty()||jl.contains("remote")||jl.contains("india")))locBonus=10;return Math.min(100,skill+roleBonus+locBonus);}
     String candidateSkillText(){StringBuilder b=new StringBuilder(prefs.getString("skills","C, C++, Linux, TCP/IP, DPDK, 5G Core, DHCP, QoS, PFCP, UPF"));String[] known={"C++","Linux","TCP/IP","UDP","DPDK","eBPF","5G Core","UPF","SMF","PFCP","GTP","DHCP","QoS","Ethernet","socket programming","multithreading","IPC","ARP","ICMP"};String r=resumeText.toLowerCase(Locale.ROOT);for(String k:known)if(r.contains(k.toLowerCase(Locale.ROOT))&&!b.toString().toLowerCase(Locale.ROOT).contains(k.toLowerCase(Locale.ROOT)))b.append(", ").append(k);return b.toString();}
     String personalizedQuery(){String role=prefs.getString("role","Senior C/C++ Network Engineer");String skills=candidateSkillText();StringBuilder q=new StringBuilder(role);String[] a=skills.split("[,;]+");int count=0;for(String s:a){s=s.trim();if(s.length()>1&&count<6){q.append(" ").append(s);count++;}}String loc=prefs.getString("location","Bengaluru");if(!loc.isEmpty())q.append(" ").append(loc);return q.toString();}
-    void jobCard(JSONObject j,boolean canSave){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(10),dp(8),dp(10),dp(8));c.setBackgroundColor(0xffeef2f7);content.addView(c);c.addView(txt(j.optString("title"),16,true));c.addView(txt(j.optString("company")+" • "+j.optString("location"),12,false));c.addView(txt("Match "+score(j)+"% • "+j.optString("source")+" • "+j.optString("salary"),12,false));String d=j.optString("description");if(d.length()>220)d=d.substring(0,220)+"…";c.addView(txt(d,12,false));LinearLayout row=new LinearLayout(this);row.addView(btn("View / Apply",()->open(j.optString("url"))),new LinearLayout.LayoutParams(0,-2,1));if(canSave)row.addView(btn("Save",()->save(j)),new LinearLayout.LayoutParams(0,-2,1));else row.addView(btn("Status",()->changeStatus(j)),new LinearLayout.LayoutParams(0,-2,1));c.addView(row);\n        c.addView(btn("Find this job on LinkedIn",()->open(linkedinJobsUrl(j.optString("title")+" "+j.optString("company"),j.optString("location").isEmpty()?prefs.getString("location","Bengaluru"):j.optString("location"))));}
+    void jobCard(JSONObject j,boolean canSave){
+        LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(10),dp(8),dp(10),dp(8));c.setBackgroundColor(0xffeef2f7);content.addView(c);
+        c.addView(txt(j.optString("title","Job opening"),16,true));
+        c.addView(txt(j.optString("company","Company not identified")+" • "+j.optString("location",prefs.getString("location","Bengaluru")),12,false));
+        c.addView(txt("Match "+score(j)+"% • "+j.optString("source"),12,false));
+        String d=j.optString("description");if(d.length()>260)d=d.substring(0,260)+"…";if(!d.isEmpty())c.addView(txt(d,12,false));
+        LinearLayout row=new LinearLayout(this);
+        row.addView(btn("Open application link",()->open(j.optString("url"))),new LinearLayout.LayoutParams(0,-2,1));
+        if(canSave)row.addView(btn("Save",()->save(j)),new LinearLayout.LayoutParams(0,-2,1));
+        else row.addView(btn("Status",()->changeStatus(j)),new LinearLayout.LayoutParams(0,-2,1));
+        c.addView(row);
+    }
     void save(JSONObject j){for(JSONObject x:saved)if(x.optString("url").equals(j.optString("url"))){toast("Already saved");return;}try{JSONObject n=new JSONObject(j.toString());n.put("status","Saved");n.put("appliedDate","");saved.add(0,n);persist();toast("Job saved");}catch(Exception e){}}
     int appliedToday(){int n=0;for(JSONObject j:saved)if(j.optString("status").equals("Applied")&&j.optString("appliedDate").equals(today()))n++;return n;}
     void applications(){head("Application tracker");content.addView(txt("Applications today: "+appliedToday()+" / "+LIMIT,14,true));content.addView(btn("Add job manually",this::manual));for(JSONObject j:saved)jobCard(j,false);}
@@ -126,6 +114,26 @@ public class MainActivity extends Activity {
     void open(String u){try{if(u.startsWith("https://")||u.startsWith("http://"))startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));else toast("No valid URL");}catch(Exception e){toast("Cannot open link");}}
     void share(){if(resumePath.isEmpty()){toast("Import resume first");return;}try{Uri u=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",new File(resumePath));Intent i=new Intent(Intent.ACTION_SEND);i.setType("application/pdf");i.putExtra(Intent.EXTRA_STREAM,u);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"Share resume"));}catch(Exception e){toast("Share failed");}}
     protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==PICK_PDF&&c==RESULT_OK&&d!=null&&d.getData()!=null){try{Uri u=d.getData();String name="resume.pdf";try(android.database.Cursor cur=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(cur!=null&&cur.moveToFirst())name=cur.getString(0);}File dir=new File(getFilesDir(),"resumes");dir.mkdirs();File f=new File(dir,"original_resume.pdf");try(InputStream in=getContentResolver().openInputStream(u);OutputStream out=new FileOutputStream(f)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}resumePath=f.getAbsolutePath();try(PDDocument doc=PDDocument.load(f)){resumeText=new PDFTextStripper().getText(doc);}prefs.edit().putString("resumePath",resumePath).putString("resumeText",resumeText).apply();toast("Imported "+name+"; extracted "+resumeText.length()+" characters");show("Resume");}catch(Exception e){toast("PDF import failed: "+e.getMessage());}}}
+    void loadImportedJobs(){try{JSONArray a=new JSONArray(prefs.getString("importedJobs","[]"));for(int i=0;i<a.length();i++)results.add(a.getJSONObject(i));}catch(Exception ignored){}}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIncomingShare(intent);}
+    void handleIncomingShare(Intent intent){
+        if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
+        String shared=intent.getStringExtra(Intent.EXTRA_TEXT);
+        if(shared==null||shared.trim().isEmpty())return;
+        java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("https?://[^\\s<>]+",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(shared);
+        String url="";while(matcher.find()){String candidate=matcher.group().replaceAll("[),.]+$","");if(candidate.contains("linkedin.com")||candidate.contains("naukri.com")){url=candidate;break;}}
+        if(url.isEmpty()){toast("Share a LinkedIn or Naukri job link to CareerPilot.");return;}
+        for(JSONObject existing:results)if(existing.optString("url").equals(url)){toast("This job is already in CareerPilot.");show("Discover");return;}
+        String title="Shared job opening";for(String line:shared.split("\\r?\\n")){String t=line.trim();if(!t.isEmpty()&&!t.startsWith("http")&&!t.toLowerCase(Locale.ROOT).contains("linkedin")&&!t.toLowerCase(Locale.ROOT).contains("naukri")&&!t.equalsIgnoreCase("share")){title=t;break;}}
+        String source=url.contains("linkedin.com")?"LinkedIn":"Naukri";
+        try{
+            JSONObject job=new JSONObject();job.put("title",title);job.put("company","See original listing");job.put("url",url);job.put("location",prefs.getString("location","Bengaluru"));job.put("description",shared);job.put("skills",shared);job.put("source",source);job.put("status","Saved");
+            int match=score(job);
+            if(match<70){toast("Job match is "+match+"%. Below the 70% threshold, so it was not added.");return;}
+            results.add(0,job);JSONArray all=new JSONArray();for(JSONObject item:results)all.put(item);prefs.edit().putString("importedJobs",all.toString()).apply();
+            render();show("Discover");toast(source+" job added • "+match+"% match");
+        }catch(Exception e){toast("Could not import shared job: "+e.getMessage());}
+    }
     void load(){try{JSONArray a=new JSONArray(prefs.getString("jobs","[]"));for(int i=0;i<a.length();i++)saved.add(a.getJSONObject(i));}catch(Exception e){}}
     void persist(){JSONArray a=new JSONArray();for(JSONObject j:saved)a.put(j);prefs.edit().putString("jobs",a.toString()).apply();}
     protected void onDestroy(){super.onDestroy();worker.shutdownNow();}
