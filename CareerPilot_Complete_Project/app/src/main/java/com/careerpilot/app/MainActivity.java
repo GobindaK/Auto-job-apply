@@ -166,7 +166,7 @@ public class MainActivity extends Activity {
         note("Set job alerts on LinkedIn or Naukri and enable Gmail notifications. CareerPilot can import a job URL visible in a Gmail notification preview, or you can share a listing directly. It never asks for job-site passwords, OTPs or cookies.");
         content.addView(btn("Search matching jobs on LinkedIn",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
         content.addView(btn("Search matching jobs on Naukri",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
-        note("Your profile and resume stay on this phone unless you explicitly confirm an AI match. Then the extracted resume text and available job details are sent to your configured backend.");
+        note("Your profile and resume stay on this phone unless you confirm an AI match. Then selected preferences, extracted resume text and available job details are sent to your configured backend.");
     }
     String naukriJobsUrl(String keywords,String location){String k=keywords.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+]+","-").replaceAll("^-|-$","");String l=location.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","-").replaceAll("^-|-$","");String path=k.isEmpty()?"jobs":k+"-jobs";if(!l.isEmpty())path+="-in-"+l;return "https://www.naukri.com/"+path;}
     String linkedinJobsUrl(String keywords,String location){return Uri.parse("https://www.linkedin.com/jobs/search/").buildUpon().appendQueryParameter("keywords",keywords).appendQueryParameter("location",location).build().toString();}
@@ -184,7 +184,7 @@ public class MainActivity extends Activity {
         if(aiToken.isEmpty()){
             EditText token=field("Backend access token"); token.setInputType(129);
             LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(18),dp(8),dp(18),0);
-            box.addView(txt("Your resume text and this job description will be sent to your configured CareerPilot backend, which forwards them to OpenAI for matching. Do not continue unless you trust this backend.",12,false));box.addView(token);
+            box.addView(txt("Your resume text, selected job preferences and available job details will be sent to your configured CareerPilot backend, which forwards them to OpenAI. Continue only if you trust this service.",12,false));box.addView(token);
             new AlertDialog.Builder(this).setTitle("Connect AI matching").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{
                 String entered=token.getText().toString().trim();if(entered.length()<32){toast("Access token must contain at least 32 characters.");return;}
                 aiToken=entered;confirmAiSend(job);
@@ -193,7 +193,7 @@ public class MainActivity extends Activity {
     }
     void confirmAiSend(JSONObject job){
         new AlertDialog.Builder(this).setTitle("Send resume for AI matching?")
-            .setMessage("CareerPilot will send your extracted resume text and this job's details to your configured backend and OpenAI. Continue?")
+            .setMessage("CareerPilot will send your extracted resume text, target role, preferred location, experience, expected salary and available job details to your configured backend and OpenAI. A short alert preview may not include the full job description, so verify the original listing. Continue?")
             .setNegativeButton("Cancel",null).setPositiveButton("Send and match",(d,w)->runAiMatch(job)).show();
     }
     void runAiMatch(JSONObject job){
