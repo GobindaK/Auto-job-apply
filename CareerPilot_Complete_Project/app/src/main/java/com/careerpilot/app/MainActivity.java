@@ -197,8 +197,9 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel",null).setPositiveButton("Send and match",(d,w)->runAiMatch(job)).show();
     }
     void runAiMatch(JSONObject job){
-        if(busy)return;busy=true;if(status!=null){status.setText("AI matching in progress…");status.setTextColor(BRAND);}
-        show(currentTab);
+        if(busy)return;final String returnTab=currentTab;final boolean fromDiscover=results.contains(job);
+        busy=true;if(status!=null){status.setText("AI matching in progress…");status.setTextColor(BRAND);}
+        show(returnTab);
         worker.execute(()->{
             HttpURLConnection conn=null;
             try{
@@ -239,9 +240,11 @@ public class MainActivity extends Activity {
                 job.put("aiResumeImprovements",response.optJSONArray("resumeImprovements")==null?"[]":response.optJSONArray("resumeImprovements").toString());
                 runOnUiThread(()->{
                     busy=false;if(status!=null){status.setText("AI match complete · "+aiScore+"%");status.setTextColor(aiScore>=70&&job.optBoolean("aiRecommended",false)?0xff18794e: MUTED);}
-                    if(aiScore<70||!job.optBoolean("aiRecommended",false)){results.remove(job);persistImportedJobs();}
-                    else persistImportedJobs();
-                    show("Discover");
+                    if(fromDiscover){
+                        if(aiScore<70||!job.optBoolean("aiRecommended",false))results.remove(job);
+                        persistImportedJobs();
+                    }else persist();
+                    show(returnTab);
                     String detail="AI match: "+aiScore+"%\n"+job.optString("aiSummary")+
                         "\n\nMatched skills: "+job.optString("aiMatchedSkills")+
                         "\nMissing skills: "+job.optString("aiMissingSkills")+
@@ -249,7 +252,7 @@ public class MainActivity extends Activity {
                         "\nResume improvements: "+job.optString("aiResumeImprovements");
                     new AlertDialog.Builder(this).setTitle(aiScore>=70&&job.optBoolean("aiRecommended",false)?"AI match recommended":"Below CareerPilot's 70% threshold").setMessage(detail).setPositiveButton("OK",null).show();
                 });
-            }catch(Exception e){runOnUiThread(()->{busy=false;if(status!=null){status.setText("AI matching failed · check backend settings");status.setTextColor(0xffb42318);}toast("AI matching failed: "+e.getMessage());show(currentTab);});}
+            }catch(Exception e){runOnUiThread(()->{busy=false;if(status!=null){status.setText("AI matching failed · check backend settings");status.setTextColor(0xffb42318);}toast("AI matching failed: "+e.getMessage());show(returnTab);});}
             finally{if(conn!=null)conn.disconnect();}
         });
     }
