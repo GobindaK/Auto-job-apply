@@ -4,6 +4,7 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.app.Notification;
 import android.os.Bundle;
+import android.net.Uri;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.Locale;
@@ -71,9 +72,15 @@ public class LinkedInAlertNotificationListener extends NotificationListenerServi
         Matcher matcher = URL_PATTERN.matcher(text);
         while (matcher.find()) {
             String candidate = matcher.group().replaceAll("[),.]+$", "");
-            String lower = candidate.toLowerCase(Locale.ROOT);
-            if (linkedin && lower.contains("linkedin.com") && lower.contains("/jobs")) return candidate;
-            if (naukri && (lower.contains("naukri.com") || lower.contains("naukri."))) return candidate;
+            try {
+                Uri parsed = Uri.parse(candidate);
+                String host = parsed.getHost() == null ? "" : parsed.getHost().toLowerCase(Locale.ROOT);
+                String path = parsed.getPath() == null ? "" : parsed.getPath().toLowerCase(Locale.ROOT);
+                boolean isLinkedInHost = host.equals("linkedin.com") || host.endsWith(".linkedin.com");
+                boolean isNaukriHost = host.equals("naukri.com") || host.endsWith(".naukri.com");
+                if (linkedin && isLinkedInHost && path.contains("/jobs")) return candidate;
+                if (naukri && isNaukriHost) return candidate;
+            } catch (Exception ignored) { }
         }
         return "";
     }
