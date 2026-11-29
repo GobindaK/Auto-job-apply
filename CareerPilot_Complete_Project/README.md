@@ -34,7 +34,7 @@ For predictable intake, use Android Share → CareerPilot on the job listing its
 
 The Android app requires a deployed HTTPS backend URL and a backend access token. The token is requested at runtime, held in memory for the app session, and is not embedded in the APK. The OpenAI API key must remain on the backend. AI matching will not work until the backend is deployed and configured with its server-side secrets.
 
-The app displays a confirmation before each AI request. The request includes extracted resume text, selected job preferences (target role, preferred location, experience and expected salary), and whatever job details are available from the shared listing or notification preview. A short preview is not a substitute for a complete job description, so always open the original listing and verify role requirements before applying.
+The app displays a confirmation before each AI request. The request includes extracted resume text, selected job preferences (target role, preferred location, experience and expected salary), available job details, and the original application URL. A short preview is not a substitute for a complete job description, so always open the original listing and verify role requirements before applying.
 
 See [../careerpilot-ai-backend/README.md](../careerpilot-ai-backend/README.md) for backend deployment and environment configuration.
 
@@ -45,6 +45,6 @@ GitHub Actions builds a debug APK on pushes to `main` that modify the Android pr
 ## Privacy and limitations
 
 - Profile, tracker data, imported job previews and resume text are stored locally using app-private storage and SharedPreferences. They are not encrypted by this app; use a trusted, locked device.
-- Resume text, selected job preferences and available job details are sent to the configured backend only after explicit confirmation for an AI match.
+- Resume text, selected job preferences, available job details and the original application URL are sent to the configured backend only after explicit confirmation for an AI match.
 - No Gmail OAuth, inbox API access, cloud sync, OCR for scanned PDFs, direct LinkedIn/Naukri API connection, or automatic application submission is implemented.
 - The app cannot guarantee that a Gmail notification preview contains the job URL or full description.
