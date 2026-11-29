@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 @Service
 public class PublicJobPageExtractor {
     private static final int MAX_BYTES = 2 * 1024 * 1024;
-    private static final Pattern JOB_PATH = Pattern.compile("(?i).*(/jobs/view/|/job-listings-|/job/|/job-details/).*");
+    private static final Pattern JOB_PATH = Pattern.compile("(?i).*(/jobs/view(?:/|$)|/job-listings-|/job/|/job-details/).*");
 
     public record JobDetails(String title, String company, String location,
                              String description, String source, String status, String message) {}
@@ -81,9 +81,11 @@ public class PublicJobPageExtractor {
                     "[data-test-job-title]", "text",
                     "h1", "text", "title", "text");
                 String company = first(doc,
-                    "meta[property=og:site_name]", "content",
                     "[data-test-company-name]", "text",
-                    ".company-name", "text");
+                    ".topcard__org-name-link", "text",
+                    ".topcard__flavor", "text",
+                    ".company-name", "text",
+                    "meta[name=author]", "content");
                 String location = first(doc,
                     "[data-test-job-location]", "text",
                     ".job-details-jobs-unified-top-card__primary-description-container", "text",
@@ -167,7 +169,11 @@ public class PublicJobPageExtractor {
                 if (job == null) continue;
                 values[0] = job.optString("title", "");
                 values[1] = job.optJSONObject("hiringOrganization") == null ? "" : job.optJSONObject("hiringOrganization").optString("name", "");
-                values[2] = job.optJSONObject("jobLocation") == null ? "" : job.optJSONObject("jobLocation").optJSONObject("address") == null ? "" : job.optJSONObject("jobLocation").optJSONObject("address").optString("addressLocality", "");
+                org.json.JSONObject jobLocation = job.optJSONObject("jobLocation");
+                if (jobLocation != null) {
+                    org.json.JSONObject address = jobLocation.optJSONObject("address");
+                    if (address != null) values[2] = address.optString("addressLocality", "");
+                }
                 values[3] = Jsoup.parse(job.optString("description", "")).text();
                 return values;
             } catch (Exception ignored) { }
@@ -188,7 +194,7 @@ public class PublicJobPageExtractor {
 
     private static String clean(String value) {
         if (value == null) return "";
-        return Jsoup.parse(value).text().replaceAll("\\s+", " ").trim();
+        return Jsoup.parse(value).text().replaceAll("\\s+", " ").replaceAll("(?i)\\s*[|·-]\\s*(linkedin|naukri)(\\.com)?$", "").trim();
     }
 
     private static JobDetails unavailable(String source, String message) {
