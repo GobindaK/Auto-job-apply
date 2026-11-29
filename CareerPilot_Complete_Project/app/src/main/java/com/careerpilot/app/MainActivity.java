@@ -10,6 +10,8 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.widget.*;
 import androidx.core.content.FileProvider;
+import androidx.security.crypto.EncryptedSharedPreferences;
+import androidx.security.crypto.MasterKey;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -25,7 +27,7 @@ import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
     static final int PICK_PDF=41, LIMIT=20;
-    SharedPreferences prefs;
+    SharedPreferences prefs, securePrefs;
     LinearLayout content, navigation;
     ScrollView scroller;
     String currentTab="Discover";
@@ -56,12 +58,23 @@ public class MainActivity extends Activity {
         WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
         PDFBoxResourceLoader.init(getApplicationContext());
         prefs=getSharedPreferences("careerpilot",0);
-        // Remove any legacy plaintext token; keep the shared backend token in memory only.
-        prefs.edit().remove("backendAccessToken").apply();
+        // Keep the backend token encrypted at rest and reuse it for every job.
+        try {
+            MasterKey masterKey = new MasterKey.Builder(this)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
+            securePrefs = EncryptedSharedPreferences.create(
+                this, "careerpilot_secure", masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+            aiToken = securePrefs.getString("backendAccessToken", "");
+        } catch (Exception securityError) {
+            // Never fall back to storing the access token in plaintext preferences.
+            securePrefs = null;
+            aiToken = "";
+        }
         resumePath=prefs.getString("resumePath","");
         resumeText=prefs.getString("resumeText","");
         resumeName=prefs.getString("resumeName",resumePath.isEmpty()?"":new File(resumePath).getName());
-        aiToken="";
         load();loadImportedJobs();render();handleIncomingShare(getIntent());
     }
     void render(){
@@ -245,8 +258,15 @@ public class MainActivity extends Activity {
         addLabeledField("Current CTC (LPA)",current);addLabeledField("Expected CTC (LPA)",expected);addLabeledField("Notice period (days)",notice);
         addLabeledField("Skills",skills);
         head("AI matching connection");
-        note("Set the HTTPS backend URL here. The shared backend token is requested only when you run your first AI match and stays in memory until the app closes. Your OpenAI API key stays on the server and must never be entered here.");
+        note("Set the HTTPS backend URL once. Enter your shared backend access token once when you first run AI Match; CareerPilot stores it encrypted on this phone and reuses it for all jobs. You can update or forget it here. Your OpenAI API key stays on the server and must never be entered here.");
         addLabeledField("Backend HTTPS URL",aiUrl);
+        content.addView(btn(securePrefs != null && !aiToken.isEmpty() ? "Update backend access token" : "Set backend access token", this::promptForBackendToken));
+        if (!aiToken.isEmpty()) content.addView(btn("Forget saved backend token", () -> {
+            aiToken = "";
+            if (securePrefs != null) securePrefs.edit().remove("backendAccessToken").apply();
+            toast("Saved backend token removed from this phone");
+            show("Profile");
+        }));
         content.addView(primaryBtn("Save profile",()->{
             prefs.edit().putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
             .putString("candidatePhone",phone.getText().toString()).putString("role",role.getText().toString())
@@ -257,6 +277,28 @@ public class MainActivity extends Activity {
             toast("Profile and AI settings saved on this phone");
         }));
         note("Your profile and resume stay on this phone unless you confirm an AI match. Then selected preferences, extracted resume text and available job details are sent to your configured backend. The original listing URL stays on this phone.");
+    }
+    void promptForBackendToken() {
+        if (securePrefs == null) {
+            toast("Secure token storage is unavailable on this device. Update Android and try again.");
+            return;
+        }
+        EditText token = field("Backend access token");
+        token.setInputType(129);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(1); box.setPadding(dp(18), dp(8), dp(18), 0);
+        box.addView(txt("This token is stored encrypted on this phone and reused for every AI match. It is not sent anywhere until you confirm an AI match.", 12, false));
+        box.addView(token);
+        new AlertDialog.Builder(this).setTitle("Save AI matching token").setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", (dialog, which) -> {
+                String entered = token.getText().toString().trim();
+                if (entered.length() < 32) { toast("Access token must contain at least 32 characters."); return; }
+                aiToken = entered;
+                securePrefs.edit().putString("backendAccessToken", entered).apply();
+                toast("Backend token saved securely for all jobs");
+                show("Profile");
+            }).show();
     }
     String naukriJobsUrl(String keywords,String location){String k=keywords.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+]+","-").replaceAll("^-|-$","");String l=location.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","-").replaceAll("^-|-$","");String path=k.isEmpty()?"jobs":k+"-jobs";if(!l.isEmpty())path+="-in-"+l;return "https://www.naukri.com/"+path;}
     String linkedinJobsUrl(String keywords,String location){return Uri.parse("https://www.linkedin.com/jobs/search/").buildUpon().appendQueryParameter("keywords",keywords).appendQueryParameter("location",location).build().toString();}
@@ -329,12 +371,16 @@ public class MainActivity extends Activity {
         String availableDescription=job.optString("description",job.optString("skills","")).replaceAll("https?://[^\\s<>]+"," ").trim();
         if(availableDescription.isEmpty()){toast("This shared listing contains only a link. Add the full job description first.");editImportedJob(job);return;}
         if(aiToken.isEmpty()){
+            if (securePrefs == null) {
+                toast("Secure token storage is unavailable. Open Profile to check your device settings.");
+                show("Profile"); return;
+            }
             EditText token=field("Backend access token"); token.setInputType(129);
             LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(18),dp(8),dp(18),0);
-            box.addView(txt("Your resume text, selected job preferences and available job details will be sent to your configured CareerPilot backend and forwarded to OpenAI. The original listing URL is not sent for matching. Continue only if you trust this service.",12,false));box.addView(token);
-            new AlertDialog.Builder(this).setTitle("Connect AI matching").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{
+            box.addView(txt("Enter this once. CareerPilot stores it encrypted on this phone and reuses it for every job. Your resume and job details are sent only after you confirm each match.",12,false));box.addView(token);
+            new AlertDialog.Builder(this).setTitle("Connect AI matching").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save and continue",(d,w)->{
                 String entered=token.getText().toString().trim();if(entered.length()<32){toast("Access token must contain at least 32 characters.");return;}
-                aiToken=entered;confirmAiSend(job);
+                aiToken=entered;securePrefs.edit().putString("backendAccessToken",entered).apply();confirmAiSend(job);
             }).show();
         }else confirmAiSend(job);
     }
