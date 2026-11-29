@@ -1,6 +1,7 @@
 package com.careerpilot.ai.api;
 
 import com.careerpilot.ai.service.AiMatchingService;
+import com.careerpilot.ai.service.PublicJobPageExtractor;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -14,10 +15,12 @@ import java.security.MessageDigest;
 @RequestMapping("/api/v1")
 public class ApiController {
     private final AiMatchingService matching;
+    private final PublicJobPageExtractor jobExtractor;
     private final byte[] expectedToken;
 
-    public ApiController(AiMatchingService matching, @Value("${CAREERPILOT_APP_TOKEN:}") String token) {
+    public ApiController(AiMatchingService matching, PublicJobPageExtractor jobExtractor, @Value("${CAREERPILOT_APP_TOKEN:}") String token) {
         this.matching = matching;
+        this.jobExtractor = jobExtractor;
         this.expectedToken = token.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -30,6 +33,15 @@ public class ApiController {
         authorize(authorization);
         return matching.match(request);
     }
+
+    @PostMapping("/jobs/resolve")
+    public PublicJobPageExtractor.JobDetails resolveJob(@RequestHeader(value = "Authorization", required = false) String authorization,
+                                                         @RequestBody ResolveJobRequest request) {
+        authorize(authorization);
+        return jobExtractor.extract(request.url());
+    }
+
+    public record ResolveJobRequest(String url) {}
 
     private void authorize(String authorization) {
         if (expectedToken.length < 32) {
