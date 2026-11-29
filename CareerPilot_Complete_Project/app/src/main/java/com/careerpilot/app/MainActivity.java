@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
     LinearLayout content;
     ArrayList<JSONObject> saved=new ArrayList<>(), results=new ArrayList<>();
     ExecutorService worker=Executors.newSingleThreadExecutor();
-    String resumePath="", resumeText="";
+    String resumePath="", resumeText="", aiToken="";
     TextView status;
     boolean busy=false;
 
@@ -68,7 +68,11 @@ public class MainActivity extends Activity {
         LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(10),dp(8),dp(10),dp(8));c.setBackgroundColor(0xffeef2f7);content.addView(c);
         c.addView(txt(j.optString("title","Job opening"),16,true));
         c.addView(txt(j.optString("company","Company not identified")+" • "+j.optString("location",prefs.getString("location","Bengaluru")),12,false));
-        c.addView(txt("Match "+score(j)+"% • "+j.optString("source"),12,false));
+        int shownScore=j.has("aiScore")?j.optInt("aiScore"):score(j);
+        String scoreLabel=j.has("aiScore")?"AI match "+shownScore+"% • "+(j.optBoolean("aiRecommended")?"Recommended":"Not recommended"):"Local estimate "+shownScore+"% • "+j.optString("source");
+        c.addView(txt(scoreLabel,12,true));
+        if(j.has("aiSummary"))c.addView(txt(j.optString("aiSummary"),12,false));
+        c.addView(btn("Run AI match",()->requestAiMatch(j)));
         String d=j.optString("description");if(d.length()>260)d=d.substring(0,260)+"…";if(!d.isEmpty())c.addView(txt(d,12,false));
         LinearLayout row=new LinearLayout(this);
         row.addView(btn("Open application link",()->open(j.optString("url"))),new LinearLayout.LayoutParams(0,-2,1));
@@ -89,12 +93,17 @@ public class MainActivity extends Activity {
         EditText role=field("Target job title"),loc=field("Preferred locations"),exp=field("Total experience (years)");
         EditText current=field("Current CTC (LPA)"),expected=field("Expected CTC (LPA)"),notice=field("Notice period (days)");
         EditText ctc=field("Minimum salary filter (LPA)"),skills=new EditText(this);
+        EditText aiUrl=field("AI backend HTTPS URL (e.g. https://your-service.example.com)");
+        aiUrl.setText(prefs.getString("aiBackendUrl",""));
         name.setText(prefs.getString("candidateName",""));email.setText(prefs.getString("candidateEmail",""));phone.setText(prefs.getString("candidatePhone",""));
         role.setText(prefs.getString("role","Senior C/C++ Network Engineer"));loc.setText(prefs.getString("location","Bengaluru"));
         exp.setText(prefs.getString("experience","3.5"));current.setText(prefs.getString("currentCtc","7.8"));expected.setText(prefs.getString("expectedCtc","18"));
         notice.setText(prefs.getString("noticePeriod","60"));ctc.setText(prefs.getString("ctc","18"));
         skills.setHint("Skills separated by commas");skills.setMinLines(4);skills.setText(prefs.getString("skills","C, C++, Linux, TCP/IP, DPDK, 5G Core, DHCP, QoS, PFCP, UPF, Ethernet"));
         head("Personal details");for(EditText e:new EditText[]{name,email,phone})content.addView(e);
+        head("AI matching backend");
+        content.addView(aiUrl);
+        content.addView(txt("Enter your deployed backend HTTPS address. The backend access token is requested only when you run AI matching and is kept in memory for this app session, not saved in preferences or embedded in the APK.",12,false));
         head("Job preferences");for(EditText e:new EditText[]{role,loc,exp,current,expected,notice,ctc,skills})content.addView(e);
         content.addView(btn("Save candidate profile",()->{
             prefs.edit().putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
@@ -102,7 +111,7 @@ public class MainActivity extends Activity {
             .putString("location",loc.getText().toString()).putString("experience",exp.getText().toString())
             .putString("currentCtc",current.getText().toString()).putString("expectedCtc",expected.getText().toString())
             .putString("noticePeriod",notice.getText().toString()).putString("ctc",ctc.getText().toString())
-            .putString("skills",skills.getText().toString()).apply();toast("Candidate profile saved");
+            .putString("skills",skills.getText().toString()).putString("aiBackendUrl",aiUrl.getText().toString().trim()).apply();toast("Candidate profile saved");
         }));
         head("LinkedIn");
         content.addView(txt("CareerPilot's current LinkedIn intake uses Gmail notification previews after you explicitly enable Android notification access. For reliable alerts, enable Gmail notifications and configure LinkedIn job alerts in your LinkedIn account. This is not a direct LinkedIn account connection.",12,false));
@@ -122,6 +131,84 @@ public class MainActivity extends Activity {
     void open(String u){try{if(u.startsWith("https://")||u.startsWith("http://"))startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));else toast("No valid URL");}catch(Exception e){toast("Cannot open link");}}
     void share(){if(resumePath.isEmpty()){toast("Import resume first");return;}try{Uri u=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",new File(resumePath));Intent i=new Intent(Intent.ACTION_SEND);i.setType("application/pdf");i.putExtra(Intent.EXTRA_STREAM,u);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"Share resume"));}catch(Exception e){toast("Share failed");}}
     protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==PICK_PDF&&c==RESULT_OK&&d!=null&&d.getData()!=null){try{Uri u=d.getData();String name="resume.pdf";try(android.database.Cursor cur=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(cur!=null&&cur.moveToFirst())name=cur.getString(0);}File dir=new File(getFilesDir(),"resumes");dir.mkdirs();File f=new File(dir,"original_resume.pdf");try(InputStream in=getContentResolver().openInputStream(u);OutputStream out=new FileOutputStream(f)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}resumePath=f.getAbsolutePath();try(PDDocument doc=PDDocument.load(f)){resumeText=new PDFTextStripper().getText(doc);}prefs.edit().putString("resumePath",resumePath).putString("resumeText",resumeText).apply();toast("Imported "+name+"; extracted "+resumeText.length()+" characters");show("Resume");}catch(Exception e){toast("PDF import failed: "+e.getMessage());}}}
+
+    void persistImportedJobs(){JSONArray all=new JSONArray();for(JSONObject item:results)all.put(item);prefs.edit().putString("importedJobs",all.toString()).apply();}
+    void requestAiMatch(JSONObject job){
+        String base=prefs.getString("aiBackendUrl","").trim();
+        if(base.isEmpty()){toast("Set your deployed AI backend URL in Profile first.");show("Profile");return;}
+        if(!base.startsWith("https://")){toast("AI backend URL must use HTTPS.");return;}
+        if(resumeText.trim().isEmpty()){toast("Import a text-based PDF resume before AI matching.");show("Resume");return;}
+        if(aiToken.isEmpty()){
+            EditText token=field("Backend access token"); token.setInputType(129);
+            LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(18),dp(8),dp(18),0);
+            box.addView(txt("Your resume text and this job description will be sent to your configured CareerPilot backend, which forwards them to OpenAI for matching. Do not continue unless you trust this backend.",12,false));box.addView(token);
+            new AlertDialog.Builder(this).setTitle("Connect AI matching").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{
+                String entered=token.getText().toString().trim();if(entered.length()<32){toast("Access token must contain at least 32 characters.");return;}
+                aiToken=entered;confirmAiSend(job);
+            }).show();
+        }else confirmAiSend(job);
+    }
+    void confirmAiSend(JSONObject job){
+        new AlertDialog.Builder(this).setTitle("Send resume for AI matching?")
+            .setMessage("CareerPilot will send your extracted resume text and this job's details to your configured backend and OpenAI. Continue?")
+            .setNegativeButton("Cancel",null).setPositiveButton("Send and match",(d,w)->runAiMatch(job)).show();
+    }
+    void runAiMatch(JSONObject job){
+        toast("AI matching started…");
+        worker.execute(()->{
+            HttpURLConnection conn=null;
+            try{
+                String base=prefs.getString("aiBackendUrl","").trim().replaceAll("/+$","");
+                JSONObject req=new JSONObject();
+                req.put("resumeText",resumeText.substring(0,Math.min(12000,resumeText.length())));
+                req.put("targetRole",prefs.getString("role","Software Engineer"));
+                req.put("preferredLocation",prefs.getString("location",""));
+                req.put("experience",prefs.getString("experience",""));
+                req.put("expectedSalary",prefs.getString("expectedCtc",""));
+                req.put("jobTitle",job.optString("title","Job opening"));
+                req.put("company",job.optString("company",""));
+                req.put("jobLocation",job.optString("location",""));
+                String description=job.optString("description",job.optString("skills",""));
+                if(description.trim().isEmpty())description=job.optString("skills","");
+                req.put("jobDescription",description.substring(0,Math.min(16000,description.length())));
+                req.put("applicationUrl",job.optString("url",""));
+                URL endpoint=new URL(base+"/api/v1/match");
+                conn=(HttpURLConnection)endpoint.openConnection();conn.setRequestMethod("POST");
+                conn.setConnectTimeout(15000);conn.setReadTimeout(60000);conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                conn.setRequestProperty("Authorization","Bearer "+aiToken);
+                byte[] payload=req.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                try(OutputStream out=conn.getOutputStream()){out.write(payload);}
+                int code=conn.getResponseCode();
+                InputStream stream=code>=200&&code<300?conn.getInputStream():conn.getErrorStream();
+                StringBuilder body=new StringBuilder();
+                if(stream!=null)try(BufferedReader reader=new BufferedReader(new InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8))){String line;while((line=reader.readLine())!=null)body.append(line);}
+                if(code<200||code>=300)throw new IOException("Backend returned HTTP "+code+(body.length()>0?": "+body.toString():""));
+                JSONObject response=new JSONObject(body.toString());
+                int aiScore=response.optInt("score",-1);
+                if(aiScore<0||aiScore>100)throw new IOException("AI service returned an invalid score.");
+                job.put("aiScore",aiScore);job.put("aiRecommended",response.optBoolean("recommended",false));
+                job.put("aiSummary",response.optString("summary",""));
+                job.put("aiMatchedSkills",response.optJSONArray("matchedSkills")==null?"[]":response.optJSONArray("matchedSkills").toString());
+                job.put("aiMissingSkills",response.optJSONArray("missingSkills")==null?"[]":response.optJSONArray("missingSkills").toString());
+                job.put("aiReasons",response.optJSONArray("reasons")==null?"[]":response.optJSONArray("reasons").toString());
+                job.put("aiResumeImprovements",response.optJSONArray("resumeImprovements")==null?"[]":response.optJSONArray("resumeImprovements").toString());
+                runOnUiThread(()->{
+                    if(aiScore<70||!job.optBoolean("aiRecommended",false)){results.remove(job);persistImportedJobs();}
+                    else persistImportedJobs();
+                    show("Discover");
+                    String detail="AI match: "+aiScore+"%\n"+job.optString("aiSummary")+
+                        "\n\nMatched skills: "+job.optString("aiMatchedSkills")+
+                        "\nMissing skills: "+job.optString("aiMissingSkills")+
+                        "\n\nReasons: "+job.optString("aiReasons")+
+                        "\nResume improvements: "+job.optString("aiResumeImprovements");
+                    new AlertDialog.Builder(this).setTitle(aiScore>=70&&job.optBoolean("aiRecommended",false)?"AI match recommended":"Below CareerPilot's 70% threshold").setMessage(detail).setPositiveButton("OK",null).show();
+                });
+            }catch(Exception e){runOnUiThread(()->toast("AI matching failed: "+e.getMessage()));}
+            finally{if(conn!=null)conn.disconnect();}
+        });
+    }
+
     void loadImportedJobs(){try{JSONArray a=new JSONArray(prefs.getString("importedJobs","[]"));for(int i=0;i<a.length();i++)results.add(a.getJSONObject(i));}catch(Exception ignored){}}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIncomingShare(intent);}
     void handleIncomingShare(Intent intent){
@@ -136,10 +223,8 @@ public class MainActivity extends Activity {
         String source=url.contains("linkedin.com")?"LinkedIn":"Naukri";
         try{
             JSONObject job=new JSONObject();job.put("title",title);job.put("company","See original listing");job.put("url",url);job.put("location",prefs.getString("location","Bengaluru"));job.put("description",shared);job.put("skills",shared);job.put("source",source);job.put("status","Saved");
-            int match=score(job);
-            if(match<70){toast("Job match is "+match+"%. Below the 70% threshold, so it was not added.");return;}
-            results.add(0,job);JSONArray all=new JSONArray();for(JSONObject item:results)all.put(item);prefs.edit().putString("importedJobs",all.toString()).apply();
-            render();show("Discover");toast(source+" job added • "+match+"% match");
+            results.add(0,job);persistImportedJobs();
+            render();show("Discover");toast(source+" job imported. Run AI Match to evaluate it.");
         }catch(Exception e){toast("Could not import shared job: "+e.getMessage());}
     }
     void load(){try{JSONArray a=new JSONArray(prefs.getString("jobs","[]"));for(int i=0;i<a.length();i++)saved.add(a.getJSONObject(i));}catch(Exception e){}}
