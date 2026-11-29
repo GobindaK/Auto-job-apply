@@ -1,0 +1,25 @@
+name: CareerPilot AI Backend CI
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'careerpilot-ai-backend/**'
+      - '.github/workflows/careerpilot-ai-backend.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: careerpilot-ai-backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Build and test backend
+        run: mvn --batch-mode --no-transfer-progress verify
