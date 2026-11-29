@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
         resumePath=prefs.getString("resumePath","");
         resumeText=prefs.getString("resumeText","");
         resumeName=prefs.getString("resumeName",resumePath.isEmpty()?"":new File(resumePath).getName());
-        aiToken=prefs.getString("backendAccessToken","");
+        aiToken="";
         load();loadImportedJobs();render();handleIncomingShare(getIntent());
     }
     void render(){
@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
         head("Discover jobs");
         note("Share a specific LinkedIn or Naukri job to import it. AI Match keeps recommended roles at 70% or higher; the original listing URL stays on this phone.");
         content.addView(primaryBtn("Enable Gmail job-alert previews",()->{try{startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));}catch(Exception e){toast("Open Android Settings → Notification access");}}));
-        content.addView(btn("Refresh alerts",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
+        content.addView(btn("Reload imported jobs",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
         long lastAlert=prefs.getLong("lastJobAlertAt",0L);
         String alertLabel=lastAlert==0?"No Gmail job alert captured yet":"Last Gmail alert · "+new SimpleDateFormat("dd MMM, hh:mm a",Locale.getDefault()).format(new Date(lastAlert));
         content.addView(txt(alertLabel,12,false));
@@ -227,9 +227,6 @@ public class MainActivity extends Activity {
         EditText aiUrl=field("AI backend HTTPS URL");
         aiUrl.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         aiUrl.setText(prefs.getString("aiBackendUrl",""));
-        EditText backendToken=field("CareerPilot backend access token");
-        backendToken.setInputType(129);
-        backendToken.setText(prefs.getString("backendAccessToken",""));
         name.setText(prefs.getString("candidateName",""));email.setText(prefs.getString("candidateEmail",""));email.setInputType(33);phone.setText(prefs.getString("candidatePhone",""));phone.setInputType(3);
         role.setText(prefs.getString("role","Senior C/C++ Network Engineer"));loc.setText(prefs.getString("location","Bengaluru"));
         exp.setText(prefs.getString("experience","3.5"));exp.setInputType(8194);current.setText(prefs.getString("currentCtc","7.8"));current.setInputType(8194);expected.setText(prefs.getString("expectedCtc","18"));expected.setInputType(8194);
@@ -244,18 +241,16 @@ public class MainActivity extends Activity {
         addLabeledField("Current CTC (LPA)",current);addLabeledField("Expected CTC (LPA)",expected);addLabeledField("Notice period (days)",notice);
         addLabeledField("Skills",skills);
         head("AI matching connection");
-        note("Configure this once. Every job uses the same backend URL and access token. The token is stored locally on this phone; keep your device protected. Your OpenAI API key stays on Render and must never be entered here.");
+        note("Set the HTTPS backend URL here. The shared backend token is requested only when you run your first AI match and stays in memory until the app closes. Your OpenAI API key stays on the server and must never be entered here.");
         addLabeledField("Backend HTTPS URL",aiUrl);
-        addLabeledField("Shared backend access token",backendToken);
         content.addView(primaryBtn("Save profile",()->{
             prefs.edit().putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
             .putString("candidatePhone",phone.getText().toString()).putString("role",role.getText().toString())
             .putString("location",loc.getText().toString()).putString("experience",exp.getText().toString())
             .putString("currentCtc",current.getText().toString()).putString("expectedCtc",expected.getText().toString())
             .putString("noticePeriod",notice.getText().toString()).putString("skills",skills.getText().toString())
-            .putString("aiBackendUrl",aiUrl.getText().toString().trim())
-            .putString("backendAccessToken",backendToken.getText().toString().trim()).apply();
-            aiToken=backendToken.getText().toString().trim();toast("Profile and AI settings saved on this phone");
+            .putString("aiBackendUrl",aiUrl.getText().toString().trim()).apply();
+            toast("Profile and AI settings saved on this phone");
         }));
         note("Your profile and resume stay on this phone unless you confirm an AI match. Then selected preferences, extracted resume text and available job details are sent to your configured backend. The original listing URL stays on this phone.");
     }
@@ -290,7 +285,7 @@ public class MainActivity extends Activity {
                 final String finalName=displayName,finalText=extracted,finalPath=file.getAbsolutePath();
                 prefs.edit().putString("resumePath",finalPath).putString("resumeText",finalText).putString("resumeName",finalName).apply();
                 runOnUiThread(()->{
-                    resumePath=finalPath;resumeText=finalText;
+                    resumePath=finalPath;resumeText=finalText;resumeName=finalName;
                     if(status!=null){status.setText("Resume imported · "+finalText.length()+" characters");status.setTextColor(0xff18794e);}
                     show(returnTab);toast("Imported "+finalName+" · "+finalText.length()+" characters extracted");
                 });
@@ -336,7 +331,7 @@ public class MainActivity extends Activity {
             box.addView(txt("Your resume text, selected job preferences and available job details will be sent to your configured CareerPilot backend and forwarded to OpenAI. The original listing URL is not sent for matching. Continue only if you trust this service.",12,false));box.addView(token);
             new AlertDialog.Builder(this).setTitle("Connect AI matching").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{
                 String entered=token.getText().toString().trim();if(entered.length()<32){toast("Access token must contain at least 32 characters.");return;}
-                aiToken=entered;prefs.edit().putString("backendAccessToken",entered).apply();confirmAiSend(job);
+                aiToken=entered;confirmAiSend(job);
             }).show();
         }else confirmAiSend(job);
     }
