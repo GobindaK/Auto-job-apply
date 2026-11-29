@@ -559,20 +559,24 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIncomingShare(intent);}
     void handleIncomingShare(Intent intent){
         if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
-        String shared=intent.getStringExtra(Intent.EXTRA_TEXT);
-        if(shared==null||shared.trim().isEmpty())shared=intent.getStringExtra(Intent.EXTRA_HTML_TEXT);
-        if(shared==null||shared.trim().isEmpty())shared=intent.getStringExtra(Intent.EXTRA_SUBJECT);
-        if(shared==null||shared.trim().isEmpty()){
+        StringBuilder sharedPayload=new StringBuilder();
+        String plain=intent.getStringExtra(Intent.EXTRA_TEXT);
+        String html=intent.getStringExtra(Intent.EXTRA_HTML_TEXT);
+        String subject=intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        if(plain!=null)sharedPayload.append(plain).append("\\n");
+        if(html!=null&&!html.equals(plain))sharedPayload.append(html).append("\\n");
+        if(subject!=null)sharedPayload.append(subject).append("\\n");
+        if(sharedPayload.length()==0){
             android.os.Parcelable stream=intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if(stream instanceof Uri){
                 try(InputStream in=getContentResolver().openInputStream((Uri)stream);
                     ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                    if(in!=null){byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1&&out.size()<64000)out.write(buffer,0,n);shared=out.toString("UTF-8");}
+                    if(in!=null){byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1&&out.size()<64000)out.write(buffer,0,n);sharedPayload.append(out.toString("UTF-8"));}
                 }catch(Exception ignored){}
             }
         }
-        if(shared==null||shared.trim().isEmpty())return;
-        String subject=intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        String shared=sharedPayload.toString();
+        if(shared.trim().isEmpty())return;
         JobShareParser.ParsedJob parsed=JobShareParser.parse(shared,subject);
         if(parsed==null){toast("Share a direct HTTPS LinkedIn or Naukri job listing.");return;}
         String sharedJobKey=JobShareParser.canonicalKey(parsed.url);
