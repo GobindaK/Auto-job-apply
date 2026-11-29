@@ -6,59 +6,86 @@ import android.app.Notification;
 import android.os.Bundle;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Optional Gmail notification-preview importer for user-created LinkedIn/Naukri job alerts.
+ * It never reads Gmail inbox contents or accesses platform accounts.
+ */
 public class LinkedInAlertNotificationListener extends NotificationListenerService {
+    private static final Pattern URL_PATTERN = Pattern.compile("https?://[^\\s<>\\\"]+", Pattern.CASE_INSENSITIVE);
+
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null || !"com.google.android.gm".equals(sbn.getPackageName())) return;
-        Notification n = sbn.getNotification();
-        if (n == null || n.extras == null) return;
-        Bundle e = n.extras;
-        String title = String.valueOf(e.getCharSequence(Notification.EXTRA_TITLE, ""));
-        String text = String.valueOf(e.getCharSequence(Notification.EXTRA_BIG_TEXT, ""));
-        if (text.isEmpty()) text = String.valueOf(e.getCharSequence(Notification.EXTRA_TEXT, ""));
-        String combined = (title + "\n" + text).trim();
-        String lower = combined.toLowerCase(java.util.Locale.ROOT);
-        if (!lower.contains("linkedin") || !(lower.contains("job") || lower.contains("jobs") || lower.contains("hiring"))) return;
-        Matcher m = Pattern.compile("https?://[^\\s<>]+", Pattern.CASE_INSENSITIVE).matcher(combined);
-        String url = "";
-        while (m.find()) {
-            String candidate = m.group().replaceAll("[),.]+$", "");
-            if (candidate.toLowerCase(java.util.Locale.ROOT).contains("linkedin.com") && candidate.toLowerCase(java.util.Locale.ROOT).contains("/jobs")) { url = candidate; break; }
-        }
+        Notification notification = sbn.getNotification();
+        if (notification == null || notification.extras == null) return;
+
+        Bundle extras = notification.extras;
+        String title = value(extras.getCharSequence(Notification.EXTRA_TITLE));
+        String text = value(extras.getCharSequence(Notification.EXTRA_BIG_TEXT));
+        if (text.isEmpty()) text = value(extras.getCharSequence(Notification.EXTRA_TEXT));
+        String combined = (title + "\\n" + text).trim();
+        String lower = combined.toLowerCase(Locale.ROOT);
+
+        boolean linkedin = lower.contains("linkedin");
+        boolean naukri = lower.contains("naukri");
+        boolean jobAlert = lower.contains("job") || lower.contains("jobs")
+                || lower.contains("hiring") || lower.contains("opening") || lower.contains("vacancy");
+        if ((!linkedin && !naukri) || !jobAlert) return;
+
+        String url = findJobUrl(combined, linkedin, naukri);
         if (url.isEmpty()) return;
+
         try {
             android.content.SharedPreferences prefs = getSharedPreferences("careerpilot", MODE_PRIVATE);
             JSONArray jobs = new JSONArray(prefs.getString("importedJobs", "[]"));
-            for (int i = 0; i < jobs.length(); i++) if (url.equals(jobs.getJSONObject(i).optString("url"))) return;
+            for (int i = 0; i < jobs.length(); i++) {
+                if (url.equals(jobs.getJSONObject(i).optString("url"))) return;
+            }
+
             JSONObject job = new JSONObject();
-            String profileSkills = prefs.getString("skills", "C, C++, Linux, TCP/IP, DPDK, 5G Core, DHCP, QoS, PFCP, UPF, Ethernet");
-            String role = prefs.getString("role", "Senior C/C++ Network Engineer");
-            String location = prefs.getString("location", "Bengaluru");
-            String candidateText = profileSkills.toLowerCase(java.util.Locale.ROOT);
-            String jobText = (title + " " + combined).toLowerCase(java.util.Locale.ROOT);
-            String[] skillTerms = candidateText.split("[,;]+");
-            int total = 0, matched = 0;
-            for (String term : skillTerms) { term = term.trim(); if (term.length() > 1) { total++; if (jobText.contains(term)) matched++; } }
-            int skillPoints = total == 0 ? 0 : matched * 65 / total;
-            int rolePoints = 0;
-            for (String term : role.toLowerCase(java.util.Locale.ROOT).split("\\s+")) if (term.length() > 2 && jobText.contains(term)) rolePoints += 7;
-            rolePoints = Math.min(25, rolePoints);
-            int locationPoints = (jobText.contains(location.toLowerCase(java.util.Locale.ROOT)) || jobText.contains("remote") || jobText.contains("india")) ? 10 : 0;
-            int matchScore = Math.min(100, skillPoints + rolePoints + locationPoints);
-            if (matchScore < 70) return;
-            job.put("matchScore", matchScore);
-            job.put("title", title.isEmpty() ? "LinkedIn job alert" : title);
-            job.put("company", "From LinkedIn alert email");
+            String source = linkedin ? "LinkedIn Gmail alert" : "Naukri Gmail alert";
+            job.put("title", extractTitle(title, text, source));
+            job.put("company", "See original listing");
             job.put("url", url);
             job.put("location", prefs.getString("location", "Bengaluru"));
             job.put("description", combined);
-            job.put("skills", combined);
-            job.put("source", "LinkedIn email alert");
-            job.put("status", "Saved");
+            job.put("skills", "");
+            job.put("source", source);
+            job.put("status", "New");
+            job.put("requiresAiMatch", true);
             jobs.put(job);
-            prefs.edit().putString("importedJobs", jobs.toString()).putLong("lastLinkedInAlertAt", System.currentTimeMillis()).apply();
+
+            prefs.edit().putString("importedJobs", jobs.toString())
+                    .putLong("lastLinkedInAlertAt", System.currentTimeMillis()).apply();
         } catch (Exception ignored) { }
+    }
+
+    private String value(CharSequence value) {
+        return value == null ? "" : value.toString().trim();
+    }
+
+    private String findJobUrl(String text, boolean linkedin, boolean naukri) {
+        Matcher matcher = URL_PATTERN.matcher(text);
+        while (matcher.find()) {
+            String candidate = matcher.group().replaceAll("[),.]+$", "");
+            String lower = candidate.toLowerCase(Locale.ROOT);
+            if (linkedin && lower.contains("linkedin.com") && lower.contains("/jobs")) return candidate;
+            if (naukri && (lower.contains("naukri.com") || lower.contains("naukri."))) return candidate;
+        }
+        return "";
+    }
+
+    private String extractTitle(String title, String body, String source) {
+        if (!title.isEmpty() && !title.toLowerCase(Locale.ROOT).contains("gmail")) return title;
+        for (String line : body.split("\\r?\\n")) {
+            String candidate = line.trim();
+            String lower = candidate.toLowerCase(Locale.ROOT);
+            if (!candidate.isEmpty() && !lower.contains("http") && !lower.contains("linkedin")
+                    && !lower.contains("naukri") && !lower.contains("unsubscribe")) return candidate;
+        }
+        return source;
     }
 }
