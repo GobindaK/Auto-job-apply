@@ -153,8 +153,8 @@ public class MainActivity extends Activity {
     }
     String join(List<String> a){StringBuilder b=new StringBuilder();for(String x:a){if(b.length()>0)b.append(", ");b.append(x);}return b.toString();}
     void profile(){
-        head("Profile");
-        note("Keep your preferences current so your searches and AI match results stay relevant.");
+        head("Your profile");
+        note("Manage your personal details, job preferences and AI connection in one place. Job-board shortcuts are available on Discover.");
         EditText name=field("Full name"),email=field("Email address"),phone=field("Mobile number");
         EditText role=field("Target role"),loc=field("Preferred location"),exp=field("Experience in years");
         EditText current=field("Current CTC (LPA)"),expected=field("Expected CTC (LPA)"),notice=field("Notice period (days)");
@@ -169,11 +169,15 @@ public class MainActivity extends Activity {
         exp.setText(prefs.getString("experience","3.5"));exp.setInputType(8194);current.setText(prefs.getString("currentCtc","7.8"));current.setInputType(8194);expected.setText(prefs.getString("expectedCtc","18"));expected.setInputType(8194);
         notice.setText(prefs.getString("noticePeriod","60"));notice.setInputType(2);
         skills.setText(prefs.getString("skills","C, C++, Linux, TCP/IP, DPDK, 5G Core, DHCP, QoS, PFCP, UPF, Ethernet"));
-        head("Personal details");for(EditText e:new EditText[]{name,email,phone})addField(e);
-        head("Job preferences");for(EditText e:new EditText[]{role,loc,exp,current,expected,notice})addField(e);
-        LinearLayout.LayoutParams skillParams=new LinearLayout.LayoutParams(-1,dp(112));skillParams.bottomMargin=dp(10);content.addView(skills,skillParams);
-        head("AI matching");
-        note("Set the backend HTTPS URL and one shared CareerPilot access token here. Every job will use the same token automatically. It is stored in this app's local preferences; use a private phone lock and never share the token. OpenAI credentials belong on the backend, never in this app.");
+        head("Personal details");
+        note("Basic contact information for your profile.");
+        for(EditText e:new EditText[]{name,email,phone})addField(e);
+        head("Job preferences");
+        note("These preferences are included when CareerPilot searches and evaluates a job.");
+        for(EditText e:new EditText[]{role,loc,exp,current,expected,notice})addField(e);
+        addField(skills);
+        head("AI matching connection");
+        note("Configure this once. Every job uses the same backend URL and access token. The token is stored locally on this phone; keep your device protected. Your OpenAI API key stays on Render and must never be entered here.");
         addField(aiUrl);
         addField(backendToken);
         content.addView(primaryBtn("Save profile",()->{
@@ -186,10 +190,6 @@ public class MainActivity extends Activity {
             .putString("backendAccessToken",backendToken.getText().toString().trim()).apply();
             aiToken=backendToken.getText().toString().trim();toast("Profile and AI settings saved on this phone");
         }));
-        head("Job sources");
-        note("Set job alerts on LinkedIn or Naukri and enable Gmail notifications. CareerPilot can import a job URL visible in a Gmail notification preview, or you can share a listing directly. It never asks for job-site passwords, OTPs or cookies.");
-        content.addView(btn("Search matching jobs on LinkedIn",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
-        content.addView(btn("Search matching jobs on Naukri",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
         note("Your profile and resume stay on this phone unless you confirm an AI match. Then selected preferences, extracted resume text and available job details are sent to your configured backend. The original listing URL stays on this phone.");
     }
     String naukriJobsUrl(String keywords,String location){String k=keywords.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+]+","-").replaceAll("^-|-$","");String l=location.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","-").replaceAll("^-|-$","");String path=k.isEmpty()?"jobs":k+"-jobs";if(!l.isEmpty())path+="-in-"+l;return "https://www.naukri.com/"+path;}
