@@ -49,6 +49,17 @@ public class JobShareParserTest {
             "Senior Engineer\nhttps://linkedin.com.evil.example/jobs/view/123", ""));
     }
 
+    @Test public void rejectsUnexpectedHttpsPorts() {
+        assertNull(JobShareParser.parse("https://www.linkedin.com:8443/jobs/view/123", ""));
+    }
+
+    @Test public void decodesHtmlEscapedQuerySeparatorsInSharedLink() {
+        String html = "<a href=\"https://www.linkedin.com/jobs/view/123?trackingId=a&amp;refId=b\">Engineer</a>";
+        JobShareParser.ParsedJob job = JobShareParser.parse(html, "");
+        assertNotNull(job);
+        assertEquals("https://www.linkedin.com/jobs/view/123?trackingId=a&refId=b", job.url);
+    }
+
     @Test public void rejectsSearchPagesAndNonHttpsLinks() {
         assertNull(JobShareParser.parse("https://www.linkedin.com/jobs/search/?keywords=C", ""));
         assertNull(JobShareParser.parse("http://www.linkedin.com/jobs/view/123", ""));
@@ -70,6 +81,19 @@ public class JobShareParserTest {
         assertEquals(JobShareParser.canonicalKey(first), JobShareParser.canonicalKey(second));
         assertNotEquals(JobShareParser.canonicalKey(second),
             JobShareParser.canonicalKey("https://linkedin.com/jobs/view/987654321"));
+    }
+
+    @Test public void identityKeyFallsBackToCompanyAndTitleForManualJobs() {
+        assertEquals(JobShareParser.identityKey("", "Backend Engineer", "Acme, Inc."),
+            JobShareParser.identityKey("", "Backend Engineer", "ACME INC"));
+        assertNotEquals(JobShareParser.identityKey("", "Backend Engineer", "Acme, Inc."),
+            JobShareParser.identityKey("", "Backend Engineer", "Other Company"));
+    }
+
+    @Test public void identityKeyPrefersCanonicalUrlWhenAvailable() {
+        assertEquals(
+            JobShareParser.identityKey("https://www.linkedin.com/jobs/view/123?trackingId=x", "Engineer", "Acme"),
+            JobShareParser.identityKey("https://linkedin.com/jobs/view/123", "Different title", "Different company"));
     }
 
     @Test public void canonicalKeyRetainsMeaningfulNaukriQueryParameters() {

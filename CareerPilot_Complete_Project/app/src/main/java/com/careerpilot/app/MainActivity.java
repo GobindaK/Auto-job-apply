@@ -50,8 +50,34 @@ public class MainActivity extends Activity {
         TextView caption=txt(label,12,true);caption.setLabelFor(input.getId());caption.setTextColor(MUTED);caption.setPadding(dp(2),dp(5),0,dp(5));content.addView(caption);
         addField(input);
     }
+    void addDialogLabel(LinearLayout parent,String label,EditText input){
+        if(input.getId()==android.view.View.NO_ID)input.setId(android.view.View.generateViewId());
+        TextView caption=txt(label,12,true);caption.setTextColor(MUTED);caption.setLabelFor(input.getId());
+        caption.setPadding(dp(2),dp(5),0,dp(4));parent.addView(caption);
+    }
+    void addDialogField(LinearLayout parent,String label,EditText input){
+        addDialogLabel(parent,label,input);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);parent.addView(input,p);
+    }
+    EditText multilineField(String hint,int minLines){
+        EditText e=field(hint);e.setSingleLine(false);e.setMinLines(minLines);e.setMaxLines(8);
+        e.setGravity(android.view.Gravity.TOP|android.view.Gravity.START);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        return e;
+    }
     String today(){return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    boolean hasGmailPreviewAccess(){
+        String enabled=android.provider.Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
+        if(enabled==null||enabled.isEmpty())return false;
+        String expected=new ComponentName(this,LinkedInAlertNotificationListener.class).flattenToString();
+        for(String component:enabled.split(":"))if(expected.equalsIgnoreCase(component.trim()))return true;
+        return false;
+    }
+    void openNotificationAccessSettings(){
+        try{startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));}
+        catch(Exception e){toast("Open Android Settings → Notification access");}
+    }
 
     public void onCreate(Bundle b){
         super.onCreate(b);
@@ -94,12 +120,12 @@ public class MainActivity extends Activity {
         content=new LinearLayout(this);content.setOrientation(1);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(4);page.addView(content,cp);
         root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         navigation=new LinearLayout(this);navigation.setOrientation(0);navigation.setGravity(android.view.Gravity.CENTER);navigation.setPadding(dp(8),dp(6),dp(8),dp(6));navigation.setBackgroundColor(SURFACE);navigation.setElevation(dp(10));
-        String[] labels={"Jobs","Applied","Resume","Profile"};
+        String[] labels={"Discover","Applications","Resume","Profile"};
         String[] targets={"Discover","Applications","Resume","Profile"};
         int[] icons={android.R.drawable.ic_menu_search,android.R.drawable.ic_menu_agenda,android.R.drawable.ic_menu_edit,android.R.drawable.ic_menu_manage};
         for(int i=0;i<labels.length;i++){
             final String target=targets[i];
-            TextView item=txt(labels[i],11,true);
+            TextView item=txt(labels[i],10,true);
             item.setGravity(android.view.Gravity.CENTER);
             item.setMinHeight(dp(56));
             item.setFocusable(true);item.setClickable(true);item.setTag(target);
@@ -107,7 +133,7 @@ public class MainActivity extends Activity {
             item.setCompoundDrawablePadding(dp(3));
             android.graphics.drawable.Drawable icon=getDrawable(icons[i]);
             if(icon!=null){icon=icon.mutate();icon.setTint(MUTED);item.setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);}
-            item.setContentDescription(target+" tab");
+            item.setContentDescription(targetName(target)+" tab");
             item.setOnClickListener(v->show(target));
             navigation.addView(item,new LinearLayout.LayoutParams(0,dp(56),1));
         }
@@ -124,6 +150,7 @@ public class MainActivity extends Activity {
             item.setBackground(selected?shape(0xffeaf0ff,13):shape(SURFACE,13));
             item.setSelected(selected);
             item.setContentDescription(targetName(target)+" tab"+(selected?", selected":""));
+            if(Build.VERSION.SDK_INT>=30)item.setStateDescription(selected?"Selected":"");
             android.graphics.drawable.Drawable icon=item.getCompoundDrawables()[1];
             if(icon!=null)icon.setTint(selected?BRAND:MUTED);
         }
@@ -135,11 +162,18 @@ public class MainActivity extends Activity {
     void discover(){
         head("Discover jobs");
         note("Open a prefilled search on LinkedIn or Naukri. CareerPilot uses your target role and skills from your profile and resume; import a listing with Android Share.");
-        content.addView(primaryBtn("Enable Gmail job-alert previews",()->{try{startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));}catch(Exception e){toast("Open Android Settings → Notification access");}}));
-        content.addView(btn("Reload imported jobs",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
+        if(hasGmailPreviewAccess()){
+            note("Gmail job-alert previews are enabled. Only visible Gmail notifications containing a LinkedIn or Naukri job URL are imported.");
+            content.addView(btn("Refresh Gmail imports",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
+        }else{
+            note("Optional: import job links from Gmail alerts when the listing URL appears in the notification preview.");
+            content.addView(primaryBtn("Enable Gmail alert previews",this::openNotificationAccessSettings));
+        }
         long lastAlert=prefs.getLong("lastJobAlertAt",0L);
-        String alertLabel=lastAlert==0?"No Gmail job alert captured yet":"Last Gmail alert · "+new SimpleDateFormat("dd MMM, hh:mm a",Locale.getDefault()).format(new Date(lastAlert));
-        content.addView(txt(alertLabel,12,false));
+        if(lastAlert>0){
+            String alertLabel="Last Gmail alert imported · "+new SimpleDateFormat("dd MMM, hh:mm a",Locale.getDefault()).format(new Date(lastAlert));
+            content.addView(txt(alertLabel,12,false));
+        }
         head("Search job boards");
         String searchLocation=prefs.getString("location","").trim();
         note("Search terms · "+personalizedQuery()+(searchLocation.isEmpty()?"":" · "+searchLocation));
@@ -151,7 +185,10 @@ public class MainActivity extends Activity {
         content.addView(searchRow);
         note("Gmail import reads visible notification previews only. It does not open your inbox or sign in to job sites.");
         head("AI-reviewed shortlist · "+results.size());
-        if(results.isEmpty())note("Your shortlist is empty. Share a LinkedIn or Naukri job, or enable Gmail notification access for job-alert previews.");
+        if(results.isEmpty()){
+            note("No imported jobs yet. Open a LinkedIn or Naukri listing, tap Share, and choose CareerPilot.");
+            if(resumeText.trim().isEmpty())content.addView(btn("Add your resume",()->show("Resume")));
+        }
         for(JSONObject j:results)jobCard(j,true);
     }
     String candidateSkillText(){
@@ -218,7 +255,17 @@ public class MainActivity extends Activity {
                 toast("Job removed from list");
             }).show();
     }
-    void save(JSONObject j){String key=JobShareParser.canonicalKey(j.optString("url"));for(JSONObject x:saved){String existing=JobShareParser.canonicalKey(x.optString("url"));if(!key.isEmpty()&&key.equals(existing)){toast("Already saved");return;}}try{JSONObject n=new JSONObject(j.toString());n.put("status","Saved");n.put("appliedDate","");saved.add(0,n);persist();toast("Job saved");}catch(Exception e){}}
+    String jobIdentityKey(JSONObject job){return JobShareParser.identityKey(job.optString("url",""),job.optString("title",""),job.optString("company",""));}
+    boolean containsJob(List<JSONObject> collection,JSONObject candidate){
+        String key=jobIdentityKey(candidate);if(key.isEmpty())return false;
+        for(JSONObject existing:collection)if(key.equals(jobIdentityKey(existing)))return true;
+        return false;
+    }
+    void save(JSONObject job){
+        if(containsJob(saved,job)){toast("Already in Applications.");return;}
+        try{JSONObject copy=new JSONObject(job.toString());copy.put("status","Saved");copy.put("appliedDate","");saved.add(0,copy);persist();toast("Job saved to Applications.");}
+        catch(Exception e){toast("Could not save this job.");}
+    }
     int appliedToday(){int n=0;for(JSONObject j:saved)if(j.optString("status").equals("Applied")&&j.optString("appliedDate").equals(today()))n++;return n;}
     void applications(){
         head("Applications");
@@ -230,7 +277,25 @@ public class MainActivity extends Activity {
         for(JSONObject job:saved)jobCard(job,false);
     }
     void changeStatus(JSONObject j){String[] a={"Saved","Reviewing","Applied","Interview","Rejected","Offer"};new AlertDialog.Builder(this).setTitle("Update status").setItems(a,(d,w)->{if(a[w].equals("Applied")&&!j.optString("status").equals("Applied")&&appliedToday()>=LIMIT){toast("Daily limit reached");return;}try{j.put("status",a[w]);if(a[w].equals("Applied"))j.put("appliedDate",today());persist();show("Applications");}catch(Exception e){}}).show();}
-    void manual(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(dp(8),dp(8),dp(8),0);EditText co=field("Company"),ti=field("Job title"),url=field("Original job URL (optional)"),loc=field("Location"),sk=field("Skills or notes");url.setInputType(17);for(EditText e:new EditText[]{co,ti,url,loc,sk}){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);l.addView(e,p);}new AlertDialog.Builder(this).setTitle("Add a job").setView(l).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{try{if(co.length()==0||ti.length()==0){toast("Company and title required");return;}String jobUrl=url.getText().toString().trim();if(!jobUrl.isEmpty()&&!jobUrl.startsWith("https://")&&!jobUrl.startsWith("http://")){toast("Enter a valid http or https URL");return;}JSONObject j=new JSONObject();j.put("company",co.getText());j.put("title",ti.getText());j.put("url",jobUrl);j.put("location",loc.getText());j.put("skills",sk.getText());j.put("description",sk.getText());j.put("source","Manual");j.put("status","Saved");saved.add(0,j);persist();show("Applications");}catch(Exception e){toast("Could not save job");}}).show();}
+    void manual(){
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(8),dp(8),dp(8),0);
+        EditText company=field("Company name"),title=field("Job title"),url=field("Original application URL (optional)"),location=field("Location"),description=multilineField("Job description or key requirements",3);
+        url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        addDialogField(form,"Company",company);addDialogField(form,"Job title",title);addDialogField(form,"Original application URL",url);
+        addDialogField(form,"Location",location);addDialogField(form,"Job description or key requirements",description);
+        new AlertDialog.Builder(this).setTitle("Add a job").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
+            try{
+                String companyValue=company.getText().toString().trim(),titleValue=title.getText().toString().trim(),jobUrl=url.getText().toString().trim();
+                if(companyValue.isEmpty()||titleValue.isEmpty()){toast("Company and job title are required.");return;}
+                if(!jobUrl.isEmpty()&&!validHttpUrl(jobUrl)){toast("Enter a complete http or https application URL.");return;}
+                JSONObject job=new JSONObject();job.put("company",companyValue);job.put("title",titleValue);job.put("url",jobUrl);
+                job.put("location",location.getText().toString().trim());job.put("skills",description.getText().toString().trim());
+                job.put("description",description.getText().toString().trim());job.put("source","Manual");job.put("status","Saved");
+                if(containsJob(saved,job)||containsJob(results,job)){toast("This job is already in CareerPilot.");return;}
+                saved.add(0,job);persist();show("Applications");toast("Job added to Applications.");
+            }catch(Exception e){toast("Could not save job");}
+        }).show();
+    }
     void resume(){
         head("Resume");
         if(resumePath.isEmpty()){
@@ -318,7 +383,15 @@ public class MainActivity extends Activity {
     }
     String naukriJobsUrl(String keywords,String location){String k=keywords.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+]+","-").replaceAll("^-|-$","");String l=location.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","-").replaceAll("^-|-$","");String path=k.isEmpty()?"jobs":k+"-jobs";if(!l.isEmpty())path+="-in-"+l;return "https://www.naukri.com/"+path;}
     String linkedinJobsUrl(String keywords,String location){return Uri.parse("https://www.linkedin.com/jobs/search/").buildUpon().appendQueryParameter("keywords",keywords).appendQueryParameter("location",location).build().toString();}
-    void open(String u){try{if(u.startsWith("https://")||u.startsWith("http://"))startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));else toast("No valid URL");}catch(Exception e){toast("Cannot open link");}}
+    boolean validHttpUrl(String value){
+        try{URI uri=new URI(value.trim());String scheme=uri.getScheme();return uri.getHost()!=null&&uri.getUserInfo()==null&&("https".equalsIgnoreCase(scheme)||"http".equalsIgnoreCase(scheme));}
+        catch(Exception e){return false;}
+    }
+    boolean validHttpsUrl(String value){
+        try{URI uri=new URI(value.trim());return "https".equalsIgnoreCase(uri.getScheme())&&uri.getHost()!=null&&uri.getUserInfo()==null;}
+        catch(Exception e){return false;}
+    }
+    void open(String u){try{if(validHttpUrl(u))startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));else toast("No valid URL");}catch(Exception e){toast("Cannot open link");}}
     void share(){if(resumePath.isEmpty()){toast("Import resume first");return;}try{Uri u=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",new File(resumePath));Intent i=new Intent(Intent.ACTION_SEND);i.setType("application/pdf");i.putExtra(Intent.EXTRA_STREAM,u);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"Share resume"));}catch(Exception e){toast("Share failed");}}
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
@@ -368,9 +441,10 @@ public class MainActivity extends Activity {
         EditText company=field("Company");company.setText(job.optString("company",""));
         EditText location=field("Job location");location.setText(job.optString("location",""));
         EditText description=new EditText(this);description.setHint("Paste the full job description and requirements");description.setText(job.optString("description","").replaceAll("https?://[^\\s<>]+"," ").trim());description.setTextSize(14);description.setTextColor(INK);description.setHintTextColor(MUTED);description.setGravity(android.view.Gravity.TOP);description.setPadding(dp(14),dp(12),dp(14),dp(12));description.setMinLines(7);description.setMaxLines(12);description.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);description.setBackground(shape(SURFACE,12));
-        for(EditText e:new EditText[]{title,company,location}){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);form.addView(e,p);}
-        form.addView(txt("Paste the job responsibilities, required skills and qualifications from the LinkedIn listing. The listing URL remains saved separately.",12,false));
-        LinearLayout.LayoutParams dpms=new LinearLayout.LayoutParams(-1,dp(190));dpms.topMargin=dp(8);form.addView(description,dpms);
+        addDialogField(form,"Job title",title);addDialogField(form,"Company",company);addDialogField(form,"Location",location);
+        form.addView(txt("Paste the responsibilities, required skills and qualifications. The original listing URL stays saved separately.",12,false));
+        addDialogLabel(form,"Job description",description);
+        LinearLayout.LayoutParams dpms=new LinearLayout.LayoutParams(-1,dp(190));dpms.topMargin=dp(4);dpms.bottomMargin=dp(8);form.addView(description,dpms);
         new AlertDialog.Builder(this).setTitle("Edit imported job").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save details",(dialog,which)->{
             String desc=description.getText().toString().trim();
             if(desc.isEmpty()){toast("Paste the job description before matching.");return;}
@@ -382,7 +456,7 @@ public class MainActivity extends Activity {
         if(busy){toast("An AI match is already running.");return;}
         String base=prefs.getString("aiBackendUrl","").trim();
         if(base.isEmpty()){toast("Set your deployed AI backend URL in Profile first.");show("Profile");return;}
-        if(!base.startsWith("https://")){toast("AI backend URL must use HTTPS.");return;}
+        if(!validHttpsUrl(base)){toast("Enter a valid HTTPS backend URL in Profile.");return;}
         if(resumeText.trim().isEmpty()){toast("Import a text-based PDF resume before AI matching.");show("Resume");return;}
         String availableDescription=job.optString("description",job.optString("skills","")).replaceAll("https?://[^\\s<>]+"," ").trim();
         if(availableDescription.isEmpty()){toast("This shared listing contains only a link. Add the full job description first.");editImportedJob(job);return;}
@@ -560,15 +634,15 @@ public class MainActivity extends Activity {
         if(shared.trim().isEmpty())return;
         JobShareParser.ParsedJob parsed=JobShareParser.parse(shared,subject);
         if(parsed==null){toast("Share a direct HTTPS LinkedIn or Naukri job listing.");return;}
-        String sharedJobKey=JobShareParser.canonicalKey(parsed.url);
+        String sharedJobKey=JobShareParser.identityKey(parsed.url,parsed.title,parsed.company);
         for(JSONObject existing:results){
-            if(sharedJobKey.equals(JobShareParser.canonicalKey(existing.optString("url")))){
+            if(!sharedJobKey.isEmpty()&&sharedJobKey.equals(jobIdentityKey(existing))){
                 toast("This job is already in CareerPilot.");
                 show("Discover");return;
             }
         }
         for(JSONObject existing:saved){
-            if(!sharedJobKey.isEmpty()&&sharedJobKey.equals(JobShareParser.canonicalKey(existing.optString("url")))){
+            if(!sharedJobKey.isEmpty()&&sharedJobKey.equals(jobIdentityKey(existing))){
                 toast("This job is already in Applications.");
                 show("Applications");return;
             }

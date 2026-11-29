@@ -21,10 +21,11 @@ final class JobShareParser {
         String source = "";
         Matcher matcher = URL_PATTERN.matcher(sharedText);
         while (matcher.find()) {
-            String candidate = matcher.group().replaceAll("[),.?!]+$", "");
+            String candidate = matcher.group().replaceAll("(?i)&amp;", "&").replaceAll("(?i)&#0*38;", "&").replaceAll("(?i)&#x0*26;", "&").replaceAll("[),.?!]+$", "");
             try {
                 URI uri = new URI(candidate);
-                if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getUserInfo() != null) continue;
+                if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getUserInfo() != null
+                    || (uri.getPort() != -1 && uri.getPort() != 443)) continue;
                 String host = uri.getHost();
                 String path = uri.getPath();
                 if (host == null || path == null) continue;
@@ -87,6 +88,19 @@ final class JobShareParser {
         } catch (Exception ignored) {
             return value.trim().toLowerCase(Locale.ROOT);
         }
+    }
+
+    static String identityKey(String url, String title, String company) {
+        String canonical = canonicalKey(url);
+        if (!canonical.isEmpty()) return "url:" + canonical;
+        String normalizedTitle = normalizeIdentity(title);
+        String normalizedCompany = normalizeIdentity(company);
+        if (normalizedTitle.isEmpty() || normalizedCompany.isEmpty()) return "";
+        return "text:" + normalizedCompany + "|" + normalizedTitle;
+    }
+
+    private static String normalizeIdentity(String value) {
+        return normalizeSharedText(value).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
     }
 
     private static boolean isDomain(String host, String domain) {

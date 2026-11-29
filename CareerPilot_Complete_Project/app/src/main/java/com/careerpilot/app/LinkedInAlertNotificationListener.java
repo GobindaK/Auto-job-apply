@@ -36,16 +36,25 @@ public class LinkedInAlertNotificationListener extends NotificationListenerServi
 
         try {
             android.content.SharedPreferences prefs = getSharedPreferences("careerpilot", MODE_PRIVATE);
+            String identity = JobShareParser.identityKey(parsed.url, parsed.title, parsed.company);
             JSONArray jobs = new JSONArray(prefs.getString("importedJobs", "[]"));
             for (int i = 0; i < jobs.length(); i++) {
-                if (JobShareParser.canonicalKey(parsed.url).equals(JobShareParser.canonicalKey(jobs.getJSONObject(i).optString("url")))) return;
+                JSONObject existing = jobs.getJSONObject(i);
+                if (!identity.isEmpty() && identity.equals(JobShareParser.identityKey(
+                    existing.optString("url"), existing.optString("title"), existing.optString("company")))) return;
+            }
+            JSONArray applications = new JSONArray(prefs.getString("jobs", "[]"));
+            for (int i = 0; i < applications.length(); i++) {
+                JSONObject existing = applications.getJSONObject(i);
+                if (!identity.isEmpty() && identity.equals(JobShareParser.identityKey(
+                    existing.optString("url"), existing.optString("title"), existing.optString("company")))) return;
             }
 
             JSONObject job = new JSONObject();
             job.put("title", parsed.title);
-            job.put("company", "See original listing");
+            job.put("company", parsed.company.isEmpty() ? "See original listing" : parsed.company);
             job.put("url", parsed.url);
-            job.put("location", prefs.getString("location", ""));
+            job.put("location", parsed.location.isEmpty() ? prefs.getString("location", "") : parsed.location);
             job.put("description", parsed.description);
             job.put("skills", parsed.description);
             job.put("source", parsed.source + " Gmail alert");
