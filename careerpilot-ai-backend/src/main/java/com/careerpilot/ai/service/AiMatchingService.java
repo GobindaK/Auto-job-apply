@@ -45,7 +45,18 @@ public class AiMatchingService {
                 summary (string), matchedSkills (string array), missingSkills (string array), reasons (string array),
                 resumeImprovements (string array). Do not include markdown.
                 """;
-            String user = mapper.writeValueAsString(input);
+            var userInput = mapper.createObjectNode();
+            userInput.put("resumeText", input.resumeText());
+            userInput.put("targetRole", input.targetRole());
+            userInput.put("preferredLocation", input.preferredLocation());
+            userInput.put("experience", input.experience());
+            userInput.put("expectedSalary", input.expectedSalary());
+            userInput.put("jobTitle", input.jobTitle());
+            userInput.put("company", input.company());
+            userInput.put("jobLocation", input.jobLocation());
+            userInput.put("jobDescription", input.jobDescription());
+            // Keep applicationUrl on the app/backend boundary; it is not needed by the model.
+            String user = mapper.writeValueAsString(userInput);
             var payload = mapper.createObjectNode();
             payload.put("model", model);
             payload.put("temperature", 0.1);
