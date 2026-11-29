@@ -72,6 +72,9 @@ public final class CandidateSearchProfile {
         if (containsAny(value, "android", "kotlin", "flutter", "react native")) {
             return "Android Developer";
         }
+        if (containsAny(value, "javascript", "typescript", "react", "node.js")) {
+            return "Frontend Developer";
+        }
         if (containsAny(value, "java", "spring boot")) return "Java Developer";
         if (containsAny(value, "python")) return "Python Developer";
         if (containsAny(value, "aws", "azure", "gcp", "kubernetes", "docker", "terraform")) {
@@ -82,7 +85,7 @@ public final class CandidateSearchProfile {
 
     private static boolean containsAny(String value, String... candidates) {
         for (String candidate : candidates) {
-            if (value.contains(candidate.toLowerCase(Locale.ROOT))) return true;
+            if (containsPhrase(value, candidate)) return true;
         }
         return false;
     }

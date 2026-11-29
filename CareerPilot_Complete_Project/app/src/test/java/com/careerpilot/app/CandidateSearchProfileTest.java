@@ -42,6 +42,11 @@ public class CandidateSearchProfileTest {
             CandidateSearchProfile.searchQuery("", "", "DPDK, Linux, TCP/IP and 5G Core"));
     }
 
+    @Test public void doesNotInferJavaRoleFromJavaScript() {
+        assertEquals("Frontend Developer JavaScript TypeScript React",
+            CandidateSearchProfile.searchQuery("", "", "JavaScript, TypeScript and React"));
+    }
+
     @Test public void providesNeutralFallbackForAnEmptyStudentProfile() {
         assertEquals("Software Engineer",
             CandidateSearchProfile.searchQuery("", "", ""));
