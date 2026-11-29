@@ -49,7 +49,14 @@ public class HybridMatchingEngine {
         missing.removeAll(candidate);
 
         double coverage = required.isEmpty() ? 0.50 : (double) matched.size() / required.size();
-        double semantic = encoder.similarity(resume, title + ". " + job);
+        double semantic;
+        boolean semanticModelAvailable = true;
+        try {
+            semantic = encoder.similarity(resume, title + ". " + job);
+        } catch (RuntimeException modelFailure) {
+            semantic = lexicalSimilarity(resume, title + " " + job);
+            semanticModelAvailable = false;
+        }
         double role = roleRelevance(resume, target, title);
         double experience = experienceFit(safe(input.experience()), job);
 
@@ -58,7 +65,9 @@ public class HybridMatchingEngine {
 
         List<String> reasons = new ArrayList<>();
         reasons.add("Required-skill coverage: " + matched.size() + " of " + required.size() + " detected skills.");
-        reasons.add("Semantic similarity: " + Math.round(semantic * 100) + "% using the local MiniLM model.");
+        reasons.add(semanticModelAvailable
+            ? "Semantic similarity: " + Math.round(semantic * 100) + "% using the local MiniLM model."
+            : "Semantic similarity used a local lexical fallback because the MiniLM model was unavailable.");
         reasons.add("Role relevance: " + Math.round(role * 100) + "% based on role and resume terminology.");
         if (required.isEmpty()) reasons.add("The job description did not contain enough recognized skills; score confidence is limited.");
         if (!missing.isEmpty()) reasons.add("Some job requirements were not found in the supplied resume.");
@@ -91,6 +100,17 @@ public class HybridMatchingEngine {
             }
         }
         return found;
+    }
+
+    private double lexicalSimilarity(String left, String right) {
+        Set<String> a = terms(left);
+        Set<String> b = terms(right);
+        if (a.isEmpty() || b.isEmpty()) return 0;
+        Set<String> intersection = new HashSet<>(a);
+        intersection.retainAll(b);
+        Set<String> union = new HashSet<>(a);
+        union.addAll(b);
+        return (double) intersection.size() / union.size();
     }
 
     private double roleRelevance(String resume, String target, String title) {
