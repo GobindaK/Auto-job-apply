@@ -184,7 +184,9 @@ public class MainActivity extends Activity {
             state.setBackground(shape(0xffeef2ff,10));card.addView(state);
         }
         if(j.has("aiScore")){
-            String scoreLabel="AI match · "+j.optInt("aiScore")+"% · "+(j.optBoolean("aiRecommended")?"Recommended":"Below 70%");
+            int scoreValue=j.optInt("aiScore");
+            String verdict=j.optBoolean("aiRecommended")?"Recommended":scoreValue>=70?"Needs more job detail":"Below 70%";
+            String scoreLabel="AI match · "+scoreValue+"% · "+verdict;
             TextView score=txt(scoreLabel,12,true);score.setTextColor(j.optBoolean("aiRecommended")?0xff18794e:0xffb42318);
             score.setPadding(dp(10),dp(7),dp(10),dp(7));
             score.setBackground(shape(j.optBoolean("aiRecommended")?0xffeaf7ef:0xfffff1f0,11));card.addView(score);
