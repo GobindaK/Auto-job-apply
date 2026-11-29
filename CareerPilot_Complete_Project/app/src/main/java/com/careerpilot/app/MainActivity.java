@@ -435,9 +435,9 @@ public class MainActivity extends Activity {
         try{
             JSONObject job=new JSONObject();
             job.put("title",parsed.title);
-            job.put("company","");
+            job.put("company",parsed.company);
             job.put("url",parsed.url);
-            job.put("location",prefs.getString("location","Bengaluru"));
+            job.put("location",parsed.location.isEmpty()?prefs.getString("location","Bengaluru"):parsed.location);
             job.put("description",parsed.description);
             job.put("skills",parsed.description);
             job.put("source",parsed.source);
