@@ -45,17 +45,21 @@ public class MainActivity extends Activity {
     void show(String tab){content.removeAllViews();if(tab.equals("Discover"))discover();else if(tab.equals("Applications"))applications();else if(tab.equals("Resume"))resume();else profile();}
     void head(String s){content.addView(txt(s,19,true));}
     void discover(){
-        head("Find jobs from public feeds");
-        EditText q=field("Search title, company or skills");q.setText(prefs.getString("query","C++ Linux networking"));content.addView(q);
-        LinearLayout row=new LinearLayout(this);row.addView(btn("Search jobs",()->{prefs.edit().putString("query",q.getText().toString()).apply();fetch(q.getText().toString());}),new LinearLayout.LayoutParams(0,-2,1));row.addView(btn("Refresh",()->fetch(q.getText().toString())),new LinearLayout.LayoutParams(0,-2,1));content.addView(row);
-        content.addView(btn("Find jobs for my resume + profile",()->fetch(personalizedQuery())));
-        content.addView(btn("Search jobs on LinkedIn",()->open(linkedinJobsUrl(q.getText().toString(),prefs.getString("location","Bengaluru")))));
-        content.addView(btn("Open LinkedIn account",()->open("https://www.linkedin.com/login")));
-        content.addView(btn("Open Naukri account",()->open("https://www.naukri.com/mnj/dashboard")));
-        content.addView(txt("Sources: Arbeitnow and Remotive public APIs. These feeds are independent of your private Naukri account and may not cover Bengaluru.",11,false));
-        content.addView(txt("Matched jobs are ranked using your saved skills. Open each original listing to review eligibility and submit yourself.",11,false));
-        if(results.isEmpty())content.addView(txt("Tap Search jobs to retrieve current listings. Internet connection required.",13,false));
-        for(JSONObject j:results)jobCard(j,true);
+        head("Search jobs on your preferred platforms");
+        EditText q=field("Target role and skills");q.setText(prefs.getString("query",personalizedQuery()));content.addView(q);
+        EditText loc=field("Preferred location");loc.setText(prefs.getString("location","Bengaluru"));content.addView(loc);
+        content.addView(btn("Search LinkedIn jobs",()->{
+            String query=q.getText().toString().trim();String place=loc.getText().toString().trim();
+            prefs.edit().putString("query",query).putString("location",place).apply();
+            open(linkedinJobsUrl(query,place));
+        }));
+        content.addView(btn("Search Naukri jobs",()->{
+            String query=q.getText().toString().trim();String place=loc.getText().toString().trim();
+            prefs.edit().putString("query",query).putString("location",place).apply();
+            open(naukriJobsUrl(query,place));
+        }));
+        content.addView(txt("CareerPilot searches only LinkedIn and Naukri. Searches open on each platform's official website/app. Sign in there to view listings and apply.",12,false));
+        content.addView(txt("Direct import of private job listings from these platforms is not available through ordinary public APIs. You can add a job manually in Applications to track it.",12,false));
     }
     void fetch(String query){
         if(busy){toast("Search already running");return;}busy=true;status.setText("Fetching listings…");
@@ -112,10 +116,12 @@ public class MainActivity extends Activity {
         head("Naukri account");
         content.addView(txt("Sign in only on Naukri's official app or website. CareerPilot does not collect your password or OTP and cannot read your private Naukri dashboard without an approved integration.",12,false));
         content.addView(btn("Open Naukri sign-in",()->open("https://www.naukri.com/mnj/dashboard")));
-        content.addView(btn("Find jobs using my saved profile",()->{show("Discover");fetch(personalizedQuery());}));
+        content.addView(btn("Search LinkedIn jobs using my profile",()->{show("Discover");open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")));}));
+        content.addView(btn("Search Naukri jobs using my profile",()->{show("Discover");open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")));}));
         content.addView(txt("CareerPilot prepares a ranked review list. You must review each job and complete the application on the employer or Naukri page. Naukri's own NEO auto-apply is a separate Naukri360 Pro service.",12,false));
         content.addView(txt("Daily application target: "+LIMIT+" (tracker only). Profile details are stored locally on this phone.",12,false));
     }
+    String naukriJobsUrl(String keywords,String location){String k=keywords.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+]+","-").replaceAll("^-|-$","");String l=location.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","-").replaceAll("^-|-$","");String path=k.isEmpty()?"jobs":k+"-jobs";if(!l.isEmpty())path+="-in-"+l;return "https://www.naukri.com/"+path;}
     String linkedinJobsUrl(String keywords,String location){return Uri.parse("https://www.linkedin.com/jobs/search/").buildUpon().appendQueryParameter("keywords",keywords).appendQueryParameter("location",location).build().toString();}
     void open(String u){try{if(u.startsWith("https://")||u.startsWith("http://"))startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));else toast("No valid URL");}catch(Exception e){toast("Cannot open link");}}
     void share(){if(resumePath.isEmpty()){toast("Import resume first");return;}try{Uri u=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",new File(resumePath));Intent i=new Intent(Intent.ACTION_SEND);i.setType("application/pdf");i.putExtra(Intent.EXTRA_STREAM,u);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"Share resume"));}catch(Exception e){toast("Share failed");}}
