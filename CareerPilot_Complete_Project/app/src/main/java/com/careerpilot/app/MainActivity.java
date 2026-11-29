@@ -258,6 +258,7 @@ public class MainActivity extends Activity {
                 req.put("jobLocation",job.optString("location",""));
                 String description=job.optString("description",job.optString("skills",""));
                 if(description.trim().isEmpty())description=job.optString("skills","");
+                description=description.replaceAll("https?://[^\\s<>]+"," ").trim();
                 req.put("jobDescription",description.substring(0,Math.min(16000,description.length())));
                                 URL endpoint=new URL(base+"/api/v1/match");
                 conn=(HttpURLConnection)endpoint.openConnection();conn.setRequestMethod("POST");
