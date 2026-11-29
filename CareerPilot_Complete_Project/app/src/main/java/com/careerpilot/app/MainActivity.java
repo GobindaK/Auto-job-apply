@@ -438,12 +438,7 @@ public class MainActivity extends Activity {
                         persistImportedJobs();
                     }else persist();
                     show(returnTab);
-                    String detail="AI match: "+aiScore+"%\n"+job.optString("aiSummary")+
-                        "\n\nMatched skills: "+job.optString("aiMatchedSkills")+
-                        "\nMissing skills: "+job.optString("aiMissingSkills")+
-                        "\n\nReasons: "+job.optString("aiReasons")+
-                        "\nResume improvements: "+job.optString("aiResumeImprovements");
-                    new AlertDialog.Builder(this).setTitle(aiScore>=70&&job.optBoolean("aiRecommended",false)?"AI match recommended":"Below CareerPilot's 70% threshold").setMessage(detail).setPositiveButton("OK",null).show();
+                    showAiMatchResult(job, aiScore);
                 });
             }catch(Exception e){runOnUiThread(()->{
                 busy=false;
@@ -453,6 +448,80 @@ public class MainActivity extends Activity {
             });}
             finally{if(conn!=null)conn.disconnect();}
         });
+    }
+
+    void showAiMatchResult(JSONObject job, int score) {
+        boolean recommended = score >= 70 && job.optBoolean("aiRecommended", false);
+        int accent = recommended ? 0xff18794e : 0xff3157d5;
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(1);
+        panel.setPadding(dp(22), dp(18), dp(22), dp(8));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.addView(panel);
+
+        TextView scoreText = txt(score + "%", 34, true);
+        scoreText.setTextColor(accent);
+        scoreText.setGravity(android.view.Gravity.CENTER);
+        panel.addView(scoreText);
+        TextView verdict = txt(recommended ? "Good match for this role" : "More alignment needed", 15, true);
+        verdict.setGravity(android.view.Gravity.CENTER);
+        panel.addView(verdict);
+
+        ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100); progress.setProgress(score);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, dp(8));
+        pp.topMargin = dp(12); pp.bottomMargin = dp(16);
+        panel.addView(progress, pp);
+
+        addResultText(panel, "Summary", job.optString("aiSummary", "No summary was returned."));
+        addResultArray(panel, "Matched skills", job.optString("aiMatchedSkills", "[]"), "No matched skills identified");
+        addResultArray(panel, "Skills to strengthen", job.optString("aiMissingSkills", "[]"), "No specific skill gaps identified");
+        addResultArray(panel, "Why this score", job.optString("aiReasons", "[]"), "No additional reasons provided");
+        addResultArray(panel, "Resume improvement suggestions", job.optString("aiResumeImprovements", "[]"), "No suggestions provided");
+
+        new AlertDialog.Builder(this)
+            .setTitle(recommended ? "AI match recommended" : "AI match results")
+            .setView(scroll)
+            .setPositiveButton("Done", null)
+            .show();
+    }
+
+    void addResultText(LinearLayout panel, String heading, String value) {
+        addResultHeading(panel, heading);
+        TextView body = txt(value == null || value.trim().isEmpty() ? "Not available" : value.trim(), 14, false);
+        body.setTextColor(INK);
+        panel.addView(body);
+    }
+
+    void addResultArray(LinearLayout panel, String heading, String raw, String emptyMessage) {
+        addResultHeading(panel, heading);
+        try {
+            JSONArray items = new JSONArray(raw == null || raw.trim().isEmpty() ? "[]" : raw);
+            if (items.length() == 0) {
+                TextView empty = txt(emptyMessage, 13, false);
+                empty.setTextColor(MUTED); panel.addView(empty); return;
+            }
+            for (int i = 0; i < items.length(); i++) {
+                String item = items.optString(i, "").trim();
+                if (!item.isEmpty()) {
+                    TextView bullet = txt("\\u2022  " + item, 14, false);
+                    bullet.setTextColor(INK);
+                    bullet.setPadding(0, dp(3), 0, dp(5));
+                    panel.addView(bullet);
+                }
+            }
+        } catch (Exception ignored) {
+            addResultText(panel, heading, raw);
+        }
+    }
+
+    void addResultHeading(LinearLayout panel, String heading) {
+        TextView title = txt(heading, 14, true);
+        title.setTextColor(BRAND);
+        title.setPadding(0, dp(12), 0, dp(5));
+        panel.addView(title);
     }
 
     void loadImportedJobs(){try{JSONArray a=new JSONArray(prefs.getString("importedJobs","[]"));for(int i=0;i<a.length();i++)results.add(a.getJSONObject(i));}catch(Exception ignored){}}
