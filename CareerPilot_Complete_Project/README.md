@@ -34,7 +34,7 @@ For predictable intake, use Android Share → CareerPilot on the job listing its
 
 The Android app requires a deployed HTTPS backend URL and a backend access token. The token is requested at runtime, held in memory for the app session, and is not embedded in the APK. The OpenAI API key must remain on the backend. AI matching will not work until the backend is deployed and configured with its server-side secrets.
 
-The app displays a confirmation before each AI request. The request includes extracted resume text, selected job preferences (target role, preferred location, experience and expected salary), available job details, while the original application URL remains on the phone and is not sent for matching. A short preview is not a substitute for a complete job description, so always open the original listing and verify role requirements before applying.
+The app displays a confirmation before each AI request. The request includes extracted resume text, selected job preferences (target role, preferred location, experience and expected salary), available job details. The original application URL stays on the phone and is never included in the AI request. A short preview is not a substitute for a complete job description, so always open the original listing and verify role requirements before applying.
 
 See [../careerpilot-ai-backend/README.md](../careerpilot-ai-backend/README.md) for backend deployment and environment configuration.
 
