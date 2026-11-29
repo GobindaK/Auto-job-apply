@@ -307,7 +307,8 @@ public class MainActivity extends Activity {
         }));
         note("Your profile and resume stay on this phone unless you confirm an AI match. Then selected preferences, extracted resume text and available job details are sent to your configured backend. The original listing URL stays on this phone.");
     }
-    void promptForBackendToken() {
+    void promptForBackendToken() { promptForBackendToken(null); }
+    void promptForBackendToken(Runnable afterSave) {
         if (securePrefs == null) {
             toast("Secure token storage is unavailable on this device. Update Android and try again.");
             return;
@@ -327,6 +328,7 @@ public class MainActivity extends Activity {
                 securePrefs.edit().putString("backendAccessToken", entered).apply();
                 toast("Backend token saved securely for all jobs");
                 show("Profile");
+                if (afterSave != null) afterSave.run();
             }).show();
     }
     String naukriJobsUrl(String keywords,String location){String k=keywords.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+]+","-").replaceAll("^-|-$","");String l=location.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+","-").replaceAll("^-|-$","");String path=k.isEmpty()?"jobs":k+"-jobs";if(!l.isEmpty())path+="-in-"+l;return "https://www.naukri.com/"+path;}
@@ -558,7 +560,17 @@ public class MainActivity extends Activity {
     void handleIncomingShare(Intent intent){
         if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
         String shared=intent.getStringExtra(Intent.EXTRA_TEXT);
+        if(shared==null||shared.trim().isEmpty())shared=intent.getStringExtra(Intent.EXTRA_HTML_TEXT);
         if(shared==null||shared.trim().isEmpty())shared=intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        if(shared==null||shared.trim().isEmpty()){
+            android.os.Parcelable stream=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if(stream instanceof Uri){
+                try(InputStream in=getContentResolver().openInputStream((Uri)stream);
+                    ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                    if(in!=null){byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1&&out.size()<64000)out.write(buffer,0,n);shared=out.toString("UTF-8");}
+                }catch(Exception ignored){}
+            }
+        }
         if(shared==null||shared.trim().isEmpty())return;
         String subject=intent.getStringExtra(Intent.EXTRA_SUBJECT);
         JobShareParser.ParsedJob parsed=JobShareParser.parse(shared,subject);
@@ -589,10 +601,59 @@ public class MainActivity extends Activity {
             results.add(0,job);
             persistImportedJobs();
             show("Discover");
-            if(parsed.description.length()>80)toast("Imported shared job details. Review the listing before AI Match.");
-            else toast("Job link imported. Add the job description before AI Match.");
+            if(parsed.description.length()>80)toast("Shared preview imported. Fetching full public job details…");
+            else toast("Job link imported. Fetching public job details automatically…");
+            if(!prefs.getString("aiBackendUrl","").trim().isEmpty() && aiToken.isEmpty()){
+                promptForBackendToken(() -> resolveSharedJobDetails(job));
+            }else if(!aiToken.isEmpty()){
+                resolveSharedJobDetails(job);
+            }else{
+                toast("Set the backend URL and access token once in Profile to enable automatic job-detail fetching.");
+            }
         }catch(Exception e){toast("Could not import this shared job.");}
     }
+    void resolveSharedJobDetails(JSONObject job) {
+        String base=prefs.getString("aiBackendUrl","").trim().replaceAll("/+$","");
+        if(base.isEmpty()||aiToken.isEmpty())return;
+        worker.execute(()->{
+            HttpURLConnection conn=null;
+            try{
+                URL endpoint=new URL(base+"/api/v1/jobs/resolve");
+                conn=(HttpURLConnection)endpoint.openConnection();
+                conn.setRequestMethod("POST");conn.setConnectTimeout(10000);conn.setReadTimeout(20000);conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                conn.setRequestProperty("Authorization","Bearer "+aiToken);
+                JSONObject payload=new JSONObject();payload.put("url",job.optString("url",""));
+                try(OutputStream out=conn.getOutputStream()){out.write(payload.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+                int code=conn.getResponseCode();
+                InputStream stream=code>=200&&code<300?conn.getInputStream():conn.getErrorStream();
+                StringBuilder body=new StringBuilder();
+                if(stream!=null)try(BufferedReader reader=new BufferedReader(new InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8))){String line;while((line=reader.readLine())!=null)body.append(line);}
+                if(code<200||code>=300)throw new IOException("Job detail service returned HTTP "+code);
+                JSONObject details=new JSONObject(body.toString());
+                String title=details.optString("title","").trim();
+                String company=details.optString("company","").trim();
+                String location=details.optString("location","").trim();
+                String description=details.optString("description","").trim();
+                if(!title.isEmpty()&&!title.equalsIgnoreCase("job opening"))job.put("title",title);
+                if(!company.isEmpty())job.put("company",company);
+                if(!location.isEmpty())job.put("location",location);
+                if(description.length()>job.optString("description","").length())job.put("description",description);
+                job.put("skills",job.optString("description",""));
+                job.put("extractionStatus",details.optString("status","unavailable"));
+                job.put("extractionMessage",details.optString("message",""));
+                job.put("extractionSource",details.optString("source",job.optString("source","")));
+                runOnUiThread(()->{
+                    persistImportedJobs();show("Discover");
+                    if(description.length()>=120)toast("Job details filled automatically. Review them before AI Match.");
+                    else toast(details.optString("message","Only partial job details were available. Open the listing to review."));
+                });
+            }catch(Exception e){
+                runOnUiThread(()->toast("Automatic extraction couldn't access this listing. Open the job and use Share with text, or paste the description."));
+            }finally{if(conn!=null)conn.disconnect();}
+        });
+    }
+
     String bounded(String value,int max){if(value==null)return "";String clean=value.trim();return clean.length()>max?clean.substring(0,max):clean;}
     String friendlyAiError(int code,String body){
         String detail=body==null?"":body.toLowerCase(Locale.ROOT);
