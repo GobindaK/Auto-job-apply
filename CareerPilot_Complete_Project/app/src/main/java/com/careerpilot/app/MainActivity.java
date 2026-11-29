@@ -346,19 +346,114 @@ public class MainActivity extends Activity {
     void handleIncomingShare(Intent intent){
         if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
         String shared=intent.getStringExtra(Intent.EXTRA_TEXT);
+        if(shared==null||shared.trim().isEmpty())shared=intent.getStringExtra(Intent.EXTRA_SUBJECT);
         if(shared==null||shared.trim().isEmpty())return;
         java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("https?://[^\\s<>]+",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(shared);
         String url="";while(matcher.find()){String candidate=matcher.group().replaceAll("[),.]+$","");try{Uri parsed=Uri.parse(candidate);String host=parsed.getHost()==null?"":parsed.getHost().toLowerCase(Locale.ROOT);String path=parsed.getPath()==null?"":parsed.getPath().toLowerCase(Locale.ROOT);boolean linkedInJob=(host.equals("linkedin.com")||host.endsWith(".linkedin.com"))&&path.contains("/jobs");boolean naukriJob=(host.equals("naukri.com")||host.endsWith(".naukri.com"))&&(path.contains("job-listings")||path.contains("/job/")||path.contains("job-details"));if(linkedInJob||naukriJob){url=candidate;break;}}catch(Exception ignored){}}
         if(url.isEmpty()){toast("Share a LinkedIn or Naukri job link to CareerPilot.");return;}
         for(JSONObject existing:results)if(existing.optString("url").equals(url)){toast("This job is already in CareerPilot.");show("Discover");return;}
-        String title="Shared job opening";for(String line:shared.split("\\r?\\n")){String t=line.trim();if(!t.isEmpty()&&!t.startsWith("http")&&!t.toLowerCase(Locale.ROOT).contains("linkedin")&&!t.toLowerCase(Locale.ROOT).contains("naukri")&&!t.equalsIgnoreCase("share")){title=t;break;}}
         String source=url.contains("linkedin.com")?"LinkedIn":"Naukri";
+        JSONObject job=new JSONObject();
         try{
-            JSONObject job=new JSONObject();job.put("title",title);job.put("company","See original listing");job.put("url",url);job.put("location",prefs.getString("location","Bengaluru"));job.put("description",shared);job.put("skills",shared);job.put("source",source);job.put("status","Saved");
-            results.add(0,job);persistImportedJobs();
-            render();show("Discover");toast(source+" job imported. Run AI Match to evaluate it.");
+            String title=intent.getStringExtra(Intent.EXTRA_SUBJECT);
+            if(title==null||title.trim().isEmpty()||title.equalsIgnoreCase("Share"))title=firstUsefulShareLine(shared);
+            job.put("title",title.isEmpty()?"Importing job details…":title);
+            job.put("company","");job.put("url",url);job.put("location",prefs.getString("location","Bengaluru"));
+            String sharedDetails=removeSharedUrls(shared);
+            job.put("description",sharedDetails);job.put("skills",sharedDetails);job.put("source",source);job.put("status","Saved");
+            results.add(0,job);persistImportedJobs();render();show("Discover");
+            toast("Importing job details automatically…");
+            worker.execute(()->{
+                JSONObject extracted=fetchPublicJobDetails(url);
+                runOnUiThread(()->{
+                    try{
+                        if(extracted!=null){
+                            String extractedTitle=extracted.optString("title","").trim();
+                            String extractedDescription=extracted.optString("description","").trim();
+                            if(!extractedTitle.isEmpty()&&!extractedTitle.equalsIgnoreCase("Job opening"))job.put("title",extractedTitle);
+                            String company=extracted.optString("company","").trim();if(!company.isEmpty())job.put("company",company);
+                            String location=extracted.optString("location","").trim();if(!location.isEmpty())job.put("location",location);
+                            if(extractedDescription.length()>job.optString("description","").length())job.put("description",extractedDescription);
+                        }
+                        String description=job.optString("description","").trim();
+                        job.put("skills",description);
+                        persistImportedJobs();show("Discover");
+                        if(description.length()>80)toast("Job imported with details. Ready for AI matching.");
+                        else toast(source+" link imported. The site did not expose the full description; open the listing or use Edit only if needed.");
+                    }catch(Exception e){toast("Job imported; some details could not be extracted.");}
+                });
+            });
         }catch(Exception e){toast("Could not import shared job: "+e.getMessage());}
     }
+    String firstUsefulShareLine(String shared){
+        for(String line:shared.split("\\r?\\n")){String t=line.trim();if(!t.isEmpty()&&!t.startsWith("http")&&!t.equalsIgnoreCase("share")&&!t.toLowerCase(Locale.ROOT).contains("linkedin")&&!t.toLowerCase(Locale.ROOT).contains("naukri"))return t;}
+        return "Job opening";
+    }
+    String removeSharedUrls(String shared){return shared.replaceAll("https?://[^\\s<>]+"," ").replaceAll("(?i)\\b(share|linkedin|naukri)\\b"," ").trim();}
+    JSONObject fetchPublicJobDetails(String address){
+        HttpURLConnection connection=null;
+        try{
+            URL url=new URL(address);connection=(HttpURLConnection)url.openConnection();connection.setInstanceFollowRedirects(true);
+            connection.setRequestMethod("GET");connection.setConnectTimeout(8000);connection.setReadTimeout(10000);
+            connection.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36");
+            connection.setRequestProperty("Accept","text/html,application/xhtml+xml");connection.setRequestProperty("Accept-Language","en-US,en;q=0.8");
+            int code=connection.getResponseCode();if(code<200||code>=300)return null;
+            String type=connection.getContentType();if(type!=null&&!type.toLowerCase(Locale.ROOT).contains("html"))return null;
+            StringBuilder html=new StringBuilder();try(InputStream in=connection.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                byte[] buffer=new byte[8192];int count,total=0;while((count=in.read(buffer))>0&&total<1200000){int allowed=Math.min(count,1200000-total);out.write(buffer,0,allowed);total+=allowed;if(total>=1200000)break;}
+                html.append(new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));
+            }
+            return parsePublicJobHtml(html.toString());
+        }catch(Exception ignored){return null;}finally{if(connection!=null)connection.disconnect();}
+    }
+    JSONObject parsePublicJobHtml(String html){
+        JSONObject result=new JSONObject();
+        try{
+            java.util.regex.Matcher scripts=java.util.regex.Pattern.compile("(?is)<script[^>]*type=[\\\"']application/ld\\+json[\\\"'][^>]*>(.*?)</script>").matcher(html);
+            while(scripts.find()){
+                String json=htmlDecode(scripts.group(1).trim());
+                try{
+                    Object root=new JSONTokener(json).nextValue();
+                    JSONObject posting=findJobPosting(root);
+                    if(posting!=null){
+                        putIfPresent(result,"title",posting.optString("title",""));
+                        putIfPresent(result,"description",htmlToText(posting.optString("description","")));
+                        Object organization=posting.opt("hiringOrganization");if(organization instanceof JSONObject)putIfPresent(result,"company",((JSONObject)organization).optString("name",""));
+                        Object place=posting.opt("jobLocation");JSONObject address=findAddress(place);if(address!=null){String locality=address.optString("addressLocality","");String region=address.optString("addressRegion","");putIfPresent(result,"location",(locality+" "+region).trim());}
+                        if(result.length()>0)return result;
+                    }
+                }catch(Exception ignored){}
+            }
+            if(!result.has("title"))putIfPresent(result,"title",metaContent(html,"og:title"));
+            if(!result.has("title")){java.util.regex.Matcher title=java.util.regex.Pattern.compile("(?is)<title[^>]*>(.*?)</title>").matcher(html);if(title.find())putIfPresent(result,"title",htmlToText(title.group(1)));}
+            if(!result.has("description"))putIfPresent(result,"description",htmlToText(metaContent(html,"og:description")));
+            if(!result.has("description"))putIfPresent(result,"description",htmlToText(metaContent(html,"description")));
+            putIfPresent(result,"company",metaContent(html,"og:site_name"));
+        }catch(Exception ignored){}
+        return result.length()==0?null:result;
+    }
+    JSONObject findJobPosting(Object value){
+        if(value instanceof JSONObject){
+            JSONObject object=(JSONObject)value;Object type=object.opt("@type");
+            if(type instanceof String&&((String)type).equalsIgnoreCase("JobPosting"))return object;
+            if(type instanceof JSONArray){JSONArray types=(JSONArray)type;for(int i=0;i<types.length();i++)if("JobPosting".equalsIgnoreCase(types.optString(i)))return object;}
+            if(object.has("@graph"))return findJobPosting(object.opt("@graph"));
+            for(java.util.Iterator<String> it=object.keys();it.hasNext();){Object child=object.opt(it.next());JSONObject found=findJobPosting(child);if(found!=null)return found;}
+        }else if(value instanceof JSONArray){JSONArray array=(JSONArray)value;for(int i=0;i<array.length();i++){JSONObject found=findJobPosting(array.opt(i));if(found!=null)return found;}}
+        return null;
+    }
+    JSONObject findAddress(Object value){
+        if(value instanceof JSONArray){JSONArray a=(JSONArray)value;for(int i=0;i<a.length();i++){JSONObject found=findAddress(a.opt(i));if(found!=null)return found;}}
+        if(value instanceof JSONObject){JSONObject o=(JSONObject)value;if(o.has("address"))return findAddress(o.opt("address"));if(o.has("addressLocality")||o.has("addressRegion"))return o;}
+        return null;
+    }
+    String metaContent(String html,String key){
+        java.util.regex.Matcher tags=java.util.regex.Pattern.compile("(?is)<meta\\b[^>]*(?:property|name)=[\\\"']"+java.util.regex.Pattern.quote(key)+"[\\\"'][^>]*>").matcher(html);
+        if(!tags.find())return "";java.util.regex.Matcher content=java.util.regex.Pattern.compile("(?is)content=[\\\"'](.*?)[\\\"']").matcher(tags.group());return content.find()?htmlDecode(content.group(1)):"";
+    }
+    String htmlToText(String html){return htmlDecode(html.replaceAll("(?is)<(script|style)[^>]*>.*?</\\\\1>"," ").replaceAll("(?i)<br\\s*/?>","\\n").replaceAll("(?i)</(p|div|li|h[1-6])>","\\n").replaceAll("<[^>]+>"," ").replaceAll("\\s+"," ").trim());}
+    String htmlDecode(String value){return value.replace("&amp;","&").replace("&lt;","<").replace("&gt;",">").replace("&quot;","\\\"").replace("&#39;","'").replace("&nbsp;"," ").replace("&#x2F;","/").replace("\\u003c","<").replace("\\u003e",">").replace("\\u0026","&");}
+    void putIfPresent(JSONObject object,String key,String value){if(value!=null&&!value.trim().isEmpty())try{object.put(key,value.trim());}catch(Exception ignored){}}
     void load(){try{JSONArray a=new JSONArray(prefs.getString("jobs","[]"));for(int i=0;i<a.length();i++)saved.add(a.getJSONObject(i));}catch(Exception e){}}
     void persist(){JSONArray a=new JSONArray();for(JSONObject j:saved)a.put(j);prefs.edit().putString("jobs",a.toString()).apply();}
     protected void onDestroy(){super.onDestroy();worker.shutdownNow();}
