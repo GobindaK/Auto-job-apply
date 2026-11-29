@@ -43,4 +43,18 @@ public class JobShareParserTest {
         assertEquals("Job opening", job.title);
         assertEquals("", job.description);
     }
+
+    @Test public void canonicalKeyIgnoresTrackingParametersButKeepsJobIdentity() {
+        String first = "https://www.linkedin.com/jobs/view/123456789/?trackingId=abc&refId=xyz&utm_source=email";
+        String second = "https://linkedin.com/jobs/view/123456789";
+        assertEquals(JobShareParser.canonicalKey(first), JobShareParser.canonicalKey(second));
+        assertNotEquals(JobShareParser.canonicalKey(second),
+            JobShareParser.canonicalKey("https://linkedin.com/jobs/view/987654321"));
+    }
+
+    @Test public void canonicalKeyRetainsMeaningfulNaukriQueryParameters() {
+        String first = "https://www.naukri.com/job/engineer?jobId=123&utm_campaign=alert";
+        String second = "https://naukri.com/job/engineer?jobId=456";
+        assertNotEquals(JobShareParser.canonicalKey(first), JobShareParser.canonicalKey(second));
+    }
 }
