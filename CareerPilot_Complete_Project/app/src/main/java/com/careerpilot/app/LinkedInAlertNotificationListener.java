@@ -38,7 +38,7 @@ public class LinkedInAlertNotificationListener extends NotificationListenerServi
             android.content.SharedPreferences prefs = getSharedPreferences("careerpilot", MODE_PRIVATE);
             JSONArray jobs = new JSONArray(prefs.getString("importedJobs", "[]"));
             for (int i = 0; i < jobs.length(); i++) {
-                if (parsed.url.equals(jobs.getJSONObject(i).optString("url"))) return;
+                if (JobShareParser.canonicalKey(parsed.url).equals(JobShareParser.canonicalKey(jobs.getJSONObject(i).optString("url")))) return;
             }
 
             JSONObject job = new JSONObject();
