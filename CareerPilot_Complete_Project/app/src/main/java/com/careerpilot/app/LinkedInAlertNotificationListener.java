@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  * It never reads Gmail inbox contents or accesses platform accounts.
  */
 public class LinkedInAlertNotificationListener extends NotificationListenerService {
-    private static final Pattern URL_PATTERN = Pattern.compile("https?://[^\\s<>\\\"]+", Pattern.CASE_INSENSITIVE);
+    private static final Pattern URL_PATTERN = Pattern.compile("https?://[^\\s<>]+", Pattern.CASE_INSENSITIVE);
 
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null || !"com.google.android.gm".equals(sbn.getPackageName())) return;
@@ -26,7 +26,7 @@ public class LinkedInAlertNotificationListener extends NotificationListenerServi
         String title = value(extras.getCharSequence(Notification.EXTRA_TITLE));
         String text = value(extras.getCharSequence(Notification.EXTRA_BIG_TEXT));
         if (text.isEmpty()) text = value(extras.getCharSequence(Notification.EXTRA_TEXT));
-        String combined = (title + "\\n" + text).trim();
+        String combined = (title + "\n" + text).trim();
         String lower = combined.toLowerCase(Locale.ROOT);
 
         boolean linkedin = lower.contains("linkedin");
@@ -59,7 +59,7 @@ public class LinkedInAlertNotificationListener extends NotificationListenerServi
             jobs.put(job);
 
             prefs.edit().putString("importedJobs", jobs.toString())
-                    .putLong("lastLinkedInAlertAt", System.currentTimeMillis()).apply();
+                    .putLong("lastJobAlertAt", System.currentTimeMillis()).apply();
         } catch (Exception ignored) { }
     }
 
