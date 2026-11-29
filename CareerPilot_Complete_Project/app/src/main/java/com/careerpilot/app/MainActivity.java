@@ -78,7 +78,10 @@ public class MainActivity extends Activity {
     void gap(){Space v=new Space(this);content.addView(v,new LinearLayout.LayoutParams(1,dp(8)));}
     void discover(){
         head("Discover jobs");
-        note("Search on LinkedIn or Naukri, then share a job to CareerPilot. Run AI Match to keep recommended roles scoring 70% or higher.");
+        note("Search on LinkedIn or Naukri, then share a job to CareerPilot. AI Match keeps only recommended roles scoring 70% or higher.");
+        head("AI matching");
+        note("Import a PDF in Resume and add your deployed HTTPS backend in Profile. Each imported job card will then show Run AI match.");
+        content.addView(btn("Open AI settings",()->show("Profile")));
         content.addView(primaryBtn("Enable Gmail job-alert access",()->{try{startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));}catch(Exception e){toast("Open Android Settings → Notification access");}}));
         content.addView(btn("Refresh imported alerts",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" jobs");}));
         long lastAlert=prefs.getLong("lastJobAlertAt",0L);
