@@ -48,8 +48,9 @@ public class MainActivity extends Activity {
         head("Find jobs from public feeds");
         EditText q=field("Search title, company or skills");q.setText(prefs.getString("query","C++ Linux networking"));content.addView(q);
         LinearLayout row=new LinearLayout(this);row.addView(btn("Search jobs",()->{prefs.edit().putString("query",q.getText().toString()).apply();fetch(q.getText().toString());}),new LinearLayout.LayoutParams(0,-2,1));row.addView(btn("Refresh",()->fetch(q.getText().toString())),new LinearLayout.LayoutParams(0,-2,1));content.addView(row);
-        content.addView(btn("Open Naukri dashboard",()->open("https://www.naukri.com/mnj/dashboard")));
-        content.addView(txt("Sources: Arbeitnow and Remotive public APIs. They do not provide private Naukri/LinkedIn listings and may not cover Bengaluru.",11,false));
+        content.addView(btn("Open Naukri account",()->open("https://www.naukri.com/mnj/dashboard")));
+        content.addView(txt("Sources: Arbeitnow and Remotive public APIs. These feeds are independent of your private Naukri account and may not cover Bengaluru.",11,false));
+        content.addView(txt("Matched jobs are ranked using your saved skills. Open each original listing to review eligibility and submit yourself.",11,false));
         if(results.isEmpty())content.addView(txt("Tap Search jobs to retrieve current listings. Internet connection required.",13,false));
         for(JSONObject j:results)jobCard(j,true);
     }
@@ -61,7 +62,8 @@ public class MainActivity extends Activity {
             LinkedHashMap<String,JSONObject> unique=new LinkedHashMap<>();for(JSONObject j:all){String u=j.optString("url");if(!u.isEmpty())unique.put(u,j);}
             ArrayList<JSONObject> filtered=new ArrayList<>();String[] terms=query.toLowerCase(Locale.ROOT).trim().split("\\s+");
             for(JSONObject j:unique.values()){String hay=(j.optString("title")+" "+j.optString("company")+" "+j.optString("description")+" "+j.optString("skills")).toLowerCase(Locale.ROOT);boolean match=query.trim().isEmpty();for(String t:terms)if(t.length()>1&&hay.contains(t))match=true;if(match)filtered.add(j);}
-            final String error=err;runOnUiThread(()->{busy=false;results.clear();results.addAll(filtered);status.setText("Found "+results.size()+" jobs"+(error.isEmpty()?"":" • Some feeds unavailable"));show("Discover");if(results.isEmpty())toast(error.isEmpty()?"No matches found":"Feeds unavailable: "+error);});
+            Collections.sort(filtered,(x,y)->Integer.compare(score(y),score(x)));
+            final String error=err;runOnUiThread(()->{busy=false;results.clear();results.addAll(filtered);status.setText("Found "+results.size()+" jobs • ranked by profile match"+(error.isEmpty()?"":" • Some feeds unavailable"));show("Discover");if(results.isEmpty())toast(error.isEmpty()?"No matches found":"Feeds unavailable: "+error);});
         });
     }
     JSONObject get(String u)throws Exception{HttpURLConnection c=(HttpURLConnection)new URL(u).openConnection();c.setConnectTimeout(15000);c.setReadTimeout(20000);c.setRequestProperty("User-Agent","CareerPilot/2.0");try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);return new JSONObject(out.toString("UTF-8"));}finally{c.disconnect();}}
@@ -76,7 +78,34 @@ public class MainActivity extends Activity {
     void manual(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);EditText co=field("Company"),ti=field("Job title"),url=field("Job URL"),loc=field("Location"),sk=field("Skills");for(EditText e:new EditText[]{co,ti,url,loc,sk})l.addView(e);new AlertDialog.Builder(this).setTitle("Add job").setView(l).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{try{if(co.length()==0||ti.length()==0){toast("Company and title required");return;}JSONObject j=new JSONObject();j.put("company",co.getText());j.put("title",ti.getText());j.put("url",url.getText());j.put("location",loc.getText());j.put("skills",sk.getText());j.put("description",sk.getText());j.put("source","Manual");j.put("status","Saved");saved.add(0,j);persist();show("Applications");}catch(Exception e){}}).show();}
     void resume(){head("Resume");content.addView(txt(resumePath.isEmpty()?"No resume imported":new File(resumePath).getName(),13,false));content.addView(btn("Import original PDF",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE),PICK_PDF)));content.addView(btn("Share original PDF",this::share));if(!resumeText.isEmpty()){content.addView(txt("Extracted text preview",16,true));content.addView(txt(resumeText.substring(0,Math.min(3000,resumeText.length())),12,false));content.addView(btn("Update skills from resume",()->{String[] known={"C","C++","Linux","TCP/IP","UDP","DPDK","eBPF","5G Core","UPF","SMF","PFCP","GTP","DHCP","QoS","Ethernet","socket programming","multithreading","IPC","ARP","ICMP"};ArrayList<String> f=new ArrayList<>();for(String k:known)if(resumeText.toLowerCase(Locale.ROOT).contains(k.toLowerCase(Locale.ROOT)))f.add(k);prefs.edit().putString("skills",join(f)).apply();toast("Profile skills updated");}));}else content.addView(txt("Text-based PDF extraction runs locally. Scanned-image PDFs need OCR.",12,false));}
     String join(List<String> a){StringBuilder b=new StringBuilder();for(String x:a){if(b.length()>0)b.append(", ");b.append(x);}return b.toString();}
-    void profile(){head("Search profile");EditText role=field("Target role"),loc=field("Preferred location"),ctc=field("Minimum CTC LPA"),skills=new EditText(this);role.setText(prefs.getString("role","Senior C/C++ Network Engineer"));loc.setText(prefs.getString("location","Bengaluru"));ctc.setText(prefs.getString("ctc","18"));skills.setHint("Skills separated by commas");skills.setMinLines(4);skills.setText(prefs.getString("skills","C, C++, Linux, TCP/IP, DPDK, 5G Core, DHCP, QoS, PFCP, UPF, Ethernet"));for(EditText e:new EditText[]{role,loc,ctc,skills})content.addView(e);content.addView(btn("Save profile",()->{prefs.edit().putString("role",role.getText().toString()).putString("location",loc.getText().toString()).putString("ctc",ctc.getText().toString()).putString("skills",skills.getText().toString()).apply();toast("Profile saved");}));content.addView(txt("Local data storage • Daily application limit "+LIMIT+". Job matching is keyword-based.",12,false));}
+    void profile(){
+        head("Your candidate profile");
+        EditText name=field("Full name"),email=field("Email address"),phone=field("Mobile number");
+        EditText role=field("Target job title"),loc=field("Preferred locations"),exp=field("Total experience (years)");
+        EditText current=field("Current CTC (LPA)"),expected=field("Expected CTC (LPA)"),notice=field("Notice period (days)");
+        EditText ctc=field("Minimum salary filter (LPA)"),skills=new EditText(this);
+        name.setText(prefs.getString("candidateName",""));email.setText(prefs.getString("candidateEmail",""));phone.setText(prefs.getString("candidatePhone",""));
+        role.setText(prefs.getString("role","Senior C/C++ Network Engineer"));loc.setText(prefs.getString("location","Bengaluru"));
+        exp.setText(prefs.getString("experience","3.5"));current.setText(prefs.getString("currentCtc","7.8"));expected.setText(prefs.getString("expectedCtc","18"));
+        notice.setText(prefs.getString("noticePeriod","60"));ctc.setText(prefs.getString("ctc","18"));
+        skills.setHint("Skills separated by commas");skills.setMinLines(4);skills.setText(prefs.getString("skills","C, C++, Linux, TCP/IP, DPDK, 5G Core, DHCP, QoS, PFCP, UPF, Ethernet"));
+        head("Personal details");for(EditText e:new EditText[]{name,email,phone})content.addView(e);
+        head("Job preferences");for(EditText e:new EditText[]{role,loc,exp,current,expected,notice,ctc,skills})content.addView(e);
+        content.addView(btn("Save candidate profile",()->{
+            prefs.edit().putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
+            .putString("candidatePhone",phone.getText().toString()).putString("role",role.getText().toString())
+            .putString("location",loc.getText().toString()).putString("experience",exp.getText().toString())
+            .putString("currentCtc",current.getText().toString()).putString("expectedCtc",expected.getText().toString())
+            .putString("noticePeriod",notice.getText().toString()).putString("ctc",ctc.getText().toString())
+            .putString("skills",skills.getText().toString()).apply();toast("Candidate profile saved");
+        }));
+        head("Naukri account");
+        content.addView(txt("Sign in only on Naukri's official app or website. CareerPilot does not collect your password or OTP and cannot read your private Naukri dashboard without an approved integration.",12,false));
+        content.addView(btn("Open Naukri sign-in",()->open("https://www.naukri.com/mnj/dashboard")));
+        content.addView(btn("Find and rank matching jobs",()->{show("Discover");fetch(prefs.getString("role","")+" "+prefs.getString("skills",""));}));
+        content.addView(txt("CareerPilot prepares a ranked review list. You must review each job and complete the application on the employer or Naukri page. Naukri's own NEO auto-apply is a separate Naukri360 Pro service.",12,false));
+        content.addView(txt("Daily application target: "+LIMIT+" (tracker only). Profile details are stored locally on this phone.",12,false));
+    }
     void open(String u){try{if(u.startsWith("https://")||u.startsWith("http://"))startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));else toast("No valid URL");}catch(Exception e){toast("Cannot open link");}}
     void share(){if(resumePath.isEmpty()){toast("Import resume first");return;}try{Uri u=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",new File(resumePath));Intent i=new Intent(Intent.ACTION_SEND);i.setType("application/pdf");i.putExtra(Intent.EXTRA_STREAM,u);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"Share resume"));}catch(Exception e){toast("Share failed");}}
     protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==PICK_PDF&&c==RESULT_OK&&d!=null&&d.getData()!=null){try{Uri u=d.getData();String name="resume.pdf";try(android.database.Cursor cur=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(cur!=null&&cur.moveToFirst())name=cur.getString(0);}File dir=new File(getFilesDir(),"resumes");dir.mkdirs();File f=new File(dir,"original_resume.pdf");try(InputStream in=getContentResolver().openInputStream(u);OutputStream out=new FileOutputStream(f)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}resumePath=f.getAbsolutePath();try(PDDocument doc=PDDocument.load(f)){resumeText=new PDFTextStripper().getText(doc);}prefs.edit().putString("resumePath",resumePath).putString("resumeText",resumeText).apply();toast("Imported "+name+"; extracted "+resumeText.length()+" characters");show("Resume");}catch(Exception e){toast("PDF import failed: "+e.getMessage());}}}
