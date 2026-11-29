@@ -42,6 +42,13 @@ public class CandidateSearchProfileTest {
             CandidateSearchProfile.searchQuery("", "", "DPDK, Linux, TCP/IP and 5G Core"));
     }
 
+    @Test public void usesResumeInferredRoleForAiMatchingWhenNoTargetRoleIsSaved() {
+        assertEquals("Network Software Engineer",
+            CandidateSearchProfile.inferredRole("", "C++, DPDK, Linux and TCP/IP"));
+        assertEquals("Frontend Developer",
+            CandidateSearchProfile.inferredRole("", "JavaScript, TypeScript and React"));
+    }
+
     @Test public void doesNotInferJavaRoleFromJavaScript() {
         assertEquals("Frontend Developer JavaScript TypeScript React",
             CandidateSearchProfile.searchQuery("", "", "JavaScript, TypeScript and React"));

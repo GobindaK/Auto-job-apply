@@ -413,7 +413,9 @@ public class MainActivity extends Activity {
                 String base=prefs.getString("aiBackendUrl","").trim().replaceAll("/+$","");
                 JSONObject req=new JSONObject();
                 req.put("resumeText",resumeText.substring(0,Math.min(12000,resumeText.length())));
-                req.put("targetRole",bounded(prefs.getString("role","Software Engineer"),300));
+                String targetRole=prefs.getString("role","").trim();
+                if(targetRole.isEmpty())targetRole=CandidateSearchProfile.inferredRole(prefs.getString("skills",""),resumeText);
+                req.put("targetRole",bounded(targetRole,300));
                 req.put("preferredLocation",bounded(prefs.getString("location",""),120));
                 req.put("experience",bounded(prefs.getString("experience",""),80));
                 req.put("expectedSalary",bounded(prefs.getString("expectedCtc",""),80));

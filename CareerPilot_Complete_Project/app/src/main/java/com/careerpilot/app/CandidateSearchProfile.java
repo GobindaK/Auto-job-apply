@@ -46,6 +46,10 @@ public final class CandidateSearchProfile {
         return String.join(", ", unique.values());
     }
 
+    public static String inferredRole(String profileSkills, String resumeText) {
+        return inferRole(skillsText(profileSkills, resumeText));
+    }
+
     public static String searchQuery(String targetRole, String profileSkills, String resumeText) {
         String skills = skillsText(profileSkills, resumeText);
         String role = targetRole == null ? "" : targetRole.trim();
