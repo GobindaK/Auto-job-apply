@@ -46,7 +46,12 @@ public class MainActivity extends Activity {
     void head(String s){content.addView(txt(s,19,true));}
     void discover(){
         head("LinkedIn & Naukri matching jobs");
-        content.addView(txt("Account-based automatic sync: Not connected. CareerPilot can open your official LinkedIn and Naukri accounts, but signing in alone does not grant this app access to private job listings. Direct account sync requires an approved platform integration.",13,true));
+        content.addView(txt("LinkedIn alert intake: Gmail notifications (opt-in). Enable notification access below, turn on Gmail notifications, and create LinkedIn job alerts in Gmail. CareerPilot can import a job only when the Gmail notification preview contains a LinkedIn job URL.",13,true));
+        content.addView(btn("Enable Gmail notification access",()->{try{startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));}catch(Exception e){toast("Open Android Settings and search for Notification access");}}));
+        content.addView(btn("Refresh imported LinkedIn alerts",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
+        long lastAlert=prefs.getLong("lastLinkedInAlertAt",0L);
+        content.addView(txt(lastAlert==0?"No LinkedIn alert notification received yet.":"Last LinkedIn alert received: "+new java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(new java.util.Date(lastAlert)),12,false));
+        content.addView(txt("This opt-in method reads notification previews from Gmail only. It does not read your inbox, fetch full email bodies, or access LinkedIn directly. If Gmail hides the job URL in its notification, the job cannot be imported. Android notification access can expose other notification content to this app while enabled.",12,false));
         content.addView(txt("For now, search in the official platform and share a job to CareerPilot. Jobs scoring 70% or higher are saved here with their original application links. Never enter your account password or OTP into CareerPilot.",13,false));
         content.addView(btn("Open my LinkedIn account",()->open("https://www.linkedin.com/login")));
         content.addView(btn("Search LinkedIn jobs",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))));
@@ -100,7 +105,7 @@ public class MainActivity extends Activity {
             .putString("skills",skills.getText().toString()).apply();toast("Candidate profile saved");
         }));
         head("LinkedIn");
-        content.addView(txt("Account access status: shortcut only; not connected to CareerPilot. Sign in on LinkedIn's official page. CareerPilot does not receive your password, OTP, cookies or private job-search session.",12,false));
+        content.addView(txt("CareerPilot's current LinkedIn intake uses Gmail notification previews after you explicitly enable Android notification access. For reliable alerts, enable Gmail notifications and configure LinkedIn job alerts in your LinkedIn account. This is not a direct LinkedIn account connection.",12,false));
         content.addView(btn("Search matching jobs on LinkedIn",()->open(linkedinJobsUrl(prefs.getString("role","Senior C/C++ Network Engineer")+" "+prefs.getString("skills",""),prefs.getString("location","Bengaluru")))));
         content.addView(btn("Open LinkedIn sign-in",()->open("https://www.linkedin.com/login")));
         content.addView(txt("LinkedIn does not provide a public job-search or job-application API to ordinary developers. CareerPilot will not collect your LinkedIn password, scrape private pages, or auto-submit applications.",12,false));
