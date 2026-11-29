@@ -110,6 +110,7 @@ public class MainActivity extends Activity {
         String scoreLabel=j.has("aiScore")?"AI match · "+j.optInt("aiScore")+"% · "+(j.optBoolean("aiRecommended")?"Recommended":"Not recommended"):"AI review pending · "+source;
         TextView scoreText=txt(scoreLabel,12,true);scoreText.setTextColor(j.has("aiScore")?BRAND:MUTED);c.addView(scoreText);
         if(j.has("aiSummary"))c.addView(txt(j.optString("aiSummary"),13,false));
+        c.addView(btn("Edit job details",()->editImportedJob(j)));
         Button match=primaryBtn(busy?"AI matching…":"Run AI match",()->requestAiMatch(j));match.setEnabled(!busy);c.addView(match);
         String d=j.optString("description");if(d.length()>220)d=d.substring(0,220)+"…";if(!d.isEmpty())c.addView(txt(d,12,false));
         LinearLayout row=new LinearLayout(this);row.setOrientation(0);
@@ -218,12 +219,30 @@ public class MainActivity extends Activity {
     }
 
     void persistImportedJobs(){JSONArray all=new JSONArray();for(JSONObject item:results)all.put(item);prefs.edit().putString("importedJobs",all.toString()).apply();}
+    void editImportedJob(JSONObject job){
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(8),dp(8),dp(8),0);
+        EditText title=field("Job title");title.setText(job.optString("title",""));
+        EditText company=field("Company");company.setText(job.optString("company",""));
+        EditText location=field("Job location");location.setText(job.optString("location",""));
+        EditText description=new EditText(this);description.setHint("Paste the full job description and requirements");description.setText(job.optString("description","").replaceAll("https?://[^\\s<>]+"," ").trim());description.setTextSize(14);description.setTextColor(INK);description.setHintTextColor(MUTED);description.setGravity(android.view.Gravity.TOP);description.setPadding(dp(14),dp(12),dp(14),dp(12));description.setMinLines(7);description.setMaxLines(12);description.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);description.setBackground(shape(SURFACE,12));
+        for(EditText e:new EditText[]{title,company,location}){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);form.addView(e,p);}
+        form.addView(txt("Paste the job responsibilities, required skills and qualifications from the LinkedIn listing. The listing URL remains saved separately.",12,false));
+        LinearLayout.LayoutParams dpms=new LinearLayout.LayoutParams(-1,dp(190));dpms.topMargin=dp(8);form.addView(description,dpms);
+        new AlertDialog.Builder(this).setTitle("Edit imported job").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save details",(dialog,which)->{
+            String desc=description.getText().toString().trim();
+            if(desc.isEmpty()){toast("Paste the job description before matching.");return;}
+            try{job.put("title",title.getText().toString().trim().isEmpty()?"Job opening":title.getText().toString().trim());job.put("company",company.getText().toString().trim());job.put("location",location.getText().toString().trim());job.put("description",desc);job.put("skills",desc);if(results.contains(job))persistImportedJobs();else persist();show(currentTab);toast("Job details saved. You can run AI Match now.");}catch(Exception e){toast("Could not save job details.");}
+        }).show();
+    }
+
     void requestAiMatch(JSONObject job){
         if(busy){toast("An AI match is already running.");return;}
         String base=prefs.getString("aiBackendUrl","").trim();
         if(base.isEmpty()){toast("Set your deployed AI backend URL in Profile first.");show("Profile");return;}
         if(!base.startsWith("https://")){toast("AI backend URL must use HTTPS.");return;}
         if(resumeText.trim().isEmpty()){toast("Import a text-based PDF resume before AI matching.");show("Resume");return;}
+        String availableDescription=job.optString("description",job.optString("skills","")).replaceAll("https?://[^\\s<>]+"," ").trim();
+        if(availableDescription.isEmpty()){toast("This shared listing contains only a link. Add the full job description first.");editImportedJob(job);return;}
         if(aiToken.isEmpty()){
             EditText token=field("Backend access token"); token.setInputType(129);
             LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(18),dp(8),dp(18),0);
