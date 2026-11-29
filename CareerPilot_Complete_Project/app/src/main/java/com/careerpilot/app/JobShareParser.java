@@ -157,7 +157,7 @@ final class JobShareParser {
     }
 
     private static String cleanLine(String line) {
-        String candidate = URL_PATTERN.matcher(line == null ? "" : line).replaceAll(" ").trim();
+        String candidate = URL_PATTERN.matcher(line == null ? "" : line).replaceAll(" ").replaceAll("<[^>]*>", " ").replace("&nbsp;", " ").replace("&amp;", "&").trim();
         String lower = candidate.toLowerCase(Locale.ROOT);
         if (candidate.isEmpty() || lower.equals("share") || lower.equals("linkedin") || lower.equals("naukri")
             || lower.contains("job alert") || lower.contains("jobs for you") || lower.contains("job recommendations")
