@@ -48,8 +48,10 @@ final class JobShareParser {
 
         String title = cleanTitle(subject);
         if (title.isEmpty()) title = firstUsefulLine(sharedText);
+        String company = companyFrom(sharedText, title);
+        String location = locationFrom(sharedText);
         String description = descriptionFrom(sharedText, title);
-        return new ParsedJob(title.isEmpty() ? "Job opening" : title, source, originalUrl, description);
+        return new ParsedJob(title.isEmpty() ? "Job opening" : title, company, location, source, originalUrl, description);
     }
 
     /**
@@ -109,6 +111,37 @@ final class JobShareParser {
         return "";
     }
 
+    private static String companyFrom(String text, String title) {
+        if (text == null) return "";
+        for (String line : text.split("\\r?\\n")) {
+            String candidate = cleanLine(line);
+            if (candidate.isEmpty() || candidate.equalsIgnoreCase(title)) continue;
+            String lower = candidate.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("company:")) return candidate.substring(candidate.indexOf(':') + 1).trim();
+            if (candidate.contains(" · ")) return candidate.substring(0, candidate.indexOf(" · ")).trim();
+            if (candidate.contains(" | ")) return candidate.substring(0, candidate.indexOf(" | ")).trim();
+            if (candidate.matches("(?i)^.+\\s+at\\s+.+$")) return candidate.replaceFirst("(?i)^.+?\\s+at\\s+", "").trim();
+        }
+        return "";
+    }
+
+    private static String locationFrom(String text) {
+        if (text == null) return "";
+        for (String line : text.split("\\r?\\n")) {
+            String candidate = cleanLine(line);
+            if (candidate.isEmpty()) continue;
+            String lower = candidate.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("location:")) return candidate.substring(candidate.indexOf(':') + 1).trim();
+            if (candidate.contains(" · ")) return candidate.substring(candidate.indexOf(" · ") + 3).trim();
+            if (candidate.contains(" | ")) {
+                String[] parts = candidate.split("\\s+\\|\\s+");
+                if (parts.length > 1 && (parts[parts.length - 1].contains(",") || parts[parts.length - 1].matches("(?i).*(india|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|remote).*")))
+                    return parts[parts.length - 1].trim();
+            }
+        }
+        return "";
+    }
+
     private static String descriptionFrom(String text, String title) {
         String withoutUrls = URL_PATTERN.matcher(text).replaceAll(" ");
         StringBuilder description = new StringBuilder();
@@ -135,12 +168,16 @@ final class JobShareParser {
 
     static final class ParsedJob {
         final String title;
+        final String company;
+        final String location;
         final String source;
         final String url;
         final String description;
 
-        ParsedJob(String title, String source, String url, String description) {
+        ParsedJob(String title, String company, String location, String source, String url, String description) {
             this.title = title;
+            this.company = company;
+            this.location = location;
             this.source = source;
             this.url = url;
             this.description = description;

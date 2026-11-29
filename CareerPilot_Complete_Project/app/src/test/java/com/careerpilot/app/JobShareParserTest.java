@@ -13,6 +13,8 @@ public class JobShareParserTest {
         assertEquals("LinkedIn", job.source);
         assertEquals(url, job.url);
         assertEquals("Senior C Developer", job.title);
+        assertEquals("Cisco", job.company);
+        assertEquals("Bengaluru", job.location);
         assertTrue(job.description.contains("Required: C, Linux and TCP/IP"));
         assertFalse(job.description.contains("https://"));
     }
@@ -41,6 +43,8 @@ public class JobShareParserTest {
             "https://www.linkedin.com/jobs/view/123", "Share");
         assertNotNull(job);
         assertEquals("Job opening", job.title);
+        assertEquals("", job.company);
+        assertEquals("", job.location);
         assertEquals("", job.description);
     }
 
