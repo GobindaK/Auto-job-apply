@@ -23,7 +23,8 @@ import java.util.concurrent.*;
 public class MainActivity extends Activity {
     static final int PICK_PDF=41, LIMIT=20;
     SharedPreferences prefs;
-    LinearLayout content;
+    LinearLayout content, navigation;
+    String currentTab="Discover";
     ArrayList<JSONObject> saved=new ArrayList<>(), results=new ArrayList<>();
     ExecutorService worker=Executors.newSingleThreadExecutor();
     String resumePath="", resumeText="", aiToken="";
