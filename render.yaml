@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: careerpilot-ai-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: careerpilot-ai-backend
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: CAREERPILOT_APP_TOKEN
+        generateValue: true
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
