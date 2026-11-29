@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -19,6 +21,7 @@ import java.util.List;
 
 @Service
 public class AiMatchingService {
+    private static final Logger log = LoggerFactory.getLogger(AiMatchingService.class);
     private final ObjectMapper mapper;
     private final HttpClient client;
     private final String apiKey;
@@ -73,11 +76,28 @@ public class AiMatchingService {
                 .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI provider request failed (HTTP " + response.statusCode() + ")");
+                String providerMessage = safeProviderMessage(response.body());
+                log.error("OpenAI request failed: status={}, model={}, detail={}", response.statusCode(), model, providerMessage);
+                String category;
+                switch (response.statusCode()) {
+                    case 401: case 403: category = "OpenAI rejected the API key or its permissions. Check OPENAI_API_KEY."; break;
+                    case 429: category = "OpenAI rate limit or quota reached. Check billing, quota and rate limits."; break;
+                    case 400: category = "OpenAI rejected the request. Check the configured model and request format."; break;
+                    case 404: category = "The configured OpenAI model or endpoint was not found. Check OPENAI_MODEL."; break;
+                    default: category = "OpenAI provider returned HTTP " + response.statusCode() + ".";
+                }
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, category + " " + providerMessage);
             }
             JsonNode root = mapper.readTree(response.body());
             String content = root.path("choices").path(0).path("message").path("content").asText("");
+            if (content.isBlank()) {
+                log.error("OpenAI returned HTTP 2xx without message content: model={}, responseId={}", model, root.path("id").asText("unknown"));
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "OpenAI returned an empty response. Retry once; if it continues, check the model configuration.");
+            }
             JsonNode result = mapper.readTree(content);
+            if (!result.path("score").canConvertToInt()) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "OpenAI response did not contain a valid match score. Please retry.");
+            }
             int score = Math.max(0, Math.min(100, result.path("score").asInt(0)));
             return new MatchResponse(score, score >= 70 && result.path("recommended").asBoolean(false),
                 result.path("summary").asText(""), strings(result.path("matchedSkills")),
@@ -85,8 +105,32 @@ public class AiMatchingService {
                 strings(result.path("resumeImprovements")));
         } catch (ResponseStatusException e) {
             throw e;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.warn("OpenAI request interrupted: model={}", model);
+            throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "AI matching was interrupted. Please try again.");
+        } catch (java.net.http.HttpTimeoutException e) {
+            log.warn("OpenAI request timed out: model={}", model);
+            throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "OpenAI took too long to respond. Please try again.");
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to complete AI matching request");
+            log.error("AI matching failed unexpectedly: model={}, exception={}", model, e.getClass().getSimpleName(), e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI matching could not process the provider response. Check backend logs for the request failure.");
+        }
+    }
+
+    private String safeProviderMessage(String body) {
+        try {
+            JsonNode root = mapper.readTree(body);
+            JsonNode error = root.path("error");
+            String message = error.path("message").asText("");
+            String code = error.path("code").asText("");
+            String type = error.path("type").asText("");
+            String detail = String.join(" ", java.util.stream.Stream.of(type, code, message)
+                .filter(value -> value != null && !value.isBlank()).toList());
+            if (detail.isBlank()) detail = "No provider error details returned.";
+            return detail.substring(0, Math.min(400, detail.length()));
+        } catch (Exception ignored) {
+            return "Provider returned a non-JSON error response.";
         }
     }
 
