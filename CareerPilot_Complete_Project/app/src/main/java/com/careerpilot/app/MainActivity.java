@@ -54,6 +54,8 @@ public class MainActivity extends Activity {
         WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
         PDFBoxResourceLoader.init(getApplicationContext());
         prefs=getSharedPreferences("careerpilot",0);
+        // Remove any legacy plaintext token; keep the shared backend token in memory only.
+        prefs.edit().remove("backendAccessToken").apply();
         resumePath=prefs.getString("resumePath","");
         resumeText=prefs.getString("resumeText","");
         resumeName=prefs.getString("resumeName",resumePath.isEmpty()?"":new File(resumePath).getName());
@@ -324,7 +326,6 @@ public class MainActivity extends Activity {
         if(resumeText.trim().isEmpty()){toast("Import a text-based PDF resume before AI matching.");show("Resume");return;}
         String availableDescription=job.optString("description",job.optString("skills","")).replaceAll("https?://[^\\s<>]+"," ").trim();
         if(availableDescription.isEmpty()){toast("This shared listing contains only a link. Add the full job description first.");editImportedJob(job);return;}
-        aiToken=prefs.getString("backendAccessToken",aiToken);
         if(aiToken.isEmpty()){
             EditText token=field("Backend access token"); token.setInputType(129);
             LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(18),dp(8),dp(18),0);
