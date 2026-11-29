@@ -2,7 +2,7 @@ name: CareerPilot AI Backend CI
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'feature/hybrid-local-matching']
     paths:
       - 'careerpilot-ai-backend/**'
       - '.github/workflows/careerpilot-ai-backend.yml'
