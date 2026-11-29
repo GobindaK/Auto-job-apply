@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
         gap();
         content.addView(btn("Enable Gmail job-alert access",()->{try{startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));}catch(Exception e){toast("Open Android Settings → Notification access");}}));
         content.addView(btn("Refresh job alerts",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
-        long lastAlert=prefs.getLong("lastLinkedInAlertAt",0L);
+        long lastAlert=prefs.getLong("lastJobAlertAt",0L);
         content.addView(txt(lastAlert==0?"Waiting for a LinkedIn job-alert notification":"Last alert: "+new SimpleDateFormat("dd MMM, hh:mm a",Locale.getDefault()).format(new Date(lastAlert)),12,false));
         gap();
         head("Search jobs");
