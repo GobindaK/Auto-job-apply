@@ -79,7 +79,8 @@ public class LinkedInAlertNotificationListener extends NotificationListenerServi
                 boolean isLinkedInHost = host.equals("linkedin.com") || host.endsWith(".linkedin.com");
                 boolean isNaukriHost = host.equals("naukri.com") || host.endsWith(".naukri.com");
                 if (linkedin && isLinkedInHost && path.contains("/jobs")) return candidate;
-                if (naukri && isNaukriHost) return candidate;
+                boolean isNaukriJobPath = path.contains("job-listings") || path.contains("/job/") || path.contains("job-details");
+                if (naukri && isNaukriHost && isNaukriJobPath) return candidate;
             } catch (Exception ignored) { }
         }
         return "";
