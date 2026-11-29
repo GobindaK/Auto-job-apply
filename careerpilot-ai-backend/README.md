@@ -46,4 +46,4 @@ Deploy this container to a Java/Docker host. Add secrets in the hosting provider
 
 ## Data handling
 
-Resume text, selected job preferences and job descriptions are sent to the configured OpenAI API for matching. The original application URL may be received by the backend for context but is deliberately excluded from the OpenAI prompt. Do not submit sensitive personal identifiers that are not needed for job matching. Add a privacy notice and retention policy before public release.
+Resume text, selected job preferences and job descriptions are sent to the configured OpenAI API for matching. The original application URL is not part of the matching request contract and is not sent to the backend or OpenAI. Do not submit sensitive personal identifiers that are not needed for job matching. Add a privacy notice and retention policy before public release.
