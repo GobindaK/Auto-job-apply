@@ -1,0 +1,8 @@
+<resources>
+    <color name="cp_ink">#17243B</color>
+    <color name="cp_muted">#64748B</color>
+    <color name="cp_brand">#3157D5</color>
+    <color name="cp_background">#F4F6FB</color>
+    <color name="cp_surface">#FFFFFF</color>
+    <color name="cp_border">#E2E8F0</color>
+</resources>
