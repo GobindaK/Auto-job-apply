@@ -49,7 +49,7 @@ public class AiMatchingService {
             var payload = mapper.createObjectNode();
             payload.put("model", model);
             payload.put("temperature", 0.1);
-            payload.put("response_format", "json_object");
+            payload.putObject("response_format").put("type", "json_object");
             var messages = payload.putArray("messages");
             messages.addObject().put("role", "system").put("content", system);
             messages.addObject().put("role", "user").put("content", user);
