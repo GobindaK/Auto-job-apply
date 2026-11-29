@@ -1,20 +1,50 @@
-# CareerPilot 2.1
+# CareerPilot
 
-Native Android Java job-search companion.
+Native Android job-search companion built with Java.
 
-## Included
-- Candidate profile: name, email, phone, target role, location, experience, current/expected CTC, notice period and skills.
-- Import original text-based PDF resume and extract text locally using PDFBox.
-- Public job discovery from Arbeitnow and Remotive; results are deduplicated and ranked by keyword overlap with saved skills.
-- Open original job listings, save jobs, add manual entries, and track application statuses.
-- Daily application counter with a configurable code-level limit (currently 20).
-- Naukri dashboard shortcut. Sign-in takes place only on the official Naukri app/site; CareerPilot does not store credentials or OTPs.
-- Local persistence with SharedPreferences.
+## Current features
 
-## Important integration boundaries
-- Current Naukri account connection is a shortcut only. There is no approved candidate-account OAuth/API integration in this project, so CareerPilot cannot read private Naukri recommendations, profile data, or application history.
-- The app does not automate Naukri login, scrape private pages, or submit applications in the background. Naukri advertises its own NEO auto-apply feature as part of Naukri360 Pro; that is separate from this app.
-- The app ranks public feed listings and opens their original apply URLs. The user must review and submit each application on the destination site.
-- Public feeds may not cover Bengaluru or every target company. Search coverage is not guaranteed.
-- Matching is keyword-based, not an AI model. Scanned PDF OCR, cloud sync, tailored resume generation, duplicate detection across job sources beyond exact URL, and recruiter messaging are not included.
-- Personal details and resume text are stored locally on the device. Do not use a shared/untrusted phone.
+- Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
+- Search shortcuts for LinkedIn and Naukri using the role, skills and preferred location saved in the profile.
+- Import a job by using Android Share from a LinkedIn or Naukri listing. CareerPilot keeps the original URL.
+- Optional Gmail notification-preview import for job-alert emails that visibly contain a supported LinkedIn or Naukri job URL.
+- Import a text-based PDF resume and extract its text locally with PDFBox.
+- Optional AI matching through the separate Spring Boot backend. The app asks for consent before sending resume text and available job details. Only AI-recommended results scoring at least 70% remain in the Discover shortlist.
+- Application tracker with Saved, Reviewing, Applied, Interview, Rejected and Offer statuses; the 20-per-day applied limit is a tracker guard, not an automatic application feature.
+- Manual job entry and local persistence.
+
+## Job-board integration boundaries
+
+CareerPilot does **not** log in to LinkedIn or Naukri, scrape private pages, bypass CAPTCHAs, use session cookies, or submit applications automatically.
+
+LinkedIn's User Agreement prohibits scraping and unauthorized automated access. Its API access is permission- and product-scoped; a general-purpose job-search API for ordinary third-party apps is not available by default. See [LinkedIn User Agreement](https://www.linkedin.com/legal/user-agreement) and [LinkedIn API Terms](https://developer.linkedin.com/legal).
+
+Naukri provides user-configured job alerts and communication preferences. CareerPilot's current supported route is to let the user configure those alerts on Naukri and optionally import a job URL that appears in a Gmail notification preview. This is **not** a Naukri OAuth connection, a full Gmail inbox integration, or a public Naukri job-search API. See [Naukri job-alert guidance](https://www.naukri.com/blog/how-to-get-maximum-value-out-of-naukri-job-alerts/) and [Naukri communication settings](https://www.naukri.com/blog/greater-control-over-communication-from-naukri-com/).
+
+The Android notification listener:
+- only handles notifications posted by the Gmail Android app;
+- reads the visible notification title/body preview, not the Gmail inbox or full email;
+- imports only a supported board URL present in that preview;
+- stores the captured job preview and original URL locally;
+- requires the user to grant Android Notification Access.
+
+For predictable intake, use Android Share → CareerPilot on the job listing itself.
+
+## AI backend setup
+
+The Android app requires a deployed HTTPS backend URL and a backend access token. The token is requested at runtime, held in memory for the app session, and is not embedded in the APK. The OpenAI API key must remain on the backend. AI matching will not work until the backend is deployed and configured with its server-side secrets.
+
+The app displays a confirmation before each AI request. The request includes extracted resume text and whatever job details are available from the shared listing or notification preview. A short preview is not a substitute for a complete job description, so always open the original listing and verify role requirements before applying.
+
+See [../careerpilot-ai-backend/README.md](../careerpilot-ai-backend/README.md) for backend deployment and environment configuration.
+
+## Build
+
+GitHub Actions builds a debug APK on pushes to `main` that modify the Android project. Open the [Build CareerPilot APK workflow](https://github.com/GobindaK/Auto-job-apply/actions/workflows/android-apk.yml) and download the `CareerPilot-debug-apk` artifact from a successful run.
+
+## Privacy and limitations
+
+- Profile, tracker data, imported job previews and resume text are stored locally using app-private storage and SharedPreferences. They are not encrypted by this app; use a trusted, locked device.
+- Resume text is sent to the configured backend only after explicit confirmation for an AI match.
+- No Gmail OAuth, inbox API access, cloud sync, OCR for scanned PDFs, direct LinkedIn/Naukri API connection, or automatic application submission is implemented.
+- The app cannot guarantee that a Gmail notification preview contains the job URL or full description.
