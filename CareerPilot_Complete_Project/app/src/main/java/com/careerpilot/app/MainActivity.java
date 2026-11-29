@@ -176,7 +176,41 @@ public class MainActivity extends Activity {
     String linkedinJobsUrl(String keywords,String location){return Uri.parse("https://www.linkedin.com/jobs/search/").buildUpon().appendQueryParameter("keywords",keywords).appendQueryParameter("location",location).build().toString();}
     void open(String u){try{if(u.startsWith("https://")||u.startsWith("http://"))startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));else toast("No valid URL");}catch(Exception e){toast("Cannot open link");}}
     void share(){if(resumePath.isEmpty()){toast("Import resume first");return;}try{Uri u=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",new File(resumePath));Intent i=new Intent(Intent.ACTION_SEND);i.setType("application/pdf");i.putExtra(Intent.EXTRA_STREAM,u);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"Share resume"));}catch(Exception e){toast("Share failed");}}
-    protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==PICK_PDF&&c==RESULT_OK&&d!=null&&d.getData()!=null){try{Uri u=d.getData();String name="resume.pdf";try(android.database.Cursor cur=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(cur!=null&&cur.moveToFirst())name=cur.getString(0);}File dir=new File(getFilesDir(),"resumes");dir.mkdirs();File f=new File(dir,"original_resume.pdf");try(InputStream in=getContentResolver().openInputStream(u);OutputStream out=new FileOutputStream(f)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}resumePath=f.getAbsolutePath();try(PDDocument doc=PDDocument.load(f)){resumeText=new PDFTextStripper().getText(doc);}prefs.edit().putString("resumePath",resumePath).putString("resumeText",resumeText).apply();toast("Imported "+name+"; extracted "+resumeText.length()+" characters");show("Resume");}catch(Exception e){toast("PDF import failed: "+e.getMessage());}}}
+    protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=PICK_PDF||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        final Uri selectedUri=data.getData();final String returnTab=currentTab;
+        if(status!=null){status.setText("Importing PDF resume…");status.setTextColor(BRAND);}
+        show("Resume");
+        worker.execute(()->{
+            try{
+                String displayName="resume.pdf";
+                try(android.database.Cursor cursor=getContentResolver().query(selectedUri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+                    if(cursor!=null&&cursor.moveToFirst()){String found=cursor.getString(0);if(found!=null&&!found.trim().isEmpty())displayName=found;}
+                }
+                File directory=new File(getFilesDir(),"resumes");if(!directory.exists()&&!directory.mkdirs())throw new IOException("Could not create resume storage");
+                File file=new File(directory,"original_resume.pdf");
+                try(InputStream input=getContentResolver().openInputStream(selectedUri);OutputStream output=new FileOutputStream(file)){
+                    if(input==null)throw new IOException("Could not open selected PDF");
+                    byte[] buffer=new byte[8192];int count;while((count=input.read(buffer))>0)output.write(buffer,0,count);
+                }
+                String extracted;
+                try(PDDocument document=PDDocument.load(file)){extracted=new PDFTextStripper().getText(document);}
+                final String finalName=displayName,finalText=extracted,finalPath=file.getAbsolutePath();
+                prefs.edit().putString("resumePath",finalPath).putString("resumeText",finalText).apply();
+                runOnUiThread(()->{
+                    resumePath=finalPath;resumeText=finalText;
+                    if(status!=null){status.setText("Resume imported · "+finalText.length()+" characters");status.setTextColor(0xff18794e);}
+                    show(returnTab);toast("Imported "+finalName+" · "+finalText.length()+" characters extracted");
+                });
+            }catch(Exception error){
+                runOnUiThread(()->{
+                    if(status!=null){status.setText("Resume import failed · choose another PDF");status.setTextColor(0xffb42318);}
+                    show(returnTab);toast("PDF import failed: "+error.getMessage());
+                });
+            }
+        });
+    }
 
     void persistImportedJobs(){JSONArray all=new JSONArray();for(JSONObject item:results)all.put(item);prefs.edit().putString("importedJobs",all.toString()).apply();}
     void requestAiMatch(JSONObject job){
