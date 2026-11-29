@@ -1,5 +1,10 @@
 name: Build CareerPilot APK
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'CareerPilot_Complete_Project/**'
+      - '.github/workflows/android-apk.yml'
   workflow_dispatch:
   push:
     branches: [main]
