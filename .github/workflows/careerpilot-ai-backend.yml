@@ -27,3 +27,5 @@ jobs:
           cache: maven
       - name: Build and test backend
         run: mvn --batch-mode --no-transfer-progress verify
+      - name: Build Docker image with bundled MiniLM model
+        run: docker build --tag careerpilot-ai-backend:test .
