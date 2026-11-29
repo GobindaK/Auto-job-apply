@@ -48,6 +48,8 @@ public class MainActivity extends Activity {
         head("Find jobs from public feeds");
         EditText q=field("Search title, company or skills");q.setText(prefs.getString("query","C++ Linux networking"));content.addView(q);
         LinearLayout row=new LinearLayout(this);row.addView(btn("Search jobs",()->{prefs.edit().putString("query",q.getText().toString()).apply();fetch(q.getText().toString());}),new LinearLayout.LayoutParams(0,-2,1));row.addView(btn("Refresh",()->fetch(q.getText().toString())),new LinearLayout.LayoutParams(0,-2,1));content.addView(row);
+        content.addView(btn("Search jobs on LinkedIn",()->open(linkedinJobsUrl(q.getText().toString(),prefs.getString("location","Bengaluru")))));
+        content.addView(btn("Open LinkedIn account",()->open("https://www.linkedin.com/login")));
         content.addView(btn("Open Naukri account",()->open("https://www.naukri.com/mnj/dashboard")));
         content.addView(txt("Sources: Arbeitnow and Remotive public APIs. These feeds are independent of your private Naukri account and may not cover Bengaluru.",11,false));
         content.addView(txt("Matched jobs are ranked using your saved skills. Open each original listing to review eligibility and submit yourself.",11,false));
@@ -99,6 +101,11 @@ public class MainActivity extends Activity {
             .putString("noticePeriod",notice.getText().toString()).putString("ctc",ctc.getText().toString())
             .putString("skills",skills.getText().toString()).apply();toast("Candidate profile saved");
         }));
+        head("LinkedIn");
+        content.addView(txt("LinkedIn job search opens in the official LinkedIn website/app using your target role, skills and preferred location. Review listings there, then use Add job manually in Applications to track a job.",12,false));
+        content.addView(btn("Search matching jobs on LinkedIn",()->open(linkedinJobsUrl(prefs.getString("role","Senior C/C++ Network Engineer")+" "+prefs.getString("skills",""),prefs.getString("location","Bengaluru")))));
+        content.addView(btn("Open LinkedIn sign-in",()->open("https://www.linkedin.com/login")));
+        content.addView(txt("LinkedIn does not provide a public job-search or job-application API to ordinary developers. CareerPilot will not collect your LinkedIn password, scrape private pages, or auto-submit applications.",12,false));
         head("Naukri account");
         content.addView(txt("Sign in only on Naukri's official app or website. CareerPilot does not collect your password or OTP and cannot read your private Naukri dashboard without an approved integration.",12,false));
         content.addView(btn("Open Naukri sign-in",()->open("https://www.naukri.com/mnj/dashboard")));
@@ -106,6 +113,7 @@ public class MainActivity extends Activity {
         content.addView(txt("CareerPilot prepares a ranked review list. You must review each job and complete the application on the employer or Naukri page. Naukri's own NEO auto-apply is a separate Naukri360 Pro service.",12,false));
         content.addView(txt("Daily application target: "+LIMIT+" (tracker only). Profile details are stored locally on this phone.",12,false));
     }
+    String linkedinJobsUrl(String keywords,String location){return Uri.parse("https://www.linkedin.com/jobs/search/").buildUpon().appendQueryParameter("keywords",keywords).appendQueryParameter("location",location).build().toString();}
     void open(String u){try{if(u.startsWith("https://")||u.startsWith("http://"))startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));else toast("No valid URL");}catch(Exception e){toast("Cannot open link");}}
     void share(){if(resumePath.isEmpty()){toast("Import resume first");return;}try{Uri u=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",new File(resumePath));Intent i=new Intent(Intent.ACTION_SEND);i.setType("application/pdf");i.putExtra(Intent.EXTRA_STREAM,u);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"Share resume"));}catch(Exception e){toast("Share failed");}}
     protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==PICK_PDF&&c==RESULT_OK&&d!=null&&d.getData()!=null){try{Uri u=d.getData();String name="resume.pdf";try(android.database.Cursor cur=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(cur!=null&&cur.moveToFirst())name=cur.getString(0);}File dir=new File(getFilesDir(),"resumes");dir.mkdirs();File f=new File(dir,"original_resume.pdf");try(InputStream in=getContentResolver().openInputStream(u);OutputStream out=new FileOutputStream(f)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}resumePath=f.getAbsolutePath();try(PDDocument doc=PDDocument.load(f)){resumeText=new PDFTextStripper().getText(doc);}prefs.edit().putString("resumePath",resumePath).putString("resumeText",resumeText).apply();toast("Imported "+name+"; extracted "+resumeText.length()+" characters");show("Resume");}catch(Exception e){toast("PDF import failed: "+e.getMessage());}}}
