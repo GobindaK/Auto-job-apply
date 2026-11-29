@@ -86,8 +86,10 @@ public class MainActivity extends Activity {
         content.addView(txt(alertLabel,12,false));
         head("Search job boards");
         LinearLayout searchRow=new LinearLayout(this);searchRow.setOrientation(0);
-        searchRow.addView(btn("LinkedIn",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))),new LinearLayout.LayoutParams(0,-2,1));
-        searchRow.addView(btn("Naukri",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))),new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams linkedinParams=new LinearLayout.LayoutParams(0,-2,1);linkedinParams.rightMargin=dp(4);
+        LinearLayout.LayoutParams naukriParams=new LinearLayout.LayoutParams(0,-2,1);naukriParams.leftMargin=dp(4);
+        searchRow.addView(btn("LinkedIn",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))),linkedinParams);
+        searchRow.addView(btn("Naukri",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","Bengaluru")))),naukriParams);
         content.addView(searchRow);
         note("Tip: choose Share → CareerPilot on a job listing. Gmail alert import reads notification previews only; it does not open your inbox or sign in to job sites.");
         head("AI-reviewed shortlist · "+results.size());
@@ -108,9 +110,11 @@ public class MainActivity extends Activity {
         Button match=primaryBtn(busy?"AI matching…":"Run AI match",()->requestAiMatch(j));match.setEnabled(!busy);c.addView(match);
         String d=j.optString("description");if(d.length()>220)d=d.substring(0,220)+"…";if(!d.isEmpty())c.addView(txt(d,12,false));
         LinearLayout row=new LinearLayout(this);row.setOrientation(0);
-        row.addView(btn("Open listing",()->open(j.optString("url"))),new LinearLayout.LayoutParams(0,-2,1));
-        if(canSave)row.addView(btn("Save job",()->save(j)),new LinearLayout.LayoutParams(0,-2,1));
-        else row.addView(btn("Update status",()->changeStatus(j)),new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams openParams=new LinearLayout.LayoutParams(0,-2,1);openParams.rightMargin=dp(4);
+        LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(0,-2,1);actionParams.leftMargin=dp(4);
+        row.addView(btn("Open listing",()->open(j.optString("url"))),openParams);
+        if(canSave)row.addView(btn("Save job",()->save(j)),actionParams);
+        else row.addView(btn("Update status",()->changeStatus(j)),actionParams);
         c.addView(row);
     }
     void save(JSONObject j){for(JSONObject x:saved)if(x.optString("url").equals(j.optString("url"))){toast("Already saved");return;}try{JSONObject n=new JSONObject(j.toString());n.put("status","Saved");n.put("appliedDate","");saved.add(0,n);persist();toast("Job saved");}catch(Exception e){}}
