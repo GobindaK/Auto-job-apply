@@ -189,13 +189,15 @@ public class MainActivity extends Activity {
                     if(cursor!=null&&cursor.moveToFirst()){String found=cursor.getString(0);if(found!=null&&!found.trim().isEmpty())displayName=found;}
                 }
                 File directory=new File(getFilesDir(),"resumes");if(!directory.exists()&&!directory.mkdirs())throw new IOException("Could not create resume storage");
+                File temporaryFile=new File(directory,"resume_import.tmp.pdf");
                 File file=new File(directory,"original_resume.pdf");
-                try(InputStream input=getContentResolver().openInputStream(selectedUri);OutputStream output=new FileOutputStream(file)){
+                try(InputStream input=getContentResolver().openInputStream(selectedUri);OutputStream output=new FileOutputStream(temporaryFile)){
                     if(input==null)throw new IOException("Could not open selected PDF");
                     byte[] buffer=new byte[8192];int count;while((count=input.read(buffer))>0)output.write(buffer,0,count);
                 }
                 String extracted;
-                try(PDDocument document=PDDocument.load(file)){extracted=new PDFTextStripper().getText(document);}
+                try(PDDocument document=PDDocument.load(temporaryFile)){extracted=new PDFTextStripper().getText(document);}
+                java.nio.file.Files.move(temporaryFile.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 final String finalName=displayName,finalText=extracted,finalPath=file.getAbsolutePath();
                 prefs.edit().putString("resumePath",finalPath).putString("resumeText",finalText).apply();
                 runOnUiThread(()->{
