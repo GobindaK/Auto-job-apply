@@ -54,7 +54,7 @@ public class AiMatchingService {
             userInput.put("jobTitle", input.jobTitle());
             userInput.put("company", input.company());
             userInput.put("jobLocation", input.jobLocation());
-            userInput.put("jobDescription", input.jobDescription());
+            userInput.put("jobDescription", input.jobDescription().replaceAll("https?://[^\\s<>]+", " "));
             // Keep applicationUrl on the app/backend boundary; it is not needed by the model.
             String user = mapper.writeValueAsString(userInput);
             var payload = mapper.createObjectNode();
