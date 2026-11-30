@@ -36,17 +36,19 @@ The Android notification listener:
 
 For predictable intake, use Android Share → CareerPilot on the job listing itself.
 
-## 2.1.8 reliability and security updates
+## 2.1.9 reliability and security updates
 
 - Android now refuses to open a shared content URI as text when the content provider does not explicitly report a supported text MIME type; the generic intent MIME type is not used as a fallback for unknown URI content.
 - AI-match and public-ATS HTTP requests do not follow redirects, preventing the encrypted backend bearer token from being forwarded to a redirected host.
 - AI-match and public-ATS response bodies are byte-bounded before JSON parsing to avoid unbounded memory use.
 - Duplicate public ATS lookups for the same job/URL are suppressed, and a response is discarded if the verified route or lookup URL changed while the request was running.
 - Discover, Applications and Resume empty states now use centered icon, heading, concise guidance and a clear next action.
+- Bottom-navigation labels use a more readable 12sp size while preserving the four accessible tab destinations.
+- Ashby posting IDs are validated against RFC UUID version and variant bits before the public board feed is requested.
 
 ## Official public ATS job details
 
-After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API, Lever Postings API or Ashby's public Job Postings API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. A safe Apply link found in the shared payload is prefilled into the editable application-route field only as an unverified suggestion; the user must inspect and explicitly confirm it. Bounded Greenhouse question labels, field types and public choices are retained in the application draft as a preview only, with a server-side character budget; CareerPilot never generates answers or submits the form. Provider responses are checked against the requested posting ID, and ambiguous repeated path separators are rejected.
+After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API, Lever Postings API or Ashby's public Job Postings API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever/Ashby job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. A safe Apply link found in the shared payload is prefilled into the editable application-route field only as an unverified suggestion; the user must inspect and explicitly confirm it. Bounded Greenhouse question labels, field types and public choices are retained in the application draft as a preview only, with a server-side character budget; CareerPilot never generates answers or submits the form. Provider responses are checked against the requested posting ID, and ambiguous repeated path separators are rejected.
 
 - Greenhouse: [official Job Board API documentation](https://docs.greenhouse.io/job-board.html)
 - Lever: [official Postings API documentation](https://github.com/Lever/postings-api)
