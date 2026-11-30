@@ -240,17 +240,27 @@ public class MainActivity extends Activity {
         String description=j.optString("description","").trim();
         if(description.isEmpty())card.addView(txt("Add the job responsibilities and required skills before running AI Match.",12,false));
         else card.addView(txt(description.length()>240?description.substring(0,240)+"…":description,12,false));
-        card.addView(btn("Edit details",()->editImportedJob(j)));
         Button match=primaryBtn(busy?"AI matching…":"Run AI match",()->requestAiMatch(j));
         match.setEnabled(!busy);card.addView(match);
         LinearLayout row=new LinearLayout(this);row.setOrientation(0);
         LinearLayout.LayoutParams openParams=new LinearLayout.LayoutParams(0,-2,1);openParams.rightMargin=dp(4);
-        LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(0,-2,1);actionParams.leftMargin=dp(4);
-        row.addView(btn("Open listing",()->open(j.optString("url"))),openParams);
-        if(canSave)row.addView(btn("Save job",()->save(j)),actionParams);
-        else row.addView(btn("Update status",()->changeStatus(j)),actionParams);
+        LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(0,-2,1);actionParams.leftMargin=dp(4);actionParams.rightMargin=dp(4);
+        LinearLayout.LayoutParams moreParams=new LinearLayout.LayoutParams(0,-2,1);moreParams.leftMargin=dp(4);
+        Button openButton=btn("Open",()->open(j.optString("url")));
+        openButton.setContentDescription("Open original job listing");
+        row.addView(openButton,openParams);
+        Button actionButton=canSave?btn("Save",()->save(j)):btn("Status",()->changeStatus(j));
+        actionButton.setContentDescription(canSave?"Save job to Applications":"Update application status");
+        row.addView(actionButton,actionParams);
+        TextView more=txt("More",12,true);more.setTextColor(BRAND);more.setGravity(android.view.Gravity.CENTER);
+        more.setMinHeight(dp(48));more.setFocusable(true);more.setClickable(true);
+        more.setContentDescription("More job actions");
+        more.setOnClickListener(v->new AlertDialog.Builder(this).setItems(
+            new String[]{"Edit details","Remove job"},
+            (dialog,which)->{if(which==0)editImportedJob(j);else confirmRemoveJob(j,canSave);}
+        ).show());
+        row.addView(more,moreParams);
         card.addView(row);
-        card.addView(btn("Remove job",()->confirmRemoveJob(j,canSave)));
     }
     void confirmRemoveJob(JSONObject job,boolean fromDiscover){
         new AlertDialog.Builder(this).setTitle("Remove this job?")
