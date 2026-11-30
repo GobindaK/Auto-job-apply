@@ -917,7 +917,7 @@ public class MainActivity extends Activity {
                 job.put("extractionCheckedAt",System.currentTimeMillis());
                 runOnUiThread(()->{
                     persistSharedJob(job);
-                    show(returnTab);
+                    if(returnTab.equals(currentTab))show(returnTab);
                     if("complete".equals(extractionStatus))
                         toast("Public job details loaded. Review the description before AI Match.");
                     else
@@ -929,7 +929,7 @@ public class MainActivity extends Activity {
                 try{job.put("extractionStatus","unavailable");job.put("extractionMessage",message);job.put("extractionCheckedAt",System.currentTimeMillis());}catch(Exception ignored){}
                 runOnUiThread(()->{
                     persistSharedJob(job);
-                    show(returnTab);
+                    if(returnTab.equals(currentTab))show(returnTab);
                     toast(message);
                 });
             }finally{
@@ -974,12 +974,12 @@ public class MainActivity extends Activity {
     private void invalidateAllApplicationAuthorizations(){
         boolean savedChanged=false,resultsChanged=false;
         for(JSONObject job:saved){
-            if(job.optJSONObject("applicationDraft")!=null&&job.has("applicationConsentFingerprint")){
+            if(job.optJSONObject("applicationDraft")!=null){
                 invalidateApplicationAuthorization(job);savedChanged=true;
             }
         }
         for(JSONObject job:results){
-            if(job.optJSONObject("applicationDraft")!=null&&job.has("applicationConsentFingerprint")){
+            if(job.optJSONObject("applicationDraft")!=null){
                 invalidateApplicationAuthorization(job);resultsChanged=true;
             }
         }
