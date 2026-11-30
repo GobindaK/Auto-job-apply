@@ -152,9 +152,9 @@ public class MainActivity extends Activity {
         int[] icons={android.R.drawable.ic_menu_search,android.R.drawable.ic_menu_agenda,android.R.drawable.ic_menu_edit,android.R.drawable.ic_menu_manage};
         for(int i=0;i<labels.length;i++){
             final String target=targets[i];
-            TextView item=txt(labels[i],10,true);
+            TextView item=txt(labels[i],12,true);
             item.setGravity(android.view.Gravity.CENTER);
-            item.setMinHeight(dp(56));
+            item.setMinHeight(dp(60));
             item.setFocusable(true);item.setClickable(true);item.setTag(target);
             item.setPadding(0,dp(3),0,dp(3));
             item.setCompoundDrawablePadding(dp(3));
@@ -162,7 +162,7 @@ public class MainActivity extends Activity {
             if(icon!=null){icon=icon.mutate();icon.setTint(MUTED);item.setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);}
             item.setContentDescription(targetName(target)+" tab");
             item.setOnClickListener(v->show(target));
-            navigation.addView(item,new LinearLayout.LayoutParams(0,dp(56),1));
+            navigation.addView(item,new LinearLayout.LayoutParams(0,dp(60),1));
         }
         root.addView(navigation,new LinearLayout.LayoutParams(-1,dp(72)));
         setContentView(root);ViewCompat.requestApplyInsets(root);show("Discover");
