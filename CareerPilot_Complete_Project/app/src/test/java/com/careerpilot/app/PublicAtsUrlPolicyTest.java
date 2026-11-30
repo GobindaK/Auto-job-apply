@@ -29,6 +29,15 @@ public class PublicAtsUrlPolicyTest {
         assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/not-valid!"));
     }
 
+    @Test public void acceptsOneTrailingSlashButRejectsEmptyPathSegments() {
+        assertTrue(PublicAtsUrlPolicy.isSupported("https://boards.greenhouse.io/acme/jobs/123456/"));
+        assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/shortid/"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://boards.greenhouse.io//acme/jobs/123456"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://boards.greenhouse.io/acme//jobs/123456"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://boards.greenhouse.io/acme/jobs/123456//"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme//shortid"));
+    }
+
     @Test public void rejectsOtherLeverPathSuffixes() {
         assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/12345678-1234-1234-1234-123456789abc/admin"));
     }
