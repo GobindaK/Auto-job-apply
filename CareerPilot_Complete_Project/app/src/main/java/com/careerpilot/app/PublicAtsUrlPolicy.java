@@ -4,11 +4,13 @@ import java.net.URI;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** Client-side gate for the documented public Greenhouse and Lever job-detail APIs. */
+/** Client-side gate for documented public Greenhouse, Lever and Ashby job-detail APIs. */
 public final class PublicAtsUrlPolicy {
     private static final Pattern BOARD = Pattern.compile("[A-Za-z0-9_-]{1,80}");
     private static final Pattern GREENHOUSE_ID = Pattern.compile("[0-9]{1,20}");
     private static final Pattern LEVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
+    private static final Pattern ASHBY_POSTING_ID = Pattern.compile(
+        "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
     private PublicAtsUrlPolicy() { }
 
@@ -52,6 +54,13 @@ public final class PublicAtsUrlPolicy {
                     && BOARD.matcher(segments[1]).matches()
                     && LEVER_ID.matcher(segments[2]).matches()
                     && (segments.length == 3 || "apply".equals(segments[3]));
+            }
+            if ("jobs.ashbyhq.com".equals(host)) {
+                return (segments.length == 3 || segments.length == 4)
+                    && BOARD.matcher(segments[1]).matches()
+                    && ASHBY_POSTING_ID.matcher(segments[2]).matches()
+                    && (segments.length == 3
+                        || "apply".equals(segments[3]) || "application".equals(segments[3]));
             }
             return false;
         } catch (Exception ignored) {
