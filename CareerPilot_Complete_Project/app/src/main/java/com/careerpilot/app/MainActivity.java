@@ -1683,14 +1683,24 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String publicAtsQuestionSnapshot(JSONObject job) {
+        JSONArray questions = job == null ? null : job.optJSONArray("atsQuestions");
+        return questions == null ? "[]" : questions.toString();
+    }
+
     private void copyPublicAtsMetadata(JSONObject source, JSONObject target) {
         String[] keys = {"jobResolutionStatus", "jobResolutionProvider", "jobResolutionMessage",
             "jobResolutionUrl", "jobResolutionAt", "atsQuestionCount", "atsQuestions",
             "atsApplyUrlCandidate", "atsApplyUrlStatus"};
         for (String key : keys) {
             try {
-                if (source.has(key)) target.put(key, source.opt(key));
-                else target.remove(key);
+                if (source.has(key)) {
+                    Object value = source.opt(key);
+                    if ("atsQuestions".equals(key) && value instanceof JSONArray) {
+                        value = new JSONArray(value.toString());
+                    }
+                    target.put(key, value);
+                } else target.remove(key);
             } catch (Exception ignored) { }
         }
     }
@@ -1698,10 +1708,19 @@ public class MainActivity extends Activity {
     private void syncJobResolutionMetadata(JSONObject source, String identityKey) {
         if (source == null || identityKey == null || identityKey.isEmpty()) return;
         for (JSONObject existing : saved) {
-            if (existing != source && identityKey.equals(jobIdentityKey(existing))) copyPublicAtsMetadata(source, existing);
+            syncJobResolutionMetadataTo(source, existing, identityKey);
         }
         for (JSONObject existing : results) {
-            if (existing != source && identityKey.equals(jobIdentityKey(existing))) copyPublicAtsMetadata(source, existing);
+            syncJobResolutionMetadataTo(source, existing, identityKey);
+        }
+    }
+
+    private void syncJobResolutionMetadataTo(JSONObject source, JSONObject existing, String identityKey) {
+        if (existing == null || existing == source || !identityKey.equals(jobIdentityKey(existing))) return;
+        String previousQuestions = publicAtsQuestionSnapshot(existing);
+        copyPublicAtsMetadata(source, existing);
+        if (!previousQuestions.equals(publicAtsQuestionSnapshot(existing))) {
+            invalidateApplicationDraft(existing);
         }
     }
 
