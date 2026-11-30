@@ -248,7 +248,7 @@ public class MainActivity extends Activity {
         if(!applicationStatus.isEmpty())
             card.addView(txt("APPLICATION · "+applicationStatus.replace('_',' '),11,true));
         if(prefs.getBoolean("autoApplyEnabled",false)&&j.optJSONObject("applicationDraft")!=null)
-            card.addView(txt("Auto-submit is blocked for this listing until a verified official integration is available. Review it in your browser.",12,false));
+            card.addView(txt("Auto-submit · "+autoSubmitBlockReason(j)+". CareerPilot will not submit this listing.",12,false));
         if(j.has("aiSummary"))card.addView(txt(j.optString("aiSummary"),13,false));
         String description=j.optString("description","").trim();
         if(description.isEmpty())card.addView(txt("Add the job responsibilities and required skills before running AI Match.",12,false));
@@ -1011,6 +1011,30 @@ public class MainActivity extends Activity {
         values.put("jobDescriptionFingerprint",ApplicationDraftBuilder.fingerprint("job-description",Collections.singletonMap("description",job.optString("description","")),""));
         values.put("originalListingUrl",job.optString("url",""));
         return values;
+    }
+
+
+    private String autoSubmitBlockReason(JSONObject job){
+        int minimumScore=prefs.getInt("autoApplyMinScore",80);
+        int score=job.optInt("aiScore",-1);
+        boolean recommended=job.optBoolean("aiRecommended",false);
+        if(!recommended||score<minimumScore)return "this job does not meet your score and recommendation policy";
+        JSONObject draft=job.optJSONObject("applicationDraft");
+        if(draft==null)return "prepare an application draft first";
+        JSONObject serialized=draft.optJSONObject("fields");
+        LinkedHashMap<String,String> fields=new LinkedHashMap<>();
+        if(serialized!=null){
+            java.util.Iterator<String> keys=serialized.keys();
+            while(keys.hasNext()){
+                String key=keys.next();
+                fields.put(key,serialized.optString(key,""));
+            }
+        }
+        String current=ApplicationDraftBuilder.fingerprint(jobIdentityKey(job),fields,draft.optString("coverLetter",""));
+        String authorized=job.optString("applicationConsentFingerprint","");
+        if(authorized.isEmpty()||!authorized.equals(current))return "exact job and application-data authorization is missing or stale";
+        boolean permitted=ApplicationDraftBuilder.mayAutoSubmit(true,minimumScore,score,recommended,false,authorized,current);
+        return permitted?"eligible when an approved integration is available":"no verified official submission integration is available";
     }
 
     private void addDraftField(LinearLayout parent,Map<String,EditText> editors,Map<String,String> values,
