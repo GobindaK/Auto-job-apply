@@ -228,7 +228,7 @@ public class MainActivity extends Activity {
         if(j.has("aiScore")){
             int scoreValue=j.optInt("aiScore");
             boolean recommended=MatchEligibility.isRecommended(scoreValue,j.optBoolean("aiRecommended"));
-            String verdict=recommended?"Recommended":scoreValue>=70?"Needs more job detail":"Below 70%";
+            String verdict=recommended?"Recommended":scoreValue>=70?"Not recommended":"Below 70%";
             String scoreLabel="AI match · "+scoreValue+"% · "+verdict;
             TextView score=txt(scoreLabel,12,true);score.setTextColor(recommended?0xff18794e:0xffb42318);
             score.setPadding(dp(10),dp(7),dp(10),dp(7));
@@ -707,7 +707,7 @@ public class MainActivity extends Activity {
         scoreText.setTextColor(accent);
         scoreText.setGravity(android.view.Gravity.CENTER);
         panel.addView(scoreText);
-        TextView verdict = txt(recommended ? "Good match for this role" : "More alignment needed", 15, true);
+        TextView verdict = txt(recommended ? "Good match for this role" : score >= 70 ? "Not recommended by the matching model" : "Below 70% recommendation threshold", 15, true);
         verdict.setGravity(android.view.Gravity.CENTER);
         panel.addView(verdict);
 
