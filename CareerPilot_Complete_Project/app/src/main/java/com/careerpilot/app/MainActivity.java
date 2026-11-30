@@ -925,6 +925,11 @@ public class MainActivity extends Activity {
         String description = job.optString("description", job.optString("skills", ""));
         values.put("jobDescriptionFingerprint", ApplicationDraftBuilder.fingerprint(
             "job-description", Collections.singletonMap("description", description), ""));
+        List<String> jobTerms = CandidateSearchProfile.extractResumeSkills(description);
+        Set<String> resumeTerms = new LinkedHashSet<>(CandidateSearchProfile.extractResumeSkills(resumeText));
+        List<String> relevantTerms = new ArrayList<>();
+        for (String term : jobTerms) if (resumeTerms.contains(term)) relevantTerms.add(term);
+        values.put("relevantSkills", String.join(", ", relevantTerms));
         String originalListingUrl = job.optString("url", "").trim();
         values.put("originalListingUrl", validHttpsUrl(originalListingUrl) ? originalListingUrl : "");
         values.put("applicationUrl", job.optString("applicationUrl", ""));
@@ -1005,6 +1010,7 @@ public class MainActivity extends Activity {
         addDraftField(panel, editors, fields, "expectedCtc", "Expected CTC (LPA)", false);
         addDraftField(panel, editors, fields, "noticePeriod", "Notice period (days)", false);
         addDraftField(panel, editors, fields, "skills", "Skills", true);
+        addDraftField(panel, editors, fields, "relevantSkills", "Job-related terms found in both documents (review and edit)", true);
         addDraftField(panel, editors, fields, "applicationUrl",
             "Employer application URL (optional; paste only after verifying it)", false);
 
@@ -1012,7 +1018,7 @@ public class MainActivity extends Activity {
         letter.setText(reusePrevious
             ? previousDraft.optString("coverLetter", ApplicationDraftBuilder.coverLetter(fields, hasResume))
             : ApplicationDraftBuilder.coverLetter(fields, hasResume));
-        addDialogField(panel, "Editable cover letter · based only on your saved profile", letter);
+        addDialogField(panel, "Editable cover letter · based on saved facts and job-related terms from both documents", letter);
         panel.addView(txt("This is a local draft. CareerPilot does not fill or submit website forms. Review the employer's form and submit directly on its official site. No passwords, cookies, CAPTCHA or OTP are collected.", 12, false));
 
         new AlertDialog.Builder(this).setTitle("Review application draft").setView(scroll)
