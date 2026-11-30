@@ -389,7 +389,8 @@ public class MainActivity extends Activity {
             .putString("noticePeriod",notice.getText().toString()).putString("skills",skills.getText().toString())
             .putBoolean("autoApplyEnabled",autoApply.isChecked()).putInt("autoApplyMinScore",threshold)
             .putString("aiBackendUrl",aiUrl.getText().toString().trim()).apply();
-            toast("Profile, application policy and AI settings saved on this phone");
+            invalidateAllApplicationAuthorizations();
+            toast("Profile, application policy and AI settings saved on this phone. Existing application approvals need review.");
         }));
         note("Your resume and job details are sent to the configured backend only after you confirm each match. The matching model runs on that backend; the original listing URL stays on this phone.");
     }
@@ -551,6 +552,7 @@ public class MainActivity extends Activity {
                 final String finalName=displayName,finalText=extracted,finalPath=encryptedPath;
                 runOnUiThread(()->{
                     resumePath=finalPath;resumeText=finalText;resumeName=finalName;
+                    invalidateAllApplicationAuthorizations();
                     setStatus("Resume secured · "+finalText.length()+" characters extracted",0xff18794e);
                     show(returnTab);
                     toast("Imported "+finalName+" · text extracted and encrypted on this phone");
@@ -582,7 +584,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Edit imported job").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save details",(dialog,which)->{
             String desc=description.getText().toString().trim();
             if(desc.isEmpty()){toast("Paste the job description before matching.");return;}
-            try{job.put("title",title.getText().toString().trim().isEmpty()?"Job opening":title.getText().toString().trim());job.put("company",company.getText().toString().trim());job.put("location",location.getText().toString().trim());job.put("description",desc);job.put("skills",desc);if(results.contains(job))persistImportedJobs();else persist();show(currentTab);toast("Job details saved. You can run AI Match now.");}catch(Exception e){toast("Could not save job details.");}
+            try{job.put("title",title.getText().toString().trim().isEmpty()?"Job opening":title.getText().toString().trim());job.put("company",company.getText().toString().trim());job.put("location",location.getText().toString().trim());job.put("description",desc);job.put("skills",desc);invalidateApplicationAuthorization(job);if(results.contains(job))persistImportedJobs();else persist();show(currentTab);toast("Job details saved. Any previous application approval was cleared; review the draft again.");}catch(Exception e){toast("Could not save job details.");}
         }).show();
     }
 
@@ -823,13 +825,16 @@ public class MainActivity extends Activity {
     private void mergeSharedPreview(JSONObject existing,JobShareParser.ParsedJob parsed){
         try{
             String title=existing.optString("title","").trim();
-            if(title.isEmpty()||"Job opening".equalsIgnoreCase(title))existing.put("title",parsed.title);
-            if(existing.optString("company","").trim().isEmpty()&&!parsed.company.isEmpty())existing.put("company",parsed.company);
-            if(existing.optString("location","").trim().isEmpty()&&!parsed.location.isEmpty())existing.put("location",parsed.location);
+            boolean changed=false;
+            if((title.isEmpty()||"Job opening".equalsIgnoreCase(title))&&!parsed.title.isEmpty()){existing.put("title",parsed.title);changed=true;}
+            if(existing.optString("company","").trim().isEmpty()&&!parsed.company.isEmpty()){existing.put("company",parsed.company);changed=true;}
+            if(existing.optString("location","").trim().isEmpty()&&!parsed.location.isEmpty()){existing.put("location",parsed.location);changed=true;}
             if(parsed.description.length()>existing.optString("description","").length()){
                 existing.put("description",parsed.description);
                 existing.put("skills",parsed.description);
+                changed=true;
             }
+            if(changed)invalidateApplicationAuthorization(existing);
         }catch(Exception ignored){}
     }
 
@@ -893,13 +898,16 @@ public class MainActivity extends Activity {
                 String company=details.optString("company","").trim();
                 String location=details.optString("location","").trim();
                 String description=details.optString("description","").trim();
-                if(!title.isEmpty()&&("Job opening".equalsIgnoreCase(job.optString("title",""))||job.optString("title","").trim().isEmpty()))job.put("title",title);
-                if(!company.isEmpty()&&job.optString("company","").trim().isEmpty())job.put("company",company);
-                if(!location.isEmpty()&&job.optString("location","").trim().isEmpty())job.put("location",location);
+                boolean jobFactsChanged=false;
+                if(!title.isEmpty()&&("Job opening".equalsIgnoreCase(job.optString("title",""))||job.optString("title","").trim().isEmpty())){job.put("title",title);jobFactsChanged=true;}
+                if(!company.isEmpty()&&job.optString("company","").trim().isEmpty()){job.put("company",company);jobFactsChanged=true;}
+                if(!location.isEmpty()&&job.optString("location","").trim().isEmpty()){job.put("location",location);jobFactsChanged=true;}
                 if(description.length()>job.optString("description","").length()){
                     job.put("description",description);
                     job.put("skills",description);
+                    jobFactsChanged=true;
                 }
+                if(jobFactsChanged)invalidateApplicationAuthorization(job);
                 String extractionStatusValue=details.optString("status","unavailable");
                 if(!"complete".equals(extractionStatusValue)&&!"partial".equals(extractionStatusValue))extractionStatusValue="unavailable";
                 final String extractionStatus=extractionStatusValue;
@@ -956,6 +964,29 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void invalidateApplicationAuthorization(JSONObject job){
+        if(job==null||job.optJSONObject("applicationDraft")==null)return;
+        job.remove("applicationConsentFingerprint");
+        job.remove("applicationConsentAt");
+        try{job.put("applicationStatus","REVIEW_REQUIRED");}catch(Exception ignored){}
+    }
+
+    private void invalidateAllApplicationAuthorizations(){
+        boolean savedChanged=false,resultsChanged=false;
+        for(JSONObject job:saved){
+            if(job.optJSONObject("applicationDraft")!=null&&job.has("applicationConsentFingerprint")){
+                invalidateApplicationAuthorization(job);savedChanged=true;
+            }
+        }
+        for(JSONObject job:results){
+            if(job.optJSONObject("applicationDraft")!=null&&job.has("applicationConsentFingerprint")){
+                invalidateApplicationAuthorization(job);resultsChanged=true;
+            }
+        }
+        if(savedChanged)persist();
+        if(resultsChanged)persistImportedJobs();
+    }
+
     private Map<String,String> applicationProfile(){
         LinkedHashMap<String,String> values=new LinkedHashMap<>();
         values.put("fullName",prefs.getString("candidateName",""));
@@ -977,6 +1008,7 @@ public class MainActivity extends Activity {
         values.put("jobTitle",job.optString("title",""));
         values.put("company",job.optString("company",""));
         values.put("jobLocation",job.optString("location",""));
+        values.put("jobDescription",job.optString("description",""));
         values.put("originalListingUrl",job.optString("url",""));
         return values;
     }
