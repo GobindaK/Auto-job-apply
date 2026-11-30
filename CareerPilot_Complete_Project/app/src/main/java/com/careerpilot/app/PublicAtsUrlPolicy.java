@@ -4,13 +4,28 @@ import java.net.URI;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** Client-side gate for the two documented public ATS detail APIs supported by CareerPilot. */
+/** Client-side gate for the documented public Greenhouse and Lever job-detail APIs. */
 public final class PublicAtsUrlPolicy {
     private static final Pattern BOARD = Pattern.compile("[A-Za-z0-9_-]{1,80}");
     private static final Pattern GREENHOUSE_ID = Pattern.compile("[0-9]{1,20}");
-    private static final Pattern LEVER_ID = Pattern.compile("[A-Za-z0-9_-]{8,128}");
+    private static final Pattern LEVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
 
     private PublicAtsUrlPolicy() { }
+
+    private static String[] pathSegments(String rawPath) {
+        if (rawPath == null || rawPath.isEmpty() || rawPath.indexOf('%') >= 0
+            || rawPath.indexOf('\\') >= 0) return null;
+        String path = rawPath;
+        if (path.endsWith("/") && !path.endsWith("//")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        String[] segments = path.split("/", -1);
+        if (segments.length < 2 || !segments[0].isEmpty()) return null;
+        for (int i = 1; i < segments.length; i++) {
+            if (segments[i].isEmpty()) return null;
+        }
+        return segments;
+    }
 
     public static boolean isSupported(String value) {
         if (value == null || value.trim().isEmpty() || value.length() > 2048) return false;
@@ -24,7 +39,8 @@ public final class PublicAtsUrlPolicy {
             String host = uri.getHost().toLowerCase(Locale.ROOT);
             String rawPath = uri.getRawPath();
             if (rawPath == null || rawPath.indexOf('%') >= 0 || rawPath.indexOf('\\') >= 0) return false;
-            String[] segments = rawPath.split("/");
+            String[] segments = pathSegments(rawPath);
+            if (segments == null) return false;
             if ("boards.greenhouse.io".equals(host)) {
                 return segments.length == 4
                     && BOARD.matcher(segments[1]).matches()

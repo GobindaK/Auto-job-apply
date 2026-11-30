@@ -32,6 +32,27 @@ public class ApplicationDraftBuilderTest {
     }
 
     @Test
+    public void prefillsOnlySafeUnverifiedSharedApplyCandidateWithoutVerifyingIt() {
+        Map<String,String> job = new LinkedHashMap<>();
+        job.put("jobTitle", "Engineer");
+        job.put("company", "Example");
+        job.put("candidateApplicationStatus", "UNVERIFIED");
+        job.put("candidateApplicationUrl", "https://jobs.lever.co/example/short-id");
+        Map<String,String> fields = ApplicationDraftBuilder.build(null, job);
+        assertEquals("https://jobs.lever.co/example/short-id", fields.get("applicationUrl"));
+
+        job.put("candidateApplicationStatus", "AMBIGUOUS");
+        assertEquals("", ApplicationDraftBuilder.build(null, job).get("applicationUrl"));
+
+        job.put("candidateApplicationStatus", "UNVERIFIED");
+        job.put("candidateApplicationUrl", "https://www.linkedin.com/jobs/view/123");
+        assertEquals("", ApplicationDraftBuilder.build(null, job).get("applicationUrl"));
+
+        job.put("applicationUrl", "https://careers.example.com/jobs/123");
+        assertEquals("https://careers.example.com/jobs/123", ApplicationDraftBuilder.build(null, job).get("applicationUrl"));
+    }
+
+    @Test
     public void reportsMissingContactResumeAndRouteInformation() {
         Map<String,String> fields = new LinkedHashMap<>();
         fields.put("fullName", "Candidate");

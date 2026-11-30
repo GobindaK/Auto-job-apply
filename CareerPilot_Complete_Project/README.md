@@ -4,11 +4,11 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current Android release: **2.1.5** (version code 18).
+Next Android build candidate: **2.1.8** (version code 21; pending CI verification).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
-- Import a job by using Android Share from a LinkedIn or Naukri listing. CareerPilot parses only text, HTML or URI-list content supplied by the share sheet, keeps the original URL, and never fetches the job-board page.
+- Import a job by using Android Share from a LinkedIn or Naukri listing. CareerPilot accepts Android `SEND`, `SEND_MULTIPLE` and selected-text `PROCESS_TEXT` payloads, plus explicitly delivered `VIEW` URLs. It combines shared plain text, HTML, subject, ClipData and bounded text streams (text/plain, text/html or text/uri-list only), deduplicates repeated fragments, caps the assembled payload at 128 KiB, and clears the consumed intent to prevent replay after Activity recreation. Binary attachments are never read as job text. If the share omits a usable description, the app explains why and offers to open the original listing or edit the missing details. The original URL is retained, and the app never fetches the job-board page.
 - When the shared payload contains a clearly labelled external Apply/Careers link, CareerPilot may suggest it as an unverified candidate. The app never fetches or follows it automatically; the user must inspect it and explicitly confirm that it is the official employer application page before it can be saved as the application route.
 - Optional Gmail notification-preview import for job-alert emails that visibly contain a supported LinkedIn or Naukri job URL.
 - Import a text-based PDF resume and extract its text locally with PDFBox.
@@ -35,6 +35,21 @@ The Android notification listener:
 - requires the user to grant Android Notification Access.
 
 For predictable intake, use Android Share → CareerPilot on the job listing itself.
+
+## 2.1.8 reliability and security updates
+
+- Android now refuses to open a shared content URI as text when the content provider does not explicitly report a supported text MIME type; the generic intent MIME type is not used as a fallback for unknown URI content.
+- AI-match and public-ATS HTTP requests do not follow redirects, preventing the encrypted backend bearer token from being forwarded to a redirected host.
+- AI-match and public-ATS response bodies are byte-bounded before JSON parsing to avoid unbounded memory use.
+- Duplicate public ATS lookups for the same job/URL are suppressed, and a response is discarded if the verified route or lookup URL changed while the request was running.
+- Discover, Applications and Resume empty states now use centered icon, heading, concise guidance and a clear next action.
+
+## Official public ATS job details
+
+After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API or Lever Postings API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. A safe Apply link found in the shared payload is prefilled into the editable application-route field only as an unverified suggestion; the user must inspect and explicitly confirm it. Bounded Greenhouse question labels, field types and public choices are retained in the application draft as a preview only, with a server-side character budget; CareerPilot never generates answers or submits the form. Provider responses are checked against the requested posting ID, and ambiguous repeated path separators are rejected.
+
+- Greenhouse: [official Job Board API documentation](https://docs.greenhouse.io/job-board.html)
+- Lever: [official Postings API documentation](https://github.com/Lever/postings-api)
 
 ## AI backend setup
 

@@ -108,8 +108,29 @@ public class MainActivity extends Activity {
         resumePath=prefs.getString("resumePath","");
         resumeText=prefs.getString("resumeText","");
         resumeName=prefs.getString("resumeName",resumePath.isEmpty()?"":new File(resumePath).getName());
-        load();loadImportedJobs();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();handleIncomingShare(getIntent());
+        load();loadImportedJobs();recoverInterruptedPublicAtsLookups();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();consumeIncomingShare(getIntent());
     }
+    private void recoverInterruptedPublicAtsLookups() {
+        boolean changed = false;
+        for (JSONObject job : saved) changed |= recoverInterruptedPublicAtsLookup(job);
+        for (JSONObject job : results) changed |= recoverInterruptedPublicAtsLookup(job);
+        if (changed) {
+            persist();
+            persistImportedJobs();
+        }
+    }
+
+    private boolean recoverInterruptedPublicAtsLookup(JSONObject job) {
+        if (job == null || !"FETCHING".equals(job.optString("jobResolutionStatus", ""))) return false;
+        try {
+            job.put("jobResolutionStatus", "interrupted");
+            job.put("jobResolutionMessage", "The public ATS lookup did not finish. Reopen the application draft and explicitly allow the lookup again to retry.");
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     void render(){
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(SURFACE);
         ViewCompat.setOnApplyWindowInsetsListener(root,(view,insets)->{
@@ -164,6 +185,44 @@ public class MainActivity extends Activity {
     void show(String tab){currentTab=tab;content.removeAllViews();if(tab.equals("Discover"))discover();else if(tab.equals("Applications"))applications();else if(tab.equals("Resume"))resume();else profile();updateNavigation();if(scroller!=null)scroller.post(()->scroller.scrollTo(0,0));}
     void head(String s){TextView h=txt(s,19,true);h.setPadding(0,dp(18),0,dp(9));if(Build.VERSION.SDK_INT>=28)h.setAccessibilityHeading(true);content.addView(h);}
     void note(String s){TextView t=txt(s,13,false);t.setPadding(dp(14),dp(13),dp(14),dp(13));t.setBackground(shape(SURFACE,14));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);content.addView(t,p);}
+    private void emptyState(int iconResource,String titleText,String description,String action,Runnable onClick){
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(1);
+        card.setGravity(android.view.Gravity.CENTER);
+        card.setPadding(dp(20),dp(22),dp(20),dp(20));
+        card.setBackground(shape(SURFACE,18));
+        card.setElevation(dp(1));
+        ImageView icon=new ImageView(this);
+        android.graphics.drawable.Drawable drawable=getDrawable(iconResource);
+        if(drawable!=null){drawable=drawable.mutate();drawable.setTint(BRAND);icon.setImageDrawable(drawable);}
+        icon.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(38),dp(38));
+        iconParams.bottomMargin=dp(12);
+        card.addView(icon,iconParams);
+        TextView heading=txt(titleText,16,true);
+        heading.setGravity(android.view.Gravity.CENTER);
+        if(Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);
+        card.addView(heading);
+        TextView body=txt(description,13,false);
+        body.setGravity(android.view.Gravity.CENTER);
+        body.setMaxLines(4);
+        LinearLayout.LayoutParams bodyParams=new LinearLayout.LayoutParams(-1,-2);
+        bodyParams.topMargin=dp(5);
+        bodyParams.bottomMargin=dp(14);
+        card.addView(body,bodyParams);
+        if(action!=null&&!action.trim().isEmpty()&&onClick!=null){
+            Button actionButton=primaryBtn(action,onClick);
+            card.addView(actionButton,new LinearLayout.LayoutParams(-1,-2));
+        }
+        LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);
+        cardParams.bottomMargin=dp(12);
+        content.addView(card,cardParams);
+    }
+    private void showShareHelp(){
+        new AlertDialog.Builder(this).setTitle("Share a job with CareerPilot")
+            .setMessage("1. Open a job listing in LinkedIn or Naukri.\n2. Tap Share and choose CareerPilot.\n3. Check the imported title and description. If the board shares only a link or short preview, add the full requirements yourself. CareerPilot does not fetch private job-board pages.")
+            .setPositiveButton("Got it",null).show();
+    }
     void gap(){Space v=new Space(this);content.addView(v,new LinearLayout.LayoutParams(1,dp(8)));}
     void discover(){
         head("Discover jobs");
@@ -191,7 +250,9 @@ public class MainActivity extends Activity {
         content.addView(searchRow);
         head("Imported jobs · "+results.size());
         if(results.isEmpty()){
-            note("No imported jobs yet. Open a LinkedIn or Naukri listing, tap Share, and choose CareerPilot.");
+            emptyState(android.R.drawable.ic_menu_search,"No jobs imported yet",
+                "Share a LinkedIn or Naukri listing with CareerPilot. Only the text and links provided by Android Share are used.",
+                "How to share a job",this::showShareHelp);
             if(resumeText.trim().isEmpty())content.addView(btn("Add your resume",()->show("Resume")));
         }
         for(JSONObject j:results)jobCard(j,true);
@@ -355,9 +416,14 @@ public class MainActivity extends Activity {
         addMetric(metrics,"Interviews",String.valueOf(interviews),false);
         addMetric(metrics,"Offers",String.valueOf(offers),false);
         content.addView(metrics);
-        note("Drafts are saved locally. Opening an application route does not submit an application.");
-        content.addView(primaryBtn("＋ Add a job",this::manual));
-        if(saved.isEmpty())note("No applications yet. Save a role from Discover or add one manually.");
+        note("Drafts are saved locally. You review and submit applications on the employer's site.");
+        if(saved.isEmpty()){
+            emptyState(android.R.drawable.ic_menu_agenda,"No applications tracked yet",
+                "Save a role from Discover or add one manually. Your status and draft stay on this device.",
+                "Add a job",this::manual);
+        }else{
+            content.addView(primaryBtn("＋ Add a job",this::manual));
+        }
         for(JSONObject job:saved)jobCard(job,false);
     }
     private void addMetric(LinearLayout row,String label,String value,boolean first){
@@ -436,8 +502,10 @@ public class MainActivity extends Activity {
     void resume(){
         head("Resume");
         if(resumePath.isEmpty()){
-            note("Add your PDF resume. Text is extracted on this phone so you can review it before using AI matching.");
-            content.addView(primaryBtn("Import PDF resume",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE),PICK_PDF)));
+            emptyState(android.R.drawable.ic_menu_edit,"Add your resume",
+                "Choose a text-based PDF. CareerPilot extracts the text on this phone and keeps the original PDF encrypted.",
+                "Import PDF resume",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE),PICK_PDF));
         }else{
             note("Resume ready · "+resumeText.length()+" characters extracted");
             content.addView(txt(resumeName.isEmpty()?new File(resumePath).getName():resumeName,14,true));
@@ -1026,6 +1094,7 @@ public class MainActivity extends Activity {
                 existing.put("location", source.optString("location", ""));
                 existing.put("description", source.optString("description", ""));
                 existing.put("skills", source.optString("skills", ""));
+                copyPublicAtsMetadata(source, existing);
                 invalidateApplicationDraft(existing);
                 invalidateAiMatch(existing);
             } catch (Exception ignored) { }
@@ -1232,7 +1301,7 @@ public class MainActivity extends Activity {
         addDraftField(panel, editors, fields, "skills", "Skills", true);
         addDraftField(panel, editors, fields, "relevantSkills", "Job-related terms found in both documents (review and edit)", true);
         addDraftField(panel, editors, fields, "applicationUrl",
-            "Employer application URL (optional; paste only after verifying it)", false);
+            "Employer application URL (inspect suggested link before confirming it)", false);
 
         String initialEmployerUrl = fields.get("applicationUrl") == null
             ? "" : fields.get("applicationUrl").trim();
@@ -1243,18 +1312,56 @@ public class MainActivity extends Activity {
         routeVerification.setChecked(ApplicationRoutePolicy.mayUseEmployerRoute(
             initialEmployerUrl, "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource"))));
         EditText employerUrlEditor = editors.get("applicationUrl");
+        CheckBox publicAtsLookupConsent = new CheckBox(this);
+        publicAtsLookupConsent.setText("Allow public Greenhouse / Lever job-detail lookup for this verified URL");
+        publicAtsLookupConsent.setTextSize(12);
+        publicAtsLookupConsent.setTextColor(INK);
+        publicAtsLookupConsent.setChecked(false);
+        publicAtsLookupConsent.setEnabled(false);
+        Runnable updatePublicAtsConsent = () -> {
+            String currentUrl = employerUrlEditor == null ? "" : employerUrlEditor.getText().toString().trim();
+            boolean enabled = routeVerification.isChecked() && PublicAtsUrlPolicy.isSupported(currentUrl);
+            publicAtsLookupConsent.setEnabled(enabled);
+            if (!enabled) publicAtsLookupConsent.setChecked(false);
+        };
+        routeVerification.setOnCheckedChangeListener((button, checked) -> updatePublicAtsConsent.run());
         if (employerUrlEditor != null) {
             employerUrlEditor.addTextChangedListener(new android.text.TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
                 @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                     if (!s.toString().trim().equals(initialEmployerUrl)) routeVerification.setChecked(false);
+                    updatePublicAtsConsent.run();
                 }
                 @Override public void afterTextChanged(android.text.Editable s) { }
             });
         }
+        updatePublicAtsConsent.run();
         panel.addView(routeVerification);
         panel.addView(txt("If you do not confirm this URL, CareerPilot keeps the original job listing as the application route.",
             11, false));
+        panel.addView(txt("Public ATS lookup uses only the verified job URL and your configured CareerPilot backend. Your resume and profile are not sent for this lookup. Only published Greenhouse and Lever postings are supported.",
+            11, false));
+        panel.addView(publicAtsLookupConsent);
+        JSONArray atsQuestions = job.optJSONArray("atsQuestions");
+        addPublicAtsQuestionPreview(panel, atsQuestions);
+        int atsQuestionCount = job.optInt("atsQuestionCount", 0);
+        if ((atsQuestions == null || atsQuestions.length() == 0) && atsQuestionCount > 0) {
+            panel.addView(txt("The Greenhouse public API lists " + atsQuestionCount
+                + " employer-defined questions. CareerPilot will not invent answers; review them on the employer site.", 12, false));
+        }
+        String atsApplyCandidate = job.optString("atsApplyUrlCandidate", "").trim();
+        if ("UNVERIFIED".equals(job.optString("atsApplyUrlStatus", ""))
+            && SharedApplicationLinkParser.isSafeExternalHttpsUrl(atsApplyCandidate)) {
+            panel.addView(txt("Possible application URL returned by the public ATS API · NOT VERIFIED", 12, true));
+            panel.addView(txt(atsApplyCandidate, 12, false));
+            panel.addView(btn("Open unverified ATS application URL", () ->
+                openUnverifiedApplicationCandidate(atsApplyCandidate)));
+        }
+        String resolutionStatus = job.optString("jobResolutionStatus", "");
+        if (!resolutionStatus.isEmpty()) {
+            panel.addView(txt("Public ATS lookup · " + resolutionStatus.toUpperCase(Locale.ROOT)
+                + " · " + job.optString("jobResolutionMessage", ""), 12, false));
+        }
 
         EditText letter = multilineField("Cover letter", 5);
         letter.setText(reusePrevious
@@ -1266,15 +1373,18 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Review application draft").setView(scroll)
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Save draft", (dialog, which) ->
-                saveApplicationDraft(job, fields, editors, letter, false, hasResume, routeVerification.isChecked()))
+                saveApplicationDraft(job, fields, editors, letter, false, hasResume,
+                    routeVerification.isChecked(), publicAtsLookupConsent.isChecked()))
             .setPositiveButton("Save & open route", (dialog, which) ->
-                saveApplicationDraft(job, fields, editors, letter, true, hasResume, routeVerification.isChecked()))
+                saveApplicationDraft(job, fields, editors, letter, true, hasResume,
+                    routeVerification.isChecked(), publicAtsLookupConsent.isChecked()))
             .show();
     }
 
     private void saveApplicationDraft(JSONObject job, Map<String,String> baseFields,
                                       Map<String,EditText> editors, EditText letter,
-                                      boolean openAfter, boolean hasResume, boolean employerRouteVerified) {
+                                      boolean openAfter, boolean hasResume, boolean employerRouteVerified,
+                                      boolean publicAtsLookupConsent) {
         try {
             LinkedHashMap<String,String> finalFields = new LinkedHashMap<>(baseFields);
             for (Map.Entry<String,EditText> entry : editors.entrySet()) {
@@ -1346,9 +1456,316 @@ public class MainActivity extends Activity {
             toast(missing.isEmpty()
                 ? "Application draft saved for review. No application was submitted."
                 : "Draft saved. Complete these details before applying: " + join(missing));
+            if (employerRouteVerified && publicAtsLookupConsent
+                && PublicAtsUrlPolicy.isSupported(employerUrl)) {
+                resolvePublicAtsDetails(savedJob, employerUrl);
+            }
             if (openAfter) openApplicationListing(savedJob);
         } catch (Exception error) {
             toast("Could not save the application draft. Your existing job record was kept.");
+        }
+    }
+
+    private void resolvePublicAtsDetails(JSONObject job, String verifiedUrl) {
+        if (job == null || !PublicAtsUrlPolicy.isSupported(verifiedUrl)
+            || !ApplicationRoutePolicy.mayUseEmployerRoute(verifiedUrl, true)) return;
+        if ("FETCHING".equals(job.optString("jobResolutionStatus", ""))
+            && verifiedUrl.trim().equals(job.optString("jobResolutionUrl", ""))) {
+            toast("Public ATS lookup is already running for this job.");
+            return;
+        }
+        String base = ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl", ""));
+        if (!ApplicationRoutePolicy.isSafeBackendBaseUrl(base)) {
+            toast("Configure a valid HTTPS CareerPilot backend in Profile before public ATS lookup.");
+            show("Profile");
+            return;
+        }
+        String accessToken = aiToken == null ? "" : aiToken;
+        if (accessToken.length() < 32) {
+            toast("Set your CareerPilot backend access token in Profile before public ATS lookup.");
+            show("Profile");
+            return;
+        }
+        final String requestUrl = verifiedUrl.trim();
+        final String requestBase = base;
+        final String requestToken = accessToken;
+        try {
+            if (!requestUrl.equals(job.optString("jobResolutionUrl", ""))) {
+                job.remove("atsQuestions");
+                job.put("atsQuestionCount", 0);
+                job.remove("atsApplyUrlCandidate");
+                job.remove("atsApplyUrlStatus");
+            }
+            job.put("jobResolutionStatus", "FETCHING");
+            job.put("jobResolutionMessage", "Requesting published job details from the official ATS public API.");
+            job.put("jobResolutionUrl", requestUrl);
+            persist();
+            persistImportedJobs();
+            setStatus("Fetching public job details…", BRAND);
+            worker.execute(() -> {
+                HttpURLConnection connection = null;
+                try {
+                    URL endpoint = new URL(requestBase + "/api/v1/jobs/resolve");
+                    connection = (HttpURLConnection) endpoint.openConnection();
+                    connection.setInstanceFollowRedirects(false);
+                    connection.setRequestMethod("POST");
+                    connection.setConnectTimeout(8000);
+                    connection.setReadTimeout(12000);
+                    connection.setDoOutput(true);
+                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    connection.setRequestProperty("Accept", "application/json");
+                    connection.setRequestProperty("Authorization", "Bearer " + requestToken);
+                    byte[] payload = new JSONObject().put("url", requestUrl).toString()
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    try (OutputStream output = connection.getOutputStream()) { output.write(payload); }
+                    int code = connection.getResponseCode();
+                    if (code < 200 || code >= 300) {
+                        throw new IOException(publicAtsHttpError(code));
+                    }
+                    String responseBody;
+                    try (InputStream input = connection.getInputStream()) {
+                        responseBody = BoundedHttpResponseReader.readUtf8(input, 262144);
+                    }
+                    JSONObject response = new JSONObject(responseBody);
+                    runOnUiThread(() -> finishPublicAtsDetails(job, requestUrl, requestBase,
+                        requestToken, response, ""));
+                } catch (Exception error) {
+                    String message = error instanceof IOException
+                        ? error.getMessage() : "Could not reach the public ATS resolver. Retry later.";
+                    if (message == null || message.isEmpty()) message = "Could not retrieve public ATS details. Retry later.";
+                    final String safeMessage = message;
+                    runOnUiThread(() -> finishPublicAtsDetails(job, requestUrl, requestBase,
+                        requestToken, null, safeMessage));
+                } finally {
+                    if (connection != null) connection.disconnect();
+                }
+            });
+        } catch (Exception error) {
+            try {
+                job.put("jobResolutionStatus", "unavailable");
+                job.put("jobResolutionMessage", "Could not queue the public ATS lookup.");
+            } catch (Exception ignored) { }
+            persist();
+            persistImportedJobs();
+            toast("Could not start the public ATS lookup. You can retry by saving the verified route again.");
+        }
+    }
+
+    private String publicAtsHttpError(int code) {
+        if (code == 401) return "CareerPilot backend rejected the access token. Update it in Profile.";
+        if (code == 503) return "CareerPilot backend token is not configured. Check the Render environment.";
+        if (code == 404) return "The public ATS resolver endpoint is not deployed on this backend yet. Update the backend after the CareerPilot release.";
+        if (code == 429) return "The public ATS rate limit was reached. Retry later.";
+        return "The public ATS resolver is temporarily unavailable (HTTP " + code + ").";
+    }
+
+    private void finishPublicAtsDetails(JSONObject job, String requestedUrl, String requestBase,
+                                        String requestToken, JSONObject response, String error) {
+        try {
+        if (!requestToken.equals(aiToken)
+            || !requestBase.equals(ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl", "")))) {
+            toast("Public ATS result was discarded because the backend configuration changed.");
+            return;
+        }
+        if (job == null || (!saved.contains(job) && !results.contains(job))) {
+            toast("The job was removed before public ATS lookup completed. No details were saved.");
+            return;
+        }
+        if (!requestedUrl.equals(job.optString("applicationUrl", "").trim())
+            || !requestedUrl.equals(job.optString("jobResolutionUrl", ""))
+            || !"USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource"))) {
+            job.put("jobResolutionStatus", "REVIEW_REQUIRED");
+            job.put("jobResolutionMessage", "The verified employer route changed during lookup. Review it before retrying.");
+            persist();
+            persistImportedJobs();
+            toast("Employer route changed. The public ATS result was not applied.");
+            return;
+        }
+        if (error != null && !error.isEmpty()) {
+            job.put("jobResolutionStatus", "unavailable");
+            job.put("jobResolutionMessage", error);
+            persist();
+            persistImportedJobs();
+            setStatus(error, 0xffb45309);
+            toast(error);
+            show(currentTab);
+            return;
+        }
+        if (response == null || !requestedUrl.equals(response.optString("originalUrl", ""))) {
+            job.put("jobResolutionStatus", "unavailable");
+            job.put("jobResolutionMessage", "The resolver response did not match the verified URL.");
+            persist();
+            persistImportedJobs();
+            toast("Public ATS response did not match the verified job URL.");
+            return;
+        }
+
+        String resolutionStatus = response.optString("status", "unavailable");
+        String provider = response.optString("provider", "");
+        String message = response.optString("message", "Public ATS lookup completed.");
+        if (!"complete".equals(resolutionStatus) && !"partial".equals(resolutionStatus)) {
+            job.put("jobResolutionStatus", resolutionStatus);
+            job.put("jobResolutionProvider", provider);
+            job.put("jobResolutionMessage", message);
+            job.put("jobResolutionAt", System.currentTimeMillis());
+            syncJobResolutionMetadata(job, jobIdentityKey(job));
+            persist();
+            persistImportedJobs();
+            toast(message);
+            show(currentTab);
+            return;
+        }
+
+        String previousKey = jobIdentityKey(job);
+        boolean changed = false;
+        String title = response.optString("title", "").trim();
+        if (!title.isEmpty() && (job.optString("title", "").trim().isEmpty()
+            || "Job opening".equalsIgnoreCase(job.optString("title", "").trim()))) {
+            job.put("title", title);
+            changed = true;
+        }
+        String company = response.optString("company", "").trim();
+        if (!company.isEmpty() && (job.optString("company", "").trim().isEmpty()
+            || "Company not provided".equalsIgnoreCase(job.optString("company", "").trim()))) {
+            job.put("company", company);
+            changed = true;
+        }
+        String location = response.optString("location", "").trim();
+        if (!location.isEmpty() && (job.optString("location", "").trim().isEmpty()
+            || "Not provided".equalsIgnoreCase(job.optString("location", "").trim()))) {
+            job.put("location", location);
+            changed = true;
+        }
+        String description = response.optString("description", "").trim();
+        String existingDescription = job.optString("description", "").trim();
+        if (!description.isEmpty() && description.length() > existingDescription.length()) {
+            job.put("description", description);
+            if (job.optString("skills", "").length() <= existingDescription.length()) {
+                job.put("skills", description);
+            }
+            changed = true;
+        }
+        String applyCandidate = response.optString("applyUrlCandidate", "").trim();
+        if (SharedApplicationLinkParser.isSafeExternalHttpsUrl(applyCandidate)
+            && !applyCandidate.equals(requestedUrl)) {
+            job.put("atsApplyUrlCandidate", applyCandidate);
+            job.put("atsApplyUrlStatus", "UNVERIFIED");
+        }
+        JSONArray questions = response.optJSONArray("questions");
+        JSONArray questionSnapshot = new JSONArray();
+        if (questions != null) {
+            for (int i = 0; i < Math.min(questions.length(), PublicAtsQuestionPreview.MAX_QUESTIONS); i++) {
+                JSONObject question = questions.optJSONObject(i);
+                if (question != null) questionSnapshot.put(question);
+            }
+        }
+        String oldQuestionSnapshot = job.optJSONArray("atsQuestions") == null
+            ? "[]" : job.optJSONArray("atsQuestions").toString();
+        boolean questionSchemaChanged = !oldQuestionSnapshot.equals(questionSnapshot.toString());
+        job.put("atsQuestions", questionSnapshot);
+        job.put("atsQuestionCount", questionSnapshot.length());
+        job.put("jobResolutionStatus", resolutionStatus);
+        job.put("jobResolutionProvider", provider);
+        job.put("jobResolutionMessage", message);
+        job.put("jobResolutionUrl", requestedUrl);
+        job.put("jobResolutionAt", System.currentTimeMillis());
+        if (changed || questionSchemaChanged) invalidateApplicationDraft(job);
+        if (changed) {
+            invalidateAiMatch(job);
+            syncEditedJobCopies(job, previousKey);
+        } else {
+            syncJobResolutionMetadata(job, jobIdentityKey(job));
+        }
+        persist();
+        persistImportedJobs();
+        setStatus("Public ATS details " + resolutionStatus + " · " + provider, 0xff18794e);
+        toast(changed
+            ? "Public ATS details added. Review the updated job and run AI Match again."
+            : "Public ATS lookup completed. Existing job details were already as complete or more complete.");
+        show(currentTab);
+        } catch (Exception saveError) {
+            toast("Public ATS details could not be saved. The original job data was preserved.");
+        }
+    }
+
+    private void addPublicAtsQuestionPreview(LinearLayout panel, JSONArray questions) {
+        if (panel == null || questions == null || questions.length() == 0) return;
+        List<PublicAtsQuestionPreview.Question> preview = new ArrayList<>();
+        int questionLimit = Math.min(questions.length(), PublicAtsQuestionPreview.MAX_QUESTIONS);
+        for (int i = 0; i < questionLimit; i++) {
+            JSONObject question = questions.optJSONObject(i);
+            if (question == null) continue;
+            String label = question.optString("label", "").trim();
+            if (label.isEmpty()) continue;
+            List<PublicAtsQuestionPreview.Field> fields = new ArrayList<>();
+            JSONArray fieldArray = question.optJSONArray("fields");
+            if (fieldArray != null) {
+                int fieldLimit = Math.min(fieldArray.length(), PublicAtsQuestionPreview.MAX_FIELDS_PER_QUESTION);
+                for (int j = 0; j < fieldLimit; j++) {
+                    JSONObject field = fieldArray.optJSONObject(j);
+                    if (field == null) continue;
+                    String type = field.optString("type", "").trim();
+                    List<String> options = new ArrayList<>();
+                    JSONArray values = field.optJSONArray("options");
+                    if (values != null) {
+                        int optionLimit = Math.min(values.length(), PublicAtsQuestionPreview.MAX_OPTIONS_PER_FIELD);
+                        for (int k = 0; k < optionLimit; k++) {
+                            String option = values.optString(k, "").trim();
+                            if (!option.isEmpty()) options.add(option);
+                        }
+                    }
+                    fields.add(new PublicAtsQuestionPreview.Field(type, options));
+                }
+            }
+            preview.add(new PublicAtsQuestionPreview.Question(label,
+                question.optBoolean("required", false), fields));
+        }
+        String formatted = PublicAtsQuestionPreview.format(preview);
+        if (!formatted.isEmpty()) {
+            panel.addView(txt("Employer application questions · preview only", 12, true));
+            panel.addView(txt(formatted, 12, false));
+            panel.addView(txt("These are public form labels and choices, not answers. CareerPilot does not answer or submit employer questions.", 11, false));
+        }
+    }
+
+    private String publicAtsQuestionSnapshot(JSONObject job) {
+        JSONArray questions = job == null ? null : job.optJSONArray("atsQuestions");
+        return questions == null ? "[]" : questions.toString();
+    }
+
+    private void copyPublicAtsMetadata(JSONObject source, JSONObject target) {
+        String[] keys = {"jobResolutionStatus", "jobResolutionProvider", "jobResolutionMessage",
+            "jobResolutionUrl", "jobResolutionAt", "atsQuestionCount", "atsQuestions",
+            "atsApplyUrlCandidate", "atsApplyUrlStatus"};
+        for (String key : keys) {
+            try {
+                if (source.has(key)) {
+                    Object value = source.opt(key);
+                    if ("atsQuestions".equals(key) && value instanceof JSONArray) {
+                        value = new JSONArray(value.toString());
+                    }
+                    target.put(key, value);
+                } else target.remove(key);
+            } catch (Exception ignored) { }
+        }
+    }
+
+    private void syncJobResolutionMetadata(JSONObject source, String identityKey) {
+        if (source == null || identityKey == null || identityKey.isEmpty()) return;
+        for (JSONObject existing : saved) {
+            syncJobResolutionMetadataTo(source, existing, identityKey);
+        }
+        for (JSONObject existing : results) {
+            syncJobResolutionMetadataTo(source, existing, identityKey);
+        }
+    }
+
+    private void syncJobResolutionMetadataTo(JSONObject source, JSONObject existing, String identityKey) {
+        if (existing == null || existing == source || !identityKey.equals(jobIdentityKey(existing))) return;
+        String previousQuestions = publicAtsQuestionSnapshot(existing);
+        copyPublicAtsMetadata(source, existing);
+        if (!previousQuestions.equals(publicAtsQuestionSnapshot(existing))) {
+            invalidateApplicationDraft(existing);
         }
     }
 
@@ -1584,6 +2001,7 @@ public class MainActivity extends Activity {
             try{
                 URL endpoint=new URL(base+"/api/v1/match");
                 conn=(HttpURLConnection)endpoint.openConnection();
+                conn.setInstanceFollowRedirects(false);
                 conn.setRequestMethod("POST");
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(60000);
@@ -1594,13 +2012,13 @@ public class MainActivity extends Activity {
                 try(OutputStream out=conn.getOutputStream()){out.write(payload);}
                 int code=conn.getResponseCode();
                 InputStream stream=code>=200&&code<300?conn.getInputStream():conn.getErrorStream();
-                StringBuilder body=new StringBuilder();
-                if(stream!=null)try(BufferedReader reader=new BufferedReader(new InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8))){
-                    String line;
-                    while((line=reader.readLine())!=null)body.append(line);
+                String responseBody="";
+                if(stream!=null)try(InputStream input=stream){
+                    responseBody=BoundedHttpResponseReader.readUtf8(input,
+                        code>=200&&code<300?262144:65536);
                 }
-                if(code<200||code>=300)throw new IOException(friendlyAiError(code,body.toString()));
-                JSONObject response=new JSONObject(body.toString());
+                if(code<200||code>=300)throw new IOException(friendlyAiError(code,responseBody));
+                JSONObject response=new JSONObject(responseBody);
                 int aiScore=response.optInt("score",-1);
                 if(aiScore<0||aiScore>100)throw new IOException("AI service returned an invalid score.");
                 final boolean recommended=MatchEligibility.isRecommended(aiScore,response.optBoolean("recommended",false));
@@ -1735,21 +2153,48 @@ public class MainActivity extends Activity {
     }
 
     void loadImportedJobs(){try{JSONArray a=new JSONArray(prefs.getString("importedJobs","[]"));for(int i=0;i<a.length();i++)results.add(a.getJSONObject(i));}catch(Exception ignored){}}
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIncomingShare(intent);}
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        consumeIncomingShare(intent);
+    }
+
+    /**
+     * Consume external share intents once. Keeping the original ACTION_SEND intent on the
+     * Activity after processing can replay the same import when Android recreates it.
+     */
+    private void consumeIncomingShare(Intent intent){
+        if(intent==null||!SharedPayloadAssembler.supportsAction(intent.getAction()))return;
+        try{
+            handleIncomingShare(intent);
+        }catch(RuntimeException shareError){
+            toast("Could not read the shared job content. Try sharing the job link or text again.");
+        }finally{
+            // Clear even malformed or partially readable external intents so they cannot replay.
+            Intent neutral=new Intent(this,MainActivity.class);
+            neutral.setAction(Intent.ACTION_MAIN);
+            setIntent(neutral);
+        }
+    }
+
     void handleIncomingShare(Intent intent){
-        if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
-        StringBuilder sharedPayload=new StringBuilder();
+        if(intent==null||!SharedPayloadAssembler.supportsAction(intent.getAction()))return;
+        String action=intent.getAction();
         CharSequence plainValue=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
         String plain=plainValue==null?"":plainValue.toString();
         String html=intent.getStringExtra(Intent.EXTRA_HTML_TEXT);
         String subject=intent.getStringExtra(Intent.EXTRA_SUBJECT);
-        appendSharePart(sharedPayload,plain);
-        if(html!=null&&!html.equals(plain))appendSharePart(sharedPayload,html);
-        String streamed=readSharedStream(intent);
-        if(!streamed.isEmpty()&&!streamed.equals(plain)&&!streamed.equals(html))appendSharePart(sharedPayload,streamed);
-        appendSharePart(sharedPayload,subject);
-        String shared=sharedPayload.toString();
+        String viewUrl=Intent.ACTION_VIEW.equals(action)&&intent.getData()!=null
+            ?intent.getData().toString():"";
+        CharSequence processValue=intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
+        String processText=processValue==null?"":processValue.toString();
+
+        ArrayList<String> additionalParts=new ArrayList<>();
+        collectSharedContent(intent,additionalParts,plain.length()+(html==null?0:html.length()));
+        String shared=SharedPayloadAssembler.assemble(
+            action,plain,html,subject,viewUrl,processText,additionalParts);
         if(shared.trim().isEmpty())return;
+
         JobShareParser.ParsedJob parsed=JobShareParser.parse(shared,subject);
         if(parsed==null){toast("Share a direct HTTPS LinkedIn or Naukri job listing.");return;}
         SharedApplicationLinkParser.Result candidateLink =
@@ -1802,37 +2247,124 @@ public class MainActivity extends Activity {
             persistImportedJobs();
             show("Discover");
             if(parsed.description.length()>80)toast("Shared preview imported. Review the listing before AI Match.");
-            else toast("Job link imported. Add the job description before AI Match.");
+            else promptForMissingJobDetails(job);
         }catch(Exception e){toast("Could not import this job.");}
     }
 
-    private void appendSharePart(StringBuilder target,String value){
-        if(value==null||value.trim().isEmpty())return;
-        if(target.length()>0)target.append('\n');
-        target.append(value.trim());
+    private void promptForMissingJobDetails(JSONObject job){
+        if(job==null)return;
+        new AlertDialog.Builder(this)
+            .setTitle("Job description was not shared")
+            .setMessage("The listing share included only a link or a short preview. CareerPilot uses only job details you share and does not access private job-board pages. For an accurate match, copy the responsibilities and required skills from the listing, then add them here.")
+            .setNegativeButton("Later",null)
+            .setNeutralButton("Open listing",(dialog,which)->open(job.optString("url","")))
+            .setPositiveButton("Add details",(dialog,which)->editImportedJob(job))
+            .show();
     }
 
-    private String readSharedStream(Intent intent){
-        String type=intent.getType();
-        if(type==null||!(type.equalsIgnoreCase("text/plain")
-            ||type.equalsIgnoreCase("text/html")||type.equalsIgnoreCase("text/uri-list")))return "";
-        android.os.Parcelable stream=intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        if(!(stream instanceof Uri))return "";
-        try(InputStream input=getContentResolver().openInputStream((Uri)stream);
-            ByteArrayOutputStream output=new ByteArrayOutputStream()){
-            if(input==null)return "";
-            byte[] buffer=new byte[4096];int count;
-            while((count=input.read(buffer))!=-1){
-                int remaining=65536-output.size();
-                if(remaining<=0)break;
-                int write=Math.min(count,remaining);
-                output.write(buffer,0,write);
-                if(write<count)break;
+    /** Collect only explicitly shared text. Binary attachments are never opened. */
+    private void collectSharedContent(Intent intent,List<String> parts,int alreadyUsedChars){
+        if(intent==null||parts==null)return;
+        String action=intent.getAction();
+        if(!Intent.ACTION_SEND.equals(action)&&!Intent.ACTION_SEND_MULTIPLE.equals(action))return;
+
+        int used=Math.max(0,Math.min(SharedPayloadAssembler.MAX_CHARS,alreadyUsedChars));
+        int[] remainingChars={SharedPayloadAssembler.MAX_CHARS-used};
+        int[] streamsRead={0};
+        Set<String> seenUris=new HashSet<>();
+        Set<String> seenParts=new HashSet<>();
+        if(remainingChars[0]>0){
+            try{
+                android.os.Parcelable single=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                if(single instanceof Uri)appendSharedUri((Uri)single,parts,seenUris,seenParts,streamsRead,remainingChars);
+            }catch(Exception ignored){}
+            try{
+                ArrayList<Uri> streams=intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if(streams!=null)for(Uri uri:streams){
+                    if(streamsRead[0]>=SharedPayloadAssembler.MAX_STREAMS||remainingChars[0]<=0)break;
+                    appendSharedUri(uri,parts,seenUris,seenParts,streamsRead,remainingChars);
+                }
+            }catch(Exception ignored){}
+        }
+
+        try{
+            ClipData clip=intent.getClipData();
+            if(clip==null)return;
+            int itemCount=Math.min(clip.getItemCount(),SharedPayloadAssembler.MAX_CLIP_ITEMS);
+            for(int i=0;i<itemCount&&remainingChars[0]>0&&parts.size()<SharedPayloadAssembler.MAX_PARTS;i++){
+                ClipData.Item item=clip.getItemAt(i);
+                if(item==null)continue;
+                CharSequence text=item.getText();
+                if(text!=null)appendCollectedPart(parts,text.toString(),seenParts,remainingChars);
+                String html=item.getHtmlText();
+                if(html!=null)appendCollectedPart(parts,html,seenParts,remainingChars);
+                Uri uri=item.getUri();
+                if(uri!=null&&streamsRead[0]<SharedPayloadAssembler.MAX_STREAMS&&remainingChars[0]>0){
+                    appendSharedUri(uri,parts,seenUris,seenParts,streamsRead,remainingChars);
+                }
             }
-            return output.toString("UTF-8");
+        }catch(RuntimeException ignored){}
+    }
+
+    private void appendSharedUri(Uri uri,List<String> parts,Set<String> seenUris,
+                                 Set<String> seenParts,int[] streamsRead,int[] remainingChars){
+        if(uri==null||streamsRead[0]>=SharedPayloadAssembler.MAX_STREAMS||remainingChars[0]<=0)return;
+        String uriKey=uri.toString();
+        if(uriKey.isEmpty()||!seenUris.add(uriKey))return;
+        String mime="";
+        try{mime=normalizedMime(getContentResolver().getType(uri));}catch(Exception ignored){}
+        // Never trust the intent's generic MIME type as a fallback for a content URI:
+        // a binary attachment with an unknown provider type must not be opened as text.
+        if(!SharedPayloadAssembler.isSupportedTextMime(mime))return;
+        streamsRead[0]++;
+        int limit=Math.min(SharedPayloadAssembler.MAX_STREAM_CHARS,remainingChars[0]);
+        String value=readTextUri(uri,mime,limit);
+        appendCollectedPart(parts,value,seenParts,remainingChars);
+    }
+
+    private void appendCollectedPart(List<String> parts,String value,Set<String> seenParts,int[] remainingChars){
+        if(value==null||parts.size()>=SharedPayloadAssembler.MAX_PARTS||remainingChars[0]<=0)return;
+        String clean=value.trim();
+        if(clean.isEmpty()||seenParts.contains(clean))return;
+        if(clean.length()>remainingChars[0]){
+            int end=remainingChars[0];
+            if(end>0&&Character.isHighSurrogate(clean.charAt(end-1)))end--;
+            clean=clean.substring(0,end);
+        }
+        if(clean.isEmpty())return;
+        seenParts.add(clean);
+        parts.add(clean);
+        remainingChars[0]-=clean.length();
+    }
+
+    private String normalizedMime(String value){
+        if(value==null)return "";
+        int separator=value.indexOf(';');
+        return (separator<0?value:value.substring(0,separator)).trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String readTextUri(Uri uri,String mime,int maxChars){
+        if(uri==null||maxChars<=0||!SharedPayloadAssembler.isSupportedTextMime(mime))return "";
+        try(InputStream input=getContentResolver().openInputStream(uri)){
+            if(input==null)return "";
+            try(InputStreamReader reader=new InputStreamReader(input,java.nio.charset.StandardCharsets.UTF_8)){
+                StringBuilder output=new StringBuilder(Math.min(maxChars,4096));
+                char[] buffer=new char[4096];
+                while(output.length()<maxChars){
+                    int count=reader.read(buffer,0,Math.min(buffer.length,maxChars-output.length()));
+                    if(count<0)break;
+                    if(count==0)continue;
+                    output.append(buffer,0,count);
+                }
+                if(output.length()>0&&Character.isHighSurrogate(output.charAt(output.length()-1))){
+                    output.setLength(output.length()-1);
+                }
+                return output.toString();
+            }
         }catch(Exception ignored){return "";}
     }
-    String bounded(String value,int max){if(value==null)return "";String clean=value.trim();return clean.length()>max?clean.substring(0,max):clean;}
+
+String bounded(String value,int max){if(value==null)return "";String clean=value.trim();return clean.length()>max?clean.substring(0,max):clean;}
     String friendlyAiError(int code,String body){
         String detail=body==null?"":body.toLowerCase(Locale.ROOT);
         if(code==401||detail.contains("invalid application token"))
