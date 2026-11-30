@@ -1555,7 +1555,17 @@ public class MainActivity extends Activity {
         // Freeze the exact, user-approved request before leaving the UI thread. Changes
         // to the resume or profile while the network call runs cannot alter the payload.
         final String base=ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl",""));
+        if(!ApplicationRoutePolicy.isSafeBackendBaseUrl(base)){
+            toast("Matching backend URL is invalid. Review the public HTTPS URL in Profile.");
+            show("Profile");
+            return;
+        }
         final String accessToken=aiToken;
+        if(accessToken==null||accessToken.length()<32){
+            toast("Set a valid backend access token in Profile before matching.");
+            show("Profile");
+            return;
+        }
         final JSONObject requestPayload;
         final String approvedFingerprint;
         try{
