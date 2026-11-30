@@ -185,6 +185,44 @@ public class MainActivity extends Activity {
     void show(String tab){currentTab=tab;content.removeAllViews();if(tab.equals("Discover"))discover();else if(tab.equals("Applications"))applications();else if(tab.equals("Resume"))resume();else profile();updateNavigation();if(scroller!=null)scroller.post(()->scroller.scrollTo(0,0));}
     void head(String s){TextView h=txt(s,19,true);h.setPadding(0,dp(18),0,dp(9));if(Build.VERSION.SDK_INT>=28)h.setAccessibilityHeading(true);content.addView(h);}
     void note(String s){TextView t=txt(s,13,false);t.setPadding(dp(14),dp(13),dp(14),dp(13));t.setBackground(shape(SURFACE,14));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);content.addView(t,p);}
+    private void emptyState(int iconResource,String titleText,String description,String action,Runnable onClick){
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(1);
+        card.setGravity(android.view.Gravity.CENTER);
+        card.setPadding(dp(20),dp(22),dp(20),dp(20));
+        card.setBackground(shape(SURFACE,18));
+        card.setElevation(dp(1));
+        ImageView icon=new ImageView(this);
+        android.graphics.drawable.Drawable drawable=getDrawable(iconResource);
+        if(drawable!=null){drawable=drawable.mutate();drawable.setTint(BRAND);icon.setImageDrawable(drawable);}
+        icon.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(38),dp(38));
+        iconParams.bottomMargin=dp(12);
+        card.addView(icon,iconParams);
+        TextView heading=txt(titleText,16,true);
+        heading.setGravity(android.view.Gravity.CENTER);
+        if(Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);
+        card.addView(heading);
+        TextView body=txt(description,13,false);
+        body.setGravity(android.view.Gravity.CENTER);
+        body.setMaxLines(4);
+        LinearLayout.LayoutParams bodyParams=new LinearLayout.LayoutParams(-1,-2);
+        bodyParams.topMargin=dp(5);
+        bodyParams.bottomMargin=dp(14);
+        card.addView(body,bodyParams);
+        if(action!=null&&!action.trim().isEmpty()&&onClick!=null){
+            Button actionButton=primaryBtn(action,onClick);
+            card.addView(actionButton,new LinearLayout.LayoutParams(-1,-2));
+        }
+        LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);
+        cardParams.bottomMargin=dp(12);
+        content.addView(card,cardParams);
+    }
+    private void showShareHelp(){
+        new AlertDialog.Builder(this).setTitle("Share a job with CareerPilot")
+            .setMessage("1. Open a job listing in LinkedIn or Naukri.\n2. Tap Share and choose CareerPilot.\n3. Check the imported title and description. If the board shares only a link or short preview, add the full requirements yourself. CareerPilot does not fetch private job-board pages.")
+            .setPositiveButton("Got it",null).show();
+    }
     void gap(){Space v=new Space(this);content.addView(v,new LinearLayout.LayoutParams(1,dp(8)));}
     void discover(){
         head("Discover jobs");
@@ -212,7 +250,9 @@ public class MainActivity extends Activity {
         content.addView(searchRow);
         head("Imported jobs · "+results.size());
         if(results.isEmpty()){
-            note("No imported jobs yet. Open a LinkedIn or Naukri listing, tap Share, and choose CareerPilot.");
+            emptyState(android.R.drawable.ic_menu_search,"No jobs imported yet",
+                "Share a LinkedIn or Naukri listing with CareerPilot. Only the text and links provided by Android Share are used.",
+                "How to share a job",this::showShareHelp);
             if(resumeText.trim().isEmpty())content.addView(btn("Add your resume",()->show("Resume")));
         }
         for(JSONObject j:results)jobCard(j,true);
@@ -376,9 +416,14 @@ public class MainActivity extends Activity {
         addMetric(metrics,"Interviews",String.valueOf(interviews),false);
         addMetric(metrics,"Offers",String.valueOf(offers),false);
         content.addView(metrics);
-        note("Drafts are saved locally. Opening an application route does not submit an application.");
-        content.addView(primaryBtn("＋ Add a job",this::manual));
-        if(saved.isEmpty())note("No applications yet. Save a role from Discover or add one manually.");
+        note("Drafts are saved locally. You review and submit applications on the employer's site.");
+        if(saved.isEmpty()){
+            emptyState(android.R.drawable.ic_menu_agenda,"No applications tracked yet",
+                "Save a role from Discover or add one manually. Your status and draft stay on this device.",
+                "Add a job",this::manual);
+        }else{
+            content.addView(primaryBtn("＋ Add a job",this::manual));
+        }
         for(JSONObject job:saved)jobCard(job,false);
     }
     private void addMetric(LinearLayout row,String label,String value,boolean first){
@@ -457,8 +502,10 @@ public class MainActivity extends Activity {
     void resume(){
         head("Resume");
         if(resumePath.isEmpty()){
-            note("Add your PDF resume. Text is extracted on this phone so you can review it before using AI matching.");
-            content.addView(primaryBtn("Import PDF resume",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE),PICK_PDF)));
+            emptyState(android.R.drawable.ic_menu_edit,"Add your resume",
+                "Choose a text-based PDF. CareerPilot extracts the text on this phone and keeps the original PDF encrypted.",
+                "Import PDF resume",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE),PICK_PDF));
         }else{
             note("Resume ready · "+resumeText.length()+" characters extracted");
             content.addView(txt(resumeName.isEmpty()?new File(resumePath).getName():resumeName,14,true));
@@ -1422,6 +1469,11 @@ public class MainActivity extends Activity {
     private void resolvePublicAtsDetails(JSONObject job, String verifiedUrl) {
         if (job == null || !PublicAtsUrlPolicy.isSupported(verifiedUrl)
             || !ApplicationRoutePolicy.mayUseEmployerRoute(verifiedUrl, true)) return;
+        if ("FETCHING".equals(job.optString("jobResolutionStatus", ""))
+            && verifiedUrl.trim().equals(job.optString("jobResolutionUrl", ""))) {
+            toast("Public ATS lookup is already running for this job.");
+            return;
+        }
         String base = ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl", ""));
         if (!ApplicationRoutePolicy.isSafeBackendBaseUrl(base)) {
             toast("Configure a valid HTTPS CareerPilot backend in Profile before public ATS lookup.");
@@ -1455,6 +1507,7 @@ public class MainActivity extends Activity {
                 try {
                     URL endpoint = new URL(requestBase + "/api/v1/jobs/resolve");
                     connection = (HttpURLConnection) endpoint.openConnection();
+                    connection.setInstanceFollowRedirects(false);
                     connection.setRequestMethod("POST");
                     connection.setConnectTimeout(8000);
                     connection.setReadTimeout(12000);
@@ -1469,20 +1522,11 @@ public class MainActivity extends Activity {
                     if (code < 200 || code >= 300) {
                         throw new IOException(publicAtsHttpError(code));
                     }
-                    StringBuilder body = new StringBuilder();
-                    try (InputStream input = connection.getInputStream();
-                         BufferedReader reader = new BufferedReader(new InputStreamReader(input,
-                             java.nio.charset.StandardCharsets.UTF_8))) {
-                        char[] buffer = new char[4096];
-                        int count;
-                        while ((count = reader.read(buffer)) >= 0) {
-                            if (body.length() + count > 262144) {
-                                throw new IOException("Public ATS response exceeded the app size limit.");
-                            }
-                            body.append(buffer, 0, count);
-                        }
+                    String responseBody;
+                    try (InputStream input = connection.getInputStream()) {
+                        responseBody = BoundedHttpResponseReader.readUtf8(input, 262144);
                     }
-                    JSONObject response = new JSONObject(body.toString());
+                    JSONObject response = new JSONObject(responseBody);
                     runOnUiThread(() -> finishPublicAtsDetails(job, requestUrl, requestBase,
                         requestToken, response, ""));
                 } catch (Exception error) {
@@ -1528,6 +1572,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (!requestedUrl.equals(job.optString("applicationUrl", "").trim())
+            || !requestedUrl.equals(job.optString("jobResolutionUrl", ""))
             || !"USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource"))) {
             job.put("jobResolutionStatus", "REVIEW_REQUIRED");
             job.put("jobResolutionMessage", "The verified employer route changed during lookup. Review it before retrying.");
@@ -1956,6 +2001,7 @@ public class MainActivity extends Activity {
             try{
                 URL endpoint=new URL(base+"/api/v1/match");
                 conn=(HttpURLConnection)endpoint.openConnection();
+                conn.setInstanceFollowRedirects(false);
                 conn.setRequestMethod("POST");
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(60000);
@@ -1966,13 +2012,13 @@ public class MainActivity extends Activity {
                 try(OutputStream out=conn.getOutputStream()){out.write(payload);}
                 int code=conn.getResponseCode();
                 InputStream stream=code>=200&&code<300?conn.getInputStream():conn.getErrorStream();
-                StringBuilder body=new StringBuilder();
-                if(stream!=null)try(BufferedReader reader=new BufferedReader(new InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8))){
-                    String line;
-                    while((line=reader.readLine())!=null)body.append(line);
+                String responseBody="";
+                if(stream!=null)try(InputStream input=stream){
+                    responseBody=BoundedHttpResponseReader.readUtf8(input,
+                        code>=200&&code<300?262144:65536);
                 }
-                if(code<200||code>=300)throw new IOException(friendlyAiError(code,body.toString()));
-                JSONObject response=new JSONObject(body.toString());
+                if(code<200||code>=300)throw new IOException(friendlyAiError(code,responseBody));
+                JSONObject response=new JSONObject(responseBody);
                 int aiScore=response.optInt("score",-1);
                 if(aiScore<0||aiScore>100)throw new IOException("AI service returned an invalid score.");
                 final boolean recommended=MatchEligibility.isRecommended(aiScore,response.optBoolean("recommended",false));
@@ -2227,18 +2273,16 @@ public class MainActivity extends Activity {
         int[] streamsRead={0};
         Set<String> seenUris=new HashSet<>();
         Set<String> seenParts=new HashSet<>();
-        String intentMime=normalizedMime(intent.getType());
-
         if(remainingChars[0]>0){
             try{
                 android.os.Parcelable single=intent.getParcelableExtra(Intent.EXTRA_STREAM);
-                if(single instanceof Uri)appendSharedUri((Uri)single,intentMime,parts,seenUris,seenParts,streamsRead,remainingChars);
+                if(single instanceof Uri)appendSharedUri((Uri)single,parts,seenUris,seenParts,streamsRead,remainingChars);
             }catch(Exception ignored){}
             try{
                 ArrayList<Uri> streams=intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
                 if(streams!=null)for(Uri uri:streams){
                     if(streamsRead[0]>=SharedPayloadAssembler.MAX_STREAMS||remainingChars[0]<=0)break;
-                    appendSharedUri(uri,intentMime,parts,seenUris,seenParts,streamsRead,remainingChars);
+                    appendSharedUri(uri,parts,seenUris,seenParts,streamsRead,remainingChars);
                 }
             }catch(Exception ignored){}
         }
@@ -2256,20 +2300,21 @@ public class MainActivity extends Activity {
                 if(html!=null)appendCollectedPart(parts,html,seenParts,remainingChars);
                 Uri uri=item.getUri();
                 if(uri!=null&&streamsRead[0]<SharedPayloadAssembler.MAX_STREAMS&&remainingChars[0]>0){
-                    appendSharedUri(uri,intentMime,parts,seenUris,seenParts,streamsRead,remainingChars);
+                    appendSharedUri(uri,parts,seenUris,seenParts,streamsRead,remainingChars);
                 }
             }
         }catch(RuntimeException ignored){}
     }
 
-    private void appendSharedUri(Uri uri,String intentMime,List<String> parts,Set<String> seenUris,
+    private void appendSharedUri(Uri uri,List<String> parts,Set<String> seenUris,
                                  Set<String> seenParts,int[] streamsRead,int[] remainingChars){
         if(uri==null||streamsRead[0]>=SharedPayloadAssembler.MAX_STREAMS||remainingChars[0]<=0)return;
         String uriKey=uri.toString();
         if(uriKey.isEmpty()||!seenUris.add(uriKey))return;
         String mime="";
         try{mime=normalizedMime(getContentResolver().getType(uri));}catch(Exception ignored){}
-        if(mime.isEmpty())mime=intentMime;
+        // Never trust the intent's generic MIME type as a fallback for a content URI:
+        // a binary attachment with an unknown provider type must not be opened as text.
         if(!SharedPayloadAssembler.isSupportedTextMime(mime))return;
         streamsRead[0]++;
         int limit=Math.min(SharedPayloadAssembler.MAX_STREAM_CHARS,remainingChars[0]);
