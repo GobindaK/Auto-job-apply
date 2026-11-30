@@ -792,8 +792,7 @@ public class MainActivity extends Activity {
         catch(Exception e){return false;}
     }
     boolean validHttpsUrl(String value){
-        try{URI uri=new URI(value.trim());return "https".equalsIgnoreCase(uri.getScheme())&&uri.getHost()!=null&&uri.getUserInfo()==null;}
-        catch(Exception e){return false;}
+        return ApplicationRoutePolicy.isSafeHttpsUrl(value);
     }
     void open(String u){try{if(validHttpUrl(u))startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));else toast("No valid URL");}catch(Exception e){toast("Cannot open link");}}
     void share(){
@@ -1029,6 +1028,47 @@ public class MainActivity extends Activity {
         return changed;
     }
 
+    /** Store only a candidate found in the user-shared payload; it is never trusted or auto-opened. */
+    private boolean mergeCandidateApplicationLink(JSONObject job, SharedApplicationLinkParser.Result candidate) {
+        if (job == null || candidate == null || !candidate.hasCandidate()) return false;
+        if ("USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource"))
+            && !job.optString("applicationUrl", "").trim().isEmpty()) return false;
+        try {
+            String existingUrl = job.optString("candidateApplicationUrl", "").trim();
+            String existingStatus = job.optString("candidateApplicationStatus", "");
+            if ("AMBIGUOUS".equals(existingStatus)) {
+                int oldCount = job.optInt("candidateApplicationCount", 2);
+                if (candidate.ambiguous && candidate.matchCount > oldCount) {
+                    job.put("candidateApplicationCount", candidate.matchCount);
+                    return true;
+                }
+                return false;
+            }
+            if ("UNVERIFIED".equals(existingStatus) && !existingUrl.isEmpty()) {
+                if (!candidate.ambiguous && existingUrl.equals(candidate.url)) return false;
+                job.put("candidateApplicationUrl", "");
+                job.put("candidateApplicationLabel", "Multiple possible Apply links");
+                job.put("candidateApplicationStatus", "AMBIGUOUS");
+                job.put("candidateApplicationCount", Math.max(2, candidate.matchCount + 1));
+                return true;
+            }
+            if (candidate.ambiguous) {
+                job.put("candidateApplicationUrl", "");
+                job.put("candidateApplicationLabel", "Multiple possible Apply links");
+                job.put("candidateApplicationStatus", "AMBIGUOUS");
+                job.put("candidateApplicationCount", candidate.matchCount);
+            } else {
+                job.put("candidateApplicationUrl", candidate.url);
+                job.put("candidateApplicationLabel", candidate.label);
+                job.put("candidateApplicationStatus", "UNVERIFIED");
+                job.put("candidateApplicationCount", 1);
+            }
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private Map<String,String> applicationProfile() {
         LinkedHashMap<String,String> values = new LinkedHashMap<>();
         values.put("fullName", prefs.getString("candidateName", ""));
@@ -1118,10 +1158,28 @@ public class MainActivity extends Activity {
             + " at " + job.optString("company", "Company not provided"), 14, true));
         panel.addView(txt("Location · " + job.optString("location", "Not provided"), 12, false));
         String route = fields.get("applicationUrl");
-        panel.addView(txt(route == null || route.trim().isEmpty()
-            ? "Route · original listing URL; employer application form is not verified"
-            : "Route · employer URL supplied by you; verify it is the official application form",
+        boolean savedEmployerRouteVerified = ApplicationRoutePolicy.mayUseEmployerRoute(
+            route, "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource")));
+        panel.addView(txt(savedEmployerRouteVerified
+            ? "Route · employer application URL previously verified by you"
+            : "Route · original listing URL; employer application form is not verified",
             12, false));
+
+        String candidateStatus = job.optString("candidateApplicationStatus", "");
+        String candidateUrl = job.optString("candidateApplicationUrl", "").trim();
+        if ("UNVERIFIED".equals(candidateStatus)
+            && SharedApplicationLinkParser.isSafeExternalHttpsUrl(candidateUrl)) {
+            panel.addView(txt("Possible Apply link found in shared content · NOT VERIFIED", 12, true));
+            String candidateLabel = job.optString("candidateApplicationLabel", "Apply link");
+            TextView candidateLinkText = txt(candidateLabel + " · " + candidateUrl, 12, false);
+            candidateLinkText.setTextIsSelectable(true);
+            panel.addView(candidateLinkText);
+            panel.addView(btn("Open unverified link to inspect", () ->
+                openUnverifiedApplicationCandidate(candidateUrl)));
+        } else if ("AMBIGUOUS".equals(candidateStatus)) {
+            panel.addView(txt("Multiple possible Apply links were found in the shared content. CareerPilot did not choose one; verify the employer route manually.",
+                12, false));
+        }
         panel.addView(txt(hasResume ? "Resume available · " + resumeName
             : "Resume missing · import a PDF before applying", 12, hasResume));
         if (!missing.isEmpty()) {
@@ -1142,6 +1200,28 @@ public class MainActivity extends Activity {
         addDraftField(panel, editors, fields, "applicationUrl",
             "Employer application URL (optional; paste only after verifying it)", false);
 
+        String initialEmployerUrl = fields.get("applicationUrl") == null
+            ? "" : fields.get("applicationUrl").trim();
+        CheckBox routeVerification = new CheckBox(this);
+        routeVerification.setText("I checked that this is the official employer application page");
+        routeVerification.setTextSize(12);
+        routeVerification.setTextColor(INK);
+        routeVerification.setChecked(ApplicationRoutePolicy.mayUseEmployerRoute(
+            initialEmployerUrl, "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource"))));
+        EditText employerUrlEditor = editors.get("applicationUrl");
+        if (employerUrlEditor != null) {
+            employerUrlEditor.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    if (!s.toString().trim().equals(initialEmployerUrl)) routeVerification.setChecked(false);
+                }
+                @Override public void afterTextChanged(android.text.Editable s) { }
+            });
+        }
+        panel.addView(routeVerification);
+        panel.addView(txt("If you do not confirm this URL, CareerPilot keeps the original job listing as the application route.",
+            11, false));
+
         EditText letter = multilineField("Cover letter", 5);
         letter.setText(reusePrevious
             ? previousDraft.optString("coverLetter", ApplicationDraftBuilder.coverLetter(fields, hasResume))
@@ -1152,15 +1232,15 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Review application draft").setView(scroll)
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Save draft", (dialog, which) ->
-                saveApplicationDraft(job, fields, editors, letter, false, hasResume))
+                saveApplicationDraft(job, fields, editors, letter, false, hasResume, routeVerification.isChecked()))
             .setPositiveButton("Save & open route", (dialog, which) ->
-                saveApplicationDraft(job, fields, editors, letter, true, hasResume))
+                saveApplicationDraft(job, fields, editors, letter, true, hasResume, routeVerification.isChecked()))
             .show();
     }
 
     private void saveApplicationDraft(JSONObject job, Map<String,String> baseFields,
                                       Map<String,EditText> editors, EditText letter,
-                                      boolean openAfter, boolean hasResume) {
+                                      boolean openAfter, boolean hasResume, boolean employerRouteVerified) {
         try {
             LinkedHashMap<String,String> finalFields = new LinkedHashMap<>(baseFields);
             for (Map.Entry<String,EditText> entry : editors.entrySet()) {
@@ -1168,13 +1248,18 @@ public class MainActivity extends Activity {
             }
             String employerUrl = finalFields.get("applicationUrl") == null
                 ? "" : finalFields.get("applicationUrl").trim();
-            if (!employerUrl.isEmpty() && !validHttpsUrl(employerUrl)) {
-                toast("The employer application URL must be a valid HTTPS URL without embedded credentials.");
+            if (!employerUrl.isEmpty()
+                && !ApplicationRoutePolicy.mayUseEmployerRoute(employerUrl, employerRouteVerified)) {
+                toast(employerRouteVerified
+                    ? "The employer URL must be a safe HTTPS address on a public domain."
+                    : "Confirm that you verified this is the official employer application page.");
                 return;
             }
             job.put("applicationUrl", employerUrl);
             job.put("applicationRouteSource", employerUrl.isEmpty()
                 ? "ORIGINAL_LISTING" : "USER_VERIFIED_EMPLOYER_URL");
+            if (employerUrl.isEmpty()) job.remove("applicationRouteVerifiedAt");
+            else job.put("applicationRouteVerifiedAt", System.currentTimeMillis());
 
             String coverLetter = letter.getText().toString().trim();
             String fingerprint = ApplicationDraftBuilder.fingerprint(jobIdentityKey(job), finalFields, coverLetter);
@@ -1189,6 +1274,7 @@ public class MainActivity extends Activity {
             draft.put("savedAt", System.currentTimeMillis());
             draft.put("fingerprint", fingerprint);
             draft.put("routeSource", job.optString("applicationRouteSource", "ORIGINAL_LISTING"));
+            draft.put("routeVerified", !employerUrl.isEmpty() && employerRouteVerified);
 
             job.put("applicationDraft", draft);
             job.put("applicationFingerprint", fingerprint);
@@ -1211,6 +1297,9 @@ public class MainActivity extends Activity {
             } else if (savedJob != job) {
                 savedJob.put("applicationUrl", employerUrl);
                 savedJob.put("applicationRouteSource", job.optString("applicationRouteSource", "ORIGINAL_LISTING"));
+                if (job.has("applicationRouteVerifiedAt"))
+                    savedJob.put("applicationRouteVerifiedAt", job.optLong("applicationRouteVerifiedAt"));
+                else savedJob.remove("applicationRouteVerifiedAt");
                 savedJob.put("applicationDraft", new JSONObject(draft.toString()));
                 savedJob.put("applicationFingerprint", fingerprint);
                 savedJob.put("applicationStatus", missing.isEmpty() ? "READY_FOR_REVIEW" : "NEEDS_INFORMATION");
@@ -1232,7 +1321,9 @@ public class MainActivity extends Activity {
     private void openApplicationListing(JSONObject job) {
         String employerUrl = job.optString("applicationUrl", "").trim();
         String listingUrl = job.optString("url", "").trim();
-        String target = employerUrl.isEmpty() ? listingUrl : employerUrl;
+        boolean employerRouteVerified = ApplicationRoutePolicy.mayUseEmployerRoute(
+            employerUrl, "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource")));
+        String target = employerRouteVerified ? employerUrl : listingUrl;
         if (!validHttpsUrl(target)) {
             updateApplicationStatus(job, "OPEN_FAILED", "No valid HTTPS application route is saved.");
             toast("No valid HTTPS application route is saved. Review the listing URL.");
@@ -1245,6 +1336,19 @@ public class MainActivity extends Activity {
         } catch (Exception error) {
             updateApplicationStatus(job, "OPEN_FAILED", "No browser or app could open the saved HTTPS route.");
             toast("Could not open the application route. You can retry from the job card.");
+        }
+    }
+
+    private void openUnverifiedApplicationCandidate(String candidateUrl) {
+        if (!SharedApplicationLinkParser.isSafeExternalHttpsUrl(candidateUrl)) {
+            toast("This shared link is not a safe HTTPS application candidate.");
+            return;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(candidateUrl)));
+            toast("Opened an unverified link for inspection. Check the employer domain before using it. No application was submitted.");
+        } catch (Exception error) {
+            toast("Could not open the candidate link. You can inspect the URL manually.");
         }
     }
 
@@ -1504,13 +1608,18 @@ public class MainActivity extends Activity {
         if(shared.trim().isEmpty())return;
         JobShareParser.ParsedJob parsed=JobShareParser.parse(shared,subject);
         if(parsed==null){toast("Share a direct HTTPS LinkedIn or Naukri job listing.");return;}
+        SharedApplicationLinkParser.Result candidateLink =
+            SharedApplicationLinkParser.findCandidate(shared, parsed.url);
         String sharedJobKey=JobShareParser.identityKey(parsed.url,parsed.title,parsed.company);
         for(JSONObject existing:results){
             if(!sharedJobKey.isEmpty()&&sharedJobKey.equals(jobIdentityKey(existing))){
                 boolean changed=mergeSharedPreview(existing,parsed);
+                changed=mergeCandidateApplicationLink(existing,candidateLink)||changed;
                 for(JSONObject savedJob:saved){
-                    if(sharedJobKey.equals(jobIdentityKey(savedJob)))
+                    if(sharedJobKey.equals(jobIdentityKey(savedJob))) {
                         changed=mergeSharedPreview(savedJob,parsed)||changed;
+                        changed=mergeCandidateApplicationLink(savedJob,candidateLink)||changed;
+                    }
                 }
                 persistImportedJobs();
                 persist();
@@ -1521,9 +1630,12 @@ public class MainActivity extends Activity {
         for(JSONObject existing:saved){
             if(!sharedJobKey.isEmpty()&&sharedJobKey.equals(jobIdentityKey(existing))){
                 boolean changed=mergeSharedPreview(existing,parsed);
+                changed=mergeCandidateApplicationLink(existing,candidateLink)||changed;
                 for(JSONObject importedJob:results){
-                    if(sharedJobKey.equals(jobIdentityKey(importedJob)))
+                    if(sharedJobKey.equals(jobIdentityKey(importedJob))) {
                         changed=mergeSharedPreview(importedJob,parsed)||changed;
+                        changed=mergeCandidateApplicationLink(importedJob,candidateLink)||changed;
+                    }
                 }
                 persist();
                 persistImportedJobs();
@@ -1541,6 +1653,7 @@ public class MainActivity extends Activity {
             job.put("skills",parsed.description);
             job.put("source",parsed.source);
             job.put("status","New");
+            mergeCandidateApplicationLink(job,candidateLink);
             results.add(0,job);
             persistImportedJobs();
             show("Discover");
