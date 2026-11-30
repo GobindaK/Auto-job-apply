@@ -11,6 +11,9 @@ public final class PublicAtsUrlPolicy {
     private static final Pattern LEVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
     private static final Pattern ASHBY_POSTING_ID = Pattern.compile(
         "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
+    private static final Pattern SMARTRECRUITERS_COMPANY = Pattern.compile("[A-Za-z0-9_-]{1,80}");
+    private static final Pattern SMARTRECRUITERS_POSTING = Pattern.compile(
+        "[0-9]{1,20}(?:-[A-Za-z0-9][A-Za-z0-9-]{0,120})?");
 
     private PublicAtsUrlPolicy() { }
 
@@ -61,6 +64,11 @@ public final class PublicAtsUrlPolicy {
                     && ASHBY_POSTING_ID.matcher(segments[2]).matches()
                     && (segments.length == 3
                         || "apply".equals(segments[3]) || "application".equals(segments[3]));
+            }
+            if ("jobs.smartrecruiters.com".equals(host) || "careers.smartrecruiters.com".equals(host)) {
+                return segments.length == 3
+                    && SMARTRECRUITERS_COMPANY.matcher(segments[1]).matches()
+                    && SMARTRECRUITERS_POSTING.matcher(segments[2]).matches();
             }
             return false;
         } catch (Exception ignored) {
