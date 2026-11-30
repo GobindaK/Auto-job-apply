@@ -1313,7 +1313,7 @@ public class MainActivity extends Activity {
             initialEmployerUrl, "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource"))));
         EditText employerUrlEditor = editors.get("applicationUrl");
         CheckBox publicAtsLookupConsent = new CheckBox(this);
-        publicAtsLookupConsent.setText("Allow public Greenhouse / Lever job-detail lookup for this verified URL");
+        publicAtsLookupConsent.setText("Allow public Greenhouse / Lever / Ashby job-detail lookup for this verified URL");
         publicAtsLookupConsent.setTextSize(12);
         publicAtsLookupConsent.setTextColor(INK);
         publicAtsLookupConsent.setChecked(false);
@@ -1339,7 +1339,7 @@ public class MainActivity extends Activity {
         panel.addView(routeVerification);
         panel.addView(txt("If you do not confirm this URL, CareerPilot keeps the original job listing as the application route.",
             11, false));
-        panel.addView(txt("Public ATS lookup uses only the verified job URL and your configured CareerPilot backend. Your resume and profile are not sent for this lookup. Only published Greenhouse and Lever postings are supported.",
+        panel.addView(txt("Public ATS lookup uses only the verified job URL and your configured CareerPilot backend. Your resume and profile are not sent for this lookup. Only published Greenhouse, Lever and Ashby postings are supported.",
             11, false));
         panel.addView(publicAtsLookupConsent);
         JSONArray atsQuestions = job.optJSONArray("atsQuestions");
