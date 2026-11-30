@@ -19,8 +19,9 @@ The Android app continues to call:
 
 - `GET /api/v1/health`
 - `POST /api/v1/match`
+- `POST /api/v1/jobs/resolve` (authenticated; accepts only a direct HTTPS LinkedIn/Naukri job-listing URL and returns best-effort public metadata)
 
-The request and response records remain unchanged. `CAREERPILOT_APP_TOKEN` remains the only required runtime secret. No OpenAI or Gemini API key is needed.
+The matching request and response records remain unchanged. `POST /api/v1/jobs/resolve` accepts `{ "url": "https://..." }` and returns title, company, location, description, source, extraction status and a user-facing message. The resolver fetches public HTML only, limits response size and redirects to the same supported board domain, and does not send cookies, log in, solve challenges or bypass anti-bot controls. A 401/403/429 or dynamically rendered page produces an unavailable result so the Android app can fall back to user-shared text. `CAREERPILOT_APP_TOKEN` remains the only required runtime secret. No OpenAI or Gemini API key is needed.
 
 ## Local development
 
@@ -36,4 +37,4 @@ Keep the existing Docker runtime and existing `CAREERPILOT_APP_TOKEN` environmen
 
 ## Privacy
 
-Resume text is processed in the backend and the local ONNX model. The matching path does not transmit resume or job text to OpenAI, Gemini, or a third-party inference API. Do not log full resume or job-description text.
+Resume text is processed in the backend and the local ONNX model. The matching path does not transmit resume or job text to OpenAI, Gemini, or a third-party inference API. The public resolver receives only the listing URL and does not receive resume/profile data. Do not log full resume, job-description text, authorization tokens or complete application drafts.
