@@ -1254,7 +1254,7 @@ public class MainActivity extends Activity {
         addDraftField(panel, editors, fields, "skills", "Skills", true);
         addDraftField(panel, editors, fields, "relevantSkills", "Job-related terms found in both documents (review and edit)", true);
         addDraftField(panel, editors, fields, "applicationUrl",
-            "Employer application URL (optional; paste only after verifying it)", false);
+            "Employer application URL (inspect suggested link before confirming it)", false);
 
         String initialEmployerUrl = fields.get("applicationUrl") == null
             ? "" : fields.get("applicationUrl").trim();
