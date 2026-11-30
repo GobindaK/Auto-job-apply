@@ -40,7 +40,7 @@ public class PublicAtsJobResolver {
     private static final Pattern LEVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
     private static final Pattern ASHBY_BOARD = Pattern.compile("[A-Za-z0-9_-]{1,80}");
     private static final Pattern ASHBY_POSTING_ID = Pattern.compile(
-        "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+        "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
 
     private final ObjectMapper mapper;
     private final HttpClient client;
