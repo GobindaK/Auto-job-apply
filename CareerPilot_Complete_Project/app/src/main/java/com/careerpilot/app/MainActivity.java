@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
         searchRow.addView(btn("LinkedIn",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","")))),linkedinParams);
         searchRow.addView(btn("Naukri",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","")))),naukriParams);
         content.addView(searchRow);
-        head("AI-reviewed shortlist · "+results.size());
+        head("Imported jobs · "+results.size());
         if(results.isEmpty()){
             note("No imported jobs yet. Open a LinkedIn or Naukri listing, tap Share, and choose CareerPilot.");
             if(resumeText.trim().isEmpty())content.addView(btn("Add your resume",()->show("Resume")));
@@ -259,8 +259,17 @@ public class MainActivity extends Activity {
         Button openButton=btn("Open",()->open(j.optString("url")));
         openButton.setContentDescription("Open original job listing");
         row.addView(openButton,openParams);
-        Button actionButton=canSave?btn("Save",()->save(j)):btn("Status",()->changeStatus(j));
-        actionButton.setContentDescription(canSave?"Save job to Applications":"Update application status");
+        boolean alreadySaved=canSave&&containsJob(saved,j);
+        Button actionButton;
+        if(canSave){
+            actionButton=btn(alreadySaved?"Saved":"Save",alreadySaved?()->{}:()->save(j));
+            actionButton.setContentDescription(alreadySaved
+                ?"Already saved in Applications":"Save job to Applications");
+            if(alreadySaved)actionButton.setEnabled(false);
+        }else{
+            actionButton=btn("Status",()->changeStatus(j));
+            actionButton.setContentDescription("Update application status");
+        }
         row.addView(actionButton,actionParams);
         TextView more=txt("More",12,true);more.setTextColor(BRAND);more.setGravity(android.view.Gravity.CENTER);
         more.setMinHeight(dp(48));more.setFocusable(true);more.setClickable(true);
@@ -314,13 +323,76 @@ public class MainActivity extends Activity {
     void applications(){
         head("Applications");
         int interviews=0,offers=0;
-        for(JSONObject job:saved){if("Interview".equals(job.optString("status")))interviews++;if("Offer".equals(job.optString("status")))offers++;}
-        note("Applied today: "+appliedToday()+" / "+LIMIT+"   ·   Interviews: "+interviews+"   ·   Offers: "+offers+"   ·   Drafts are not submitted.");
+        for(JSONObject job:saved){
+            if("Interview".equals(job.optString("status")))interviews++;
+            if("Offer".equals(job.optString("status")))offers++;
+        }
+        LinearLayout metrics=new LinearLayout(this);
+        metrics.setOrientation(LinearLayout.HORIZONTAL);
+        metrics.setWeightSum(3f);
+        addMetric(metrics,"Applied today",appliedToday()+" / "+LIMIT,true);
+        addMetric(metrics,"Interviews",String.valueOf(interviews),false);
+        addMetric(metrics,"Offers",String.valueOf(offers),false);
+        content.addView(metrics);
+        note("Drafts are saved locally. Opening an application route does not submit an application.");
         content.addView(primaryBtn("＋ Add a job",this::manual));
         if(saved.isEmpty())note("No applications yet. Save a role from Discover or add one manually.");
         for(JSONObject job:saved)jobCard(job,false);
     }
-    void changeStatus(JSONObject j){String[] a={"Saved","Reviewing","Applied","Interview","Rejected","Offer"};new AlertDialog.Builder(this).setTitle("Update status").setItems(a,(d,w)->{if(a[w].equals("Applied")&&!j.optString("status").equals("Applied")&&appliedToday()>=LIMIT){toast("Daily limit reached");return;}try{j.put("status",a[w]);if(a[w].equals("Applied"))j.put("appliedDate",today());persist();show("Applications");}catch(Exception e){}}).show();}
+    private void addMetric(LinearLayout row,String label,String value,boolean first){
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(11),dp(12),dp(11),dp(12));
+        card.setBackground(shape(SURFACE,14));
+        card.setElevation(dp(1));
+        TextView number=txt(value,18,true);
+        number.setTextColor(BRAND);
+        TextView caption=txt(label,11,false);
+        caption.setTextColor(MUTED);
+        card.addView(number);
+        card.addView(caption);
+        card.setFocusable(true);
+        card.setContentDescription(label+": "+value);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1f);
+        if(!first)params.leftMargin=dp(6);
+        row.addView(card,params);
+    }
+    void changeStatus(JSONObject j){
+        String[] statuses={"Saved","Reviewing","Applied","Interview","Rejected","Offer"};
+        new AlertDialog.Builder(this).setTitle("Update status").setItems(statuses,(dialog,which)->{
+            String target=statuses[which];
+            String current=j.optString("status","");
+            if("Applied".equals(target)
+                &&!JobStatusPolicy.canMarkApplied(current,appliedToday(),LIMIT)){
+                toast("Daily tracker limit reached. You can still update this job to another status.");
+                return;
+            }
+            syncJobStatusCopies(j,target,JobStatusPolicy.appliedDateFor(target,today()));
+            show("Applications");
+        }).show();
+    }
+    private void syncJobStatusCopies(JSONObject source,String targetStatus,String appliedDate){
+        String key=jobIdentityKey(source);
+        updateJobStatusFields(source,targetStatus,appliedDate);
+        syncJobStatusCopiesIn(saved,source,key,targetStatus,appliedDate);
+        syncJobStatusCopiesIn(results,source,key,targetStatus,appliedDate);
+        persist();
+        persistImportedJobs();
+    }
+    private void syncJobStatusCopiesIn(List<JSONObject> collection,JSONObject source,String key,
+                                       String targetStatus,String appliedDate){
+        if(key==null||key.isEmpty())return;
+        for(JSONObject existing:collection){
+            if(existing==source||!key.equals(jobIdentityKey(existing)))continue;
+            updateJobStatusFields(existing,targetStatus,appliedDate);
+        }
+    }
+    private void updateJobStatusFields(JSONObject job,String targetStatus,String appliedDate){
+        try{
+            job.put("status",targetStatus);
+            job.put("appliedDate",appliedDate==null?"":appliedDate);
+        }catch(Exception ignored){ }
+    }
     void manual(){
         LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(8),dp(8),dp(8),0);
         EditText company=field("Company name"),title=field("Job title"),url=field("Original application URL (optional)"),location=field("Location"),description=multilineField("Job description or key requirements",3);
