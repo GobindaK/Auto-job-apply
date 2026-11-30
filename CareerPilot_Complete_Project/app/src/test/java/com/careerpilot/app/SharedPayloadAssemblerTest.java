@@ -56,8 +56,9 @@ public class SharedPayloadAssemblerTest {
     }
 
     @Test public void assembledPayloadIsBounded() {
-        String large = "x".repeat(SharedPayloadAssembler.MAX_CHARS + 5000);
-        String payload = SharedPayloadAssembler.assemble(SEND, large, "", "", "", "", null);
+        StringBuilder builder = new StringBuilder(SharedPayloadAssembler.MAX_CHARS + 5000);
+        for (int i = 0; i < SharedPayloadAssembler.MAX_CHARS + 5000; i++) builder.append('x');
+        String payload = SharedPayloadAssembler.assemble(SEND, builder.toString(), "", "", "", "", null);
         assertEquals(SharedPayloadAssembler.MAX_CHARS, payload.length());
     }
 
