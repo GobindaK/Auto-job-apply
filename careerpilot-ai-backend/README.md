@@ -21,7 +21,7 @@ The Android app continues to call:
 - `POST /api/v1/match`
 - `POST /api/v1/jobs/resolve` (authenticated; accepts only a direct HTTPS LinkedIn/Naukri job-listing URL and returns best-effort public metadata)
 
-The matching request and response records remain unchanged. `POST /api/v1/jobs/resolve` accepts `{ "url": "https://..." }` and returns title, company, location, description, source, extraction status and a user-facing message. The resolver fetches public HTML only, limits response size and redirects to the same supported board domain, and does not send cookies, log in, solve challenges or bypass anti-bot controls. A 401/403/429 or dynamically rendered page produces an unavailable result so the Android app can fall back to user-shared text. `CAREERPILOT_APP_TOKEN` remains the only required runtime secret. No OpenAI or Gemini API key is needed.
+The matching request and response records remain unchanged. `POST /api/v1/jobs/resolve` accepts `{ "url": "https://..." }` and returns title, company, location, description, source, extraction status and a user-facing message. The resolver fetches public HTML only (maximum 2 MiB), accepts direct job-listing paths rather than search pages, and follows at most three redirects that remain on the same supported board domain. It does not send cookies, log in, solve challenges or bypass anti-bot controls. A 401/403/429 or dynamically rendered page produces an unavailable result so the Android app can fall back to user-shared text. `CAREERPILOT_APP_TOKEN` remains the only required runtime secret. No OpenAI or Gemini API key is needed.
 
 ## Local development
 
