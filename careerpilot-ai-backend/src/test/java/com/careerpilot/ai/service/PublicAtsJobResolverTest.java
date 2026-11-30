@@ -59,7 +59,7 @@ class PublicAtsJobResolverTest {
         assertNull(PublicAtsJobResolver.targetFor("https://boards.greenhouse.io/acme/jobs/123#fragment"));
         assertNull(PublicAtsJobResolver.targetFor("https://boards.greenhouse.io/acme%2Fother/jobs/123"));
         assertNull(PublicAtsJobResolver.targetFor("https://jobs.lever.co/acme/../12345678"));
-        assertNull(PublicAtsJobResolver.targetFor("https://jobs.lever.co/acme/short"));
+        assertNull(PublicAtsJobResolver.targetFor("https://jobs.lever.co/acme/not-valid!"));
     }
 
     @Test
