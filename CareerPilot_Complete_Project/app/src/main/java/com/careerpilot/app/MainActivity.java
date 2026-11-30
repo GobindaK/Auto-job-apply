@@ -665,7 +665,7 @@ public class MainActivity extends Activity {
         boolean hasResume = !resumePath.isEmpty() && new File(resumePath).isFile();
         JSONObject previousDraft = job.optJSONObject("applicationDraft");
         boolean reusePrevious = previousDraft != null
-            && "READY_FOR_REVIEW".equals(job.optString("applicationStatus", ""));
+            && !"REVIEW_REQUIRED".equals(job.optString("applicationStatus", ""));
         if (reusePrevious) {
             JSONObject previousFields = previousDraft.optJSONObject("fields");
             if (previousFields != null) {
@@ -802,33 +802,40 @@ public class MainActivity extends Activity {
         String listingUrl = job.optString("url", "").trim();
         String target = employerUrl.isEmpty() ? listingUrl : employerUrl;
         if (!validHttpsUrl(target)) {
-            try {
-                job.put("applicationStatus", "OPEN_FAILED");
-                job.put("applicationError", "No valid HTTPS application route is saved.");
-            } catch (Exception ignored) { }
-            persistJobRecord(job);
+            updateApplicationStatus(job, "OPEN_FAILED", "No valid HTTPS application route is saved.");
             toast("No valid HTTPS application route is saved. Review the listing URL.");
             return;
         }
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target)));
-            job.put("applicationStatus", "LISTING_OPENED");
-            job.put("applicationError", "");
-            persistJobRecord(job);
+            updateApplicationStatus(job, "LISTING_OPENED", "");
             toast("Application route opened. CareerPilot has not submitted an application.");
         } catch (Exception error) {
-            try {
-                job.put("applicationStatus", "OPEN_FAILED");
-                job.put("applicationError", "No browser or app could open the saved HTTPS route.");
-            } catch (Exception ignored) { }
-            persistJobRecord(job);
+            updateApplicationStatus(job, "OPEN_FAILED", "No browser or app could open the saved HTTPS route.");
             toast("Could not open the application route. You can retry from the job card.");
         }
     }
 
-    private void persistJobRecord(JSONObject job) {
-        if (saved.contains(job)) persist();
-        if (results.contains(job)) persistImportedJobs();
+    private void updateApplicationStatus(JSONObject job, String status, String error) {
+        String key = jobIdentityKey(job);
+        try {
+            job.put("applicationStatus", status);
+            job.put("applicationError", error == null ? "" : error);
+            for (JSONObject existing : saved) {
+                if (existing != job && !key.isEmpty() && key.equals(jobIdentityKey(existing))) {
+                    existing.put("applicationStatus", status);
+                    existing.put("applicationError", error == null ? "" : error);
+                }
+            }
+            for (JSONObject existing : results) {
+                if (existing != job && !key.isEmpty() && key.equals(jobIdentityKey(existing))) {
+                    existing.put("applicationStatus", status);
+                    existing.put("applicationError", error == null ? "" : error);
+                }
+            }
+        } catch (Exception ignored) { }
+        persist();
+        persistImportedJobs();
     }
 
     private void invalidateApplicationDraft(JSONObject job) {
@@ -1069,7 +1076,12 @@ public class MainActivity extends Activity {
         for(JSONObject existing:results){
             if(!sharedJobKey.isEmpty()&&sharedJobKey.equals(jobIdentityKey(existing))){
                 boolean changed=mergeSharedPreview(existing,parsed);
+                for(JSONObject savedJob:saved){
+                    if(sharedJobKey.equals(jobIdentityKey(savedJob)))
+                        changed=mergeSharedPreview(savedJob,parsed)||changed;
+                }
                 persistImportedJobs();
+                persist();
                 toast(changed?"Updated the existing job with richer shared details.":"This job is already in CareerPilot.");
                 show("Discover");return;
             }
@@ -1077,7 +1089,12 @@ public class MainActivity extends Activity {
         for(JSONObject existing:saved){
             if(!sharedJobKey.isEmpty()&&sharedJobKey.equals(jobIdentityKey(existing))){
                 boolean changed=mergeSharedPreview(existing,parsed);
+                for(JSONObject importedJob:results){
+                    if(sharedJobKey.equals(jobIdentityKey(importedJob)))
+                        changed=mergeSharedPreview(importedJob,parsed)||changed;
+                }
                 persist();
+                persistImportedJobs();
                 toast(changed?"Updated the existing application job with richer shared details.":"This job is already in Applications.");
                 show("Applications");return;
             }
