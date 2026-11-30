@@ -1,0 +1,256 @@
+package com.careerpilot.ai.service;
+
+import com.careerpilot.ai.api.JobResolveResponse;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
+
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * Retrieves only published job details from the official public Greenhouse Job Board
+ * API and Lever Postings API. It never fetches the user-supplied page itself.
+ */
+@Service
+public class PublicAtsJobResolver {
+    static final int MAX_RESPONSE_BYTES = 1_048_576;
+    static final int MAX_DESCRIPTION_CHARS = 50_000;
+    private static final Pattern GREENHOUSE_TOKEN = Pattern.compile("[A-Za-z0-9_-]{1,80}");
+    private static final Pattern GREENHOUSE_ID = Pattern.compile("[0-9]{1,20}");
+    private static final Pattern LEVER_SITE = Pattern.compile("[A-Za-z0-9_-]{1,80}");
+    private static final Pattern LEVER_ID = Pattern.compile("[A-Za-z0-9_-]{8,128}");
+
+    private final ObjectMapper mapper;
+    private final HttpClient client;
+
+    public PublicAtsJobResolver(ObjectMapper mapper) {
+        this(mapper, HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build());
+    }
+
+    PublicAtsJobResolver(ObjectMapper mapper, HttpClient client) {
+        this.mapper = mapper;
+        this.client = client;
+    }
+
+    public JobResolveResponse resolve(String value) {
+        Target target = targetFor(value);
+        if (target == null) {
+            return response("unsupported", "", "", "", "", "", value, "", "",
+                "Only published Greenhouse and Lever job URLs can be resolved through supported public APIs.", List.of());
+        }
+        try {
+            HttpRequest request = HttpRequest.newBuilder(target.apiUri())
+                .timeout(Duration.ofSeconds(10))
+                .header("Accept", "application/json")
+                .header("User-Agent", "CareerPilot/2.1.6")
+                .GET()
+                .build();
+            HttpResponse<InputStream> result = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            int status = result.statusCode();
+            if (status != 200) {
+                closeQuietly(result.body());
+                if (status == 404) return unavailable(target, "not_found", "This public ATS posting is no longer available.");
+                if (status == 429) return unavailable(target, "rate_limited", "The public ATS API rate limit was reached. Retry later.");
+                return unavailable(target, "unavailable", "The public ATS API is temporarily unavailable.");
+            }
+
+            byte[] bytes;
+            try (InputStream body = result.body()) {
+                if (body == null) return unavailable(target, "unavailable", "The public ATS API returned an empty response.");
+                bytes = body.readNBytes(MAX_RESPONSE_BYTES + 1);
+            }
+            if (bytes.length > MAX_RESPONSE_BYTES) {
+                return unavailable(target, "unavailable", "The public ATS response exceeded CareerPilot's size limit.");
+            }
+
+            JsonNode root = mapper.readTree(bytes);
+            if (root == null || !root.isObject()) {
+                return unavailable(target, "unavailable", "The public ATS API returned an invalid response.");
+            }
+            return target.provider() == Provider.GREENHOUSE
+                ? mapGreenhouse(target, root)
+                : mapLever(target, root);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return unavailable(target, "unavailable", "The public ATS lookup was interrupted. Retry later.");
+        } catch (Exception ignored) {
+            return unavailable(target, "unavailable", "Could not retrieve public ATS job details. The original URL is preserved.");
+        }
+    }
+
+    static Target targetFor(String value) {
+        if (value == null || value.isBlank() || value.length() > 2048) return null;
+        try {
+            URI uri = new URI(value.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                || uri.getHost() == null
+                || uri.getUserInfo() != null
+                || uri.getFragment() != null
+                || (uri.getPort() != -1 && uri.getPort() != 443)) return null;
+
+            String host = uri.getHost().toLowerCase(Locale.ROOT);
+            String rawPath = uri.getRawPath();
+            if (rawPath == null || rawPath.isEmpty() || rawPath.indexOf('%') >= 0 || rawPath.indexOf('\\') >= 0) return null;
+            String[] segments = rawPath.split("/");
+
+            if ("boards.greenhouse.io".equals(host)) {
+                if (segments.length != 4 || !GREENHOUSE_TOKEN.matcher(segments[1]).matches()
+                    || !"jobs".equals(segments[2]) || !GREENHOUSE_ID.matcher(segments[3]).matches()) return null;
+                String token = segments[1];
+                String id = segments[3];
+                URI api = URI.create("https://boards-api.greenhouse.io/v1/boards/" + token + "/jobs/" + id + "?questions=true");
+                return new Target(Provider.GREENHOUSE, token, id, uri.toASCIIString(), api);
+            }
+
+            if ("jobs.lever.co".equals(host) || "jobs.eu.lever.co".equals(host)) {
+                if ((segments.length != 3 && segments.length != 4)
+                    || !LEVER_SITE.matcher(segments[1]).matches()
+                    || !LEVER_ID.matcher(segments[2]).matches()
+                    || (segments.length == 4 && !"apply".equals(segments[3]))) return null;
+                String site = segments[1];
+                String id = segments[2];
+                String apiHost = "jobs.eu.lever.co".equals(host) ? "api.eu.lever.co" : "api.lever.co";
+                URI api = URI.create("https://" + apiHost + "/v0/postings/" + site + "/" + id + "?mode=json");
+                return new Target(Provider.LEVER, site, id, uri.toASCIIString(), api);
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+        return null;
+    }
+
+    private JobResolveResponse mapGreenhouse(Target target, JsonNode root) {
+        String title = text(root, "title");
+        String company = text(root, "company_name");
+        String location = text(root.path("location"), "name");
+        String description = cleanHtml(text(root, "content"));
+        String hosted = matchingProviderUrl(text(root, "absolute_url"), target) ? text(root, "absolute_url") : target.originalUrl();
+        List<JobResolveResponse.JobQuestion> questions = greenhouseQuestions(root);
+        String status = description.length() >= 80 ? "complete" : "partial";
+        String message = "Retrieved public job details from the Greenhouse Job Board API. Review employer-specific questions on the official application page.";
+        if ("partial".equals(status)) message = "Greenhouse returned only partial public details. Add or review the full description before AI matching.";
+        return response(status, "GREENHOUSE", title, company, location, description,
+            target.originalUrl(), hosted, "", message, questions);
+    }
+
+    private JobResolveResponse mapLever(Target target, JsonNode root) {
+        String title = text(root, "text");
+        JsonNode categories = root.path("categories");
+        String location = text(categories, "location");
+        String description = text(root, "descriptionPlain");
+        if (description.isBlank()) description = cleanHtml(text(root, "description"));
+        String hostedValue = text(root, "hostedUrl");
+        String applyValue = text(root, "applyUrl");
+        String hosted = matchingProviderUrl(hostedValue, target) ? hostedValue : target.originalUrl();
+        String applyCandidate = matchingProviderUrl(applyValue, target) ? applyValue : "";
+        String status = description.length() >= 80 ? "complete" : "partial";
+        String message = "Retrieved published job details from the Lever Postings API. Lever's public API does not expose custom screening questions; review the employer form before submission.";
+        if ("partial".equals(status)) message = "Lever returned only partial public details. Add or review the full description before AI matching.";
+        return response(status, "LEVER", title, "", location, cleanText(description),
+            target.originalUrl(), hosted, applyCandidate, message, List.of());
+    }
+
+    private List<JobResolveResponse.JobQuestion> greenhouseQuestions(JsonNode root) {
+        List<JobResolveResponse.JobQuestion> result = new ArrayList<>();
+        addGreenhouseQuestions(result, root.path("questions"));
+        addGreenhouseQuestions(result, root.path("location_questions"));
+        return result;
+    }
+
+    private void addGreenhouseQuestions(List<JobResolveResponse.JobQuestion> result, JsonNode nodes) {
+        if (!nodes.isArray()) return;
+        for (JsonNode question : nodes) {
+            String label = text(question, "label");
+            if (label.isBlank()) continue;
+            List<JobResolveResponse.JobQuestionField> fields = new ArrayList<>();
+            JsonNode fieldNodes = question.path("fields");
+            if (fieldNodes.isArray()) {
+                for (JsonNode field : fieldNodes) {
+                    String name = text(field, "name");
+                    String type = text(field, "type");
+                    List<String> options = new ArrayList<>();
+                    JsonNode values = field.path("values");
+                    if (values.isArray()) for (JsonNode option : values) {
+                        String optionLabel = text(option, "label");
+                        if (!optionLabel.isBlank()) options.add(optionLabel);
+                    }
+                    if (!name.isBlank() || !type.isBlank()) {
+                        fields.add(new JobResolveResponse.JobQuestionField(name, type, options));
+                    }
+                }
+            }
+            result.add(new JobResolveResponse.JobQuestion(label, question.path("required").asBoolean(false), fields));
+        }
+    }
+
+    private boolean matchingProviderUrl(String candidate, Target target) {
+        Target parsed = targetFor(candidate);
+        return parsed != null
+            && parsed.provider() == target.provider()
+            && parsed.boardOrSite().equals(target.boardOrSite())
+            && parsed.jobId().equals(target.jobId());
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode value = node == null ? null : node.get(field);
+        return value == null || value.isNull() ? "" : value.asText("").trim();
+    }
+
+    static String cleanHtml(String html) {
+        if (html == null || html.isBlank()) return "";
+        String safe = html.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ");
+        safe = safe.replaceAll("(?i)<br\\s*/?>", "\\n")
+            .replaceAll("(?i)</(p|li|div|h[1-6])\\s*>", "\\n")
+            .replaceAll("(?s)<[^>]*>", " ");
+        return cleanText(HtmlUtils.htmlUnescape(safe));
+    }
+
+    static String cleanText(String value) {
+        if (value == null) return "";
+        String cleaned = value.replace('\u00a0', ' ')
+            .replaceAll("[\\t\\x0B\\f\\r ]+", " ")
+            .replaceAll(" *\\n *", "\\n")
+            .trim();
+        if (cleaned.length() > MAX_DESCRIPTION_CHARS) {
+            int end = MAX_DESCRIPTION_CHARS;
+            if (Character.isHighSurrogate(cleaned.charAt(end - 1))) end--;
+            cleaned = cleaned.substring(0, end);
+        }
+        return cleaned;
+    }
+
+    private JobResolveResponse unavailable(Target target, String status, String message) {
+        return response(status, target.provider().name(), "", "", "", "", target.originalUrl(),
+            target.originalUrl(), "", message, List.of());
+    }
+
+    private JobResolveResponse response(String status, String provider, String title, String company,
+                                        String location, String description, String originalUrl,
+                                        String hostedUrl, String applyUrlCandidate, String message,
+                                        List<JobResolveResponse.JobQuestion> questions) {
+        return new JobResolveResponse(status, provider, title, company, location, description,
+            originalUrl == null ? "" : originalUrl, hostedUrl == null ? "" : hostedUrl,
+            applyUrlCandidate == null ? "" : applyUrlCandidate, message, questions);
+    }
+
+    private static void closeQuietly(InputStream stream) {
+        if (stream == null) return;
+        try { stream.close(); } catch (Exception ignored) { }
+    }
+
+    enum Provider { GREENHOUSE, LEVER }
+    record Target(Provider provider, String boardOrSite, String jobId, String originalUrl, URI apiUri) { }
+}
