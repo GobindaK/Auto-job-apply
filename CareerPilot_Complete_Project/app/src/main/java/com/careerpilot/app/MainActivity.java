@@ -356,8 +356,12 @@ public class MainActivity extends Activity {
             if(!tailoredPath.isEmpty()&&new File(tailoredPath).isFile()){
                 String tailoredJob=prefs.getString("tailoredResumeJobTitle","Job opening");
                 String tailoredCompany=prefs.getString("tailoredResumeCompany","");
-                note("Job-focused copy ready · "+tailoredJob+(tailoredCompany.isEmpty()?"":" · "+tailoredCompany));
-                content.addView(btn("Share job-focused PDF",this::shareTailoredResume));
+                if(isTailoredResumeCurrent()){
+                    note("Job-focused copy ready · "+tailoredJob+(tailoredCompany.isEmpty()?"":" · "+tailoredCompany));
+                    content.addView(btn("Share job-focused PDF",this::shareTailoredResume));
+                }else{
+                    note("Saved job-focused copy is out of date. The resume or job details changed; recreate it before sharing.");
+                }
                 content.addView(btn("Remove job-focused copy",this::removeTailoredResume));
             }
             content.addView(btn("Update profile skills from resume",()->{
@@ -559,7 +563,23 @@ public class MainActivity extends Activity {
         return part.substring(0, Math.min(36, part.length()));
     }
 
+    private boolean isTailoredResumeCurrent() {
+        String path = prefs.getString("tailoredResumePath", "");
+        if (path.isEmpty() || !new File(path).isFile()) return false;
+        String sourceFingerprint = prefs.getString("tailoredResumeSourceFingerprint", "");
+        String jobKey = prefs.getString("tailoredResumeJobKey", "");
+        String jobFingerprint = prefs.getString("tailoredResumeJobFingerprint", "");
+        return !sourceFingerprint.isEmpty()
+            && sourceFingerprint.equals(resumeFileFingerprint())
+            && jobSnapshotStillCurrent(jobKey, jobFingerprint);
+    }
+
     private void shareTailoredResume() {
+        if (!isTailoredResumeCurrent()) {
+            toast("The source resume or job details changed. Recreate the job-focused PDF before sharing.");
+            show("Resume");
+            return;
+        }
         String path = prefs.getString("tailoredResumePath", "");
         if (path.isEmpty() || !new File(path).isFile()) {
             toast("The job-focused PDF is unavailable. Create it again.");
