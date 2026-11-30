@@ -316,6 +316,15 @@ class PublicAtsJobResolverTest {
     }
 
     @Test
+    void rejectsAshbyBoardFeedsLargerThanTheDedicatedEightMiBCap() {
+        String oversized = "x".repeat(PublicAtsJobResolver.MAX_ASHBY_RESPONSE_BYTES + 1);
+        JobResolveResponse result = new PublicAtsJobResolver(mapper, respondingClient(200, oversized))
+            .resolve("https://jobs.ashbyhq.com/acme/12345678-1234-1234-1234-123456789abc");
+        assertEquals("unavailable", result.status());
+        assertTrue(result.message().contains("size limit"));
+    }
+
+    @Test
     void htmlCleanupRemovesTagsAndDecodesEntities() {
         String cleaned = PublicAtsJobResolver.cleanHtml("<p>Build &amp; maintain</p><script>alert(1)</script><ul><li>Linux</li></ul>");
         assertTrue(cleaned.contains("Build & maintain"));
