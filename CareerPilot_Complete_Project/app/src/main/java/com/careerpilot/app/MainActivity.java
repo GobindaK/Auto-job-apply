@@ -248,6 +248,8 @@ public class MainActivity extends Activity {
             applicationState.setTextColor("READY_FOR_REVIEW".equals(applicationStatus)?0xff18794e:MUTED);
             card.addView(applicationState);
         }
+        String applicationError=j.optString("applicationError","");
+        if(!applicationError.isEmpty())card.addView(txt("Route error · "+applicationError,11,false));
         card.addView(btn(j.optJSONObject("applicationDraft")==null?"Prepare application":"Review application draft",()->prepareApplication(j)));
         if(j.optJSONObject("applicationDraft")!=null)
             card.addView(btn("Open application route",()->openApplicationListing(j)));
@@ -809,7 +811,7 @@ public class MainActivity extends Activity {
         }
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target)));
-            updateApplicationStatus(job, "LISTING_OPENED", "");
+            updateApplicationStatus(job, "ROUTE_OPENED", "");
             toast("Application route opened. CareerPilot has not submitted an application.");
         } catch (Exception error) {
             updateApplicationStatus(job, "OPEN_FAILED", "No browser or app could open the saved HTTPS route.");
