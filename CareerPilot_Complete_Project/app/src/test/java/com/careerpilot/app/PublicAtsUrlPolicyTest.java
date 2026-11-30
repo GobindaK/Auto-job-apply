@@ -11,6 +11,7 @@ public class PublicAtsUrlPolicyTest {
     @Test public void acceptsGlobalAndEuLeverPostingAndApplyUrls() {
         assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/12345678-1234-1234-1234-123456789abc"));
         assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.eu.lever.co/acme/12345678-1234-1234-1234-123456789abc/apply"));
+        assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/shortid"));
     }
 
     @Test public void rejectsLinkedInNaukriAndUnknownHosts() {
@@ -25,7 +26,7 @@ public class PublicAtsUrlPolicyTest {
         assertFalse(PublicAtsUrlPolicy.isSupported("https://boards.greenhouse.io:8443/acme/jobs/123"));
         assertFalse(PublicAtsUrlPolicy.isSupported("https://boards.greenhouse.io/acme%2Fother/jobs/123"));
         assertFalse(PublicAtsUrlPolicy.isSupported("https://boards.greenhouse.io/acme/jobs/123#fragment"));
-        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/short"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/not-valid!"));
     }
 
     @Test public void rejectsOtherLeverPathSuffixes() {
