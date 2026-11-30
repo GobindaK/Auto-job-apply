@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Next Android build candidate: **2.1.7** (version code 20; pending PR verification).
+Next Android build candidate: **2.1.8** (version code 21; pending CI verification).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
@@ -35,6 +35,14 @@ The Android notification listener:
 - requires the user to grant Android Notification Access.
 
 For predictable intake, use Android Share → CareerPilot on the job listing itself.
+
+## 2.1.8 reliability and security updates
+
+- Android now refuses to open a shared content URI as text when the content provider does not explicitly report a supported text MIME type; the generic intent MIME type is not used as a fallback for unknown URI content.
+- AI-match and public-ATS HTTP requests do not follow redirects, preventing the encrypted backend bearer token from being forwarded to a redirected host.
+- AI-match and public-ATS response bodies are byte-bounded before JSON parsing to avoid unbounded memory use.
+- Duplicate public ATS lookups for the same job/URL are suppressed, and a response is discarded if the verified route or lookup URL changed while the request was running.
+- Discover, Applications and Resume empty states now use centered icon, heading, concise guidance and a clear next action.
 
 ## Official public ATS job details
 
