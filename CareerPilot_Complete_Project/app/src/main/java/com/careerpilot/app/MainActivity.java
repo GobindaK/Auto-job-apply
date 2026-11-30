@@ -407,8 +407,7 @@ public class MainActivity extends Activity {
         if (job == null) return;
         String description = job.optString("description", job.optString("skills", "")).trim();
         if (description.length() < 80) return;
-        String key = jobIdentityKey(job);
-        if (key.isEmpty()) key = "fallback:" + job.optString("company", "") + "|" + job.optString("title", "");
+        String key = tailoringJobKey(job);
         JSONObject previous = unique.get(key);
         if (previous == null || description.length()
             > previous.optString("description", previous.optString("skills", "")).trim().length()) {
@@ -433,12 +432,12 @@ public class MainActivity extends Activity {
     private void createTailoredResume(JSONObject job) {
         final String sourcePath = resumePath;
         final String sourceFingerprint = resumeFileFingerprint();
-        final String jobKey = jobIdentityKey(job);
+        final String jobKey = tailoringJobKey(job);
         final String title = job.optString("title", "Job opening").trim();
         final String company = job.optString("company", "").trim();
         final String description = job.optString("description", job.optString("skills", "")).trim();
-        final String descriptionFingerprint = ApplicationDraftBuilder.fingerprint(
-            "job-description", Collections.singletonMap("description", description), "");
+        final String resumeTextSnapshot = resumeText;
+        final String jobFingerprint = tailoringJobFingerprint(job);
         if (sourcePath.isEmpty() || sourceFingerprint.isEmpty()) {
             toast("The saved PDF is unavailable. Import your resume again.");
             return;
@@ -468,7 +467,7 @@ public class MainActivity extends Activity {
                 }
 
                 TailoredResumePlanner.Plan plan = TailoredResumePlanner.create(
-                    title, company, description, resumeText);
+                    title, company, description, resumeTextSnapshot);
                 outputTemp = File.createTempFile("tailor-output-", ".pdf", directory);
                 TailoredResumePdfBuilder.create(sourceTemp, outputTemp, plan);
 
@@ -484,7 +483,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (!sourcePath.equals(resumePath)
                         || !sourceFingerprint.equals(resumeFileFingerprint())
-                        || !jobSnapshotStillCurrent(jobKey, descriptionFingerprint)) {
+                        || !jobSnapshotStillCurrent(jobKey, jobFingerprint)) {
                         completedTarget.delete();
                         setStatus("Resume or job details changed during export. Create the copy again.", 0xffb42318);
                         toast("The source changed while the PDF was being prepared. No copy was saved.");
@@ -498,7 +497,7 @@ public class MainActivity extends Activity {
                         .putString("tailoredResumeJobTitle", title)
                         .putString("tailoredResumeCompany", company)
                         .putString("tailoredResumeJobKey", jobKey)
-                        .putString("tailoredResumeJobDescriptionFingerprint", descriptionFingerprint)
+                        .putString("tailoredResumeJobFingerprint", jobFingerprint)
                         .putString("tailoredResumeSourceFingerprint", sourceFingerprint)
                         .putLong("tailoredResumeCreatedAt", System.currentTimeMillis())
                         .commit();
@@ -528,21 +527,29 @@ public class MainActivity extends Activity {
         });
     }
 
-    private boolean jobSnapshotStillCurrent(String jobKey, String descriptionFingerprint) {
+    private boolean jobSnapshotStillCurrent(String jobKey, String jobFingerprint) {
         if (jobKey == null || jobKey.isEmpty()) return false;
         for (JSONObject job : saved) {
-            if (jobKey.equals(jobIdentityKey(job)) && descriptionFingerprint.equals(jobDescriptionFingerprint(job))) return true;
+            if (jobKey.equals(tailoringJobKey(job)) && jobFingerprint.equals(tailoringJobFingerprint(job))) return true;
         }
         for (JSONObject job : results) {
-            if (jobKey.equals(jobIdentityKey(job)) && descriptionFingerprint.equals(jobDescriptionFingerprint(job))) return true;
+            if (jobKey.equals(tailoringJobKey(job)) && jobFingerprint.equals(tailoringJobFingerprint(job))) return true;
         }
         return false;
     }
 
-    private String jobDescriptionFingerprint(JSONObject job) {
-        String description = job.optString("description", job.optString("skills", "")).trim();
-        return ApplicationDraftBuilder.fingerprint(
-            "job-description", Collections.singletonMap("description", description), "");
+    private String tailoringJobKey(JSONObject job) {
+        String key = jobIdentityKey(job);
+        if (!key.isEmpty()) return key;
+        return "fallback:" + job.optString("company", "") + "|" + job.optString("title", "");
+    }
+
+    private String tailoringJobFingerprint(JSONObject job) {
+        LinkedHashMap<String,String> values = new LinkedHashMap<>();
+        values.put("title", job.optString("title", ""));
+        values.put("company", job.optString("company", ""));
+        values.put("description", job.optString("description", job.optString("skills", "")));
+        return ApplicationDraftBuilder.fingerprint(tailoringJobKey(job), values, "");
     }
 
     private String safeFilePart(String value) {
@@ -581,7 +588,7 @@ public class MainActivity extends Activity {
             .remove("tailoredResumeJobTitle")
             .remove("tailoredResumeCompany")
             .remove("tailoredResumeJobKey")
-            .remove("tailoredResumeJobDescriptionFingerprint")
+            .remove("tailoredResumeJobFingerprint")
             .remove("tailoredResumeSourceFingerprint")
             .remove("tailoredResumeCreatedAt")
             .commit();
