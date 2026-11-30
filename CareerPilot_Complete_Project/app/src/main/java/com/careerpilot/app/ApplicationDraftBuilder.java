@@ -20,6 +20,13 @@ public final class ApplicationDraftBuilder {
         put(result, "jobDescriptionFingerprint", job, "jobDescriptionFingerprint");
         put(result, "originalListingUrl", job, "originalListingUrl");
         put(result, "applicationUrl", job, "applicationUrl");
+        if (result.get("applicationUrl").isEmpty() && job != null
+            && "UNVERIFIED".equals(job.get("candidateApplicationStatus"))) {
+            String candidateUrl = job.get("candidateApplicationUrl");
+            if (SharedApplicationLinkParser.isSafeExternalHttpsUrl(candidateUrl)) {
+                result.put("applicationUrl", candidateUrl.trim());
+            }
+        }
         put(result, "fullName", profile, "fullName");
         put(result, "email", profile, "email");
         put(result, "phone", profile, "phone");
