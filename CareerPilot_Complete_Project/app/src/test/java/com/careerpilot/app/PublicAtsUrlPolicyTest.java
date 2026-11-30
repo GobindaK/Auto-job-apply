@@ -14,10 +14,21 @@ public class PublicAtsUrlPolicyTest {
         assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/shortid"));
     }
 
+    @Test public void acceptsAshbyPostingAndApplicationUrls() {
+        String id = "12345678-1234-1234-1234-123456789abc";
+        assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/" + id));
+        assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/" + id + "/"));
+        assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/" + id + "/application"));
+        assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/" + id + "/apply?source=share"));
+    }
+
     @Test public void rejectsLinkedInNaukriAndUnknownHosts() {
         assertFalse(PublicAtsUrlPolicy.isSupported("https://www.linkedin.com/jobs/view/123"));
         assertFalse(PublicAtsUrlPolicy.isSupported("https://www.naukri.com/job-listings-test-123"));
         assertFalse(PublicAtsUrlPolicy.isSupported("https://example.com/acme/jobs/123"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/not-a-uuid"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/12345678-1234-1234-1234-123456789abc/admin"));
     }
 
     @Test public void rejectsUnsafeOrMalformedUrls() {
