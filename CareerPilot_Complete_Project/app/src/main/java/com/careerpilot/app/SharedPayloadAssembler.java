@@ -38,8 +38,19 @@ final class SharedPayloadAssembler {
             append(result, seen, processText);
         }
 
-        append(result, seen, subject);
+        if (SEND.equals(action) || SEND_MULTIPLE.equals(action)) {
+            append(result, seen, subject);
+        }
         return result.toString();
+    }
+
+    static boolean isSupportedTextMime(String value) {
+        if (value == null) return false;
+        int separator = value.indexOf(';');
+        String mime = (separator < 0 ? value : value.substring(0, separator))
+            .trim().toLowerCase(java.util.Locale.ROOT);
+        return "text/plain".equals(mime) || "text/html".equals(mime)
+            || "text/uri-list".equals(mime);
     }
 
     private static void append(StringBuilder target, Set<String> seen, String value) {
