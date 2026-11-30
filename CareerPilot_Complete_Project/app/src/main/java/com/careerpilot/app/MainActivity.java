@@ -1747,10 +1747,16 @@ public class MainActivity extends Activity {
      */
     private void consumeIncomingShare(Intent intent){
         if(intent==null||!SharedPayloadAssembler.supportsAction(intent.getAction()))return;
-        handleIncomingShare(intent);
-        Intent neutral=new Intent(this,MainActivity.class);
-        neutral.setAction(Intent.ACTION_MAIN);
-        setIntent(neutral);
+        try{
+            handleIncomingShare(intent);
+        }catch(RuntimeException shareError){
+            toast("Could not read the shared job content. Try sharing the job link or text again.");
+        }finally{
+            // Clear even malformed or partially readable external intents so they cannot replay.
+            Intent neutral=new Intent(this,MainActivity.class);
+            neutral.setAction(Intent.ACTION_MAIN);
+            setIntent(neutral);
+        }
     }
 
     void handleIncomingShare(Intent intent){
@@ -1854,21 +1860,23 @@ public class MainActivity extends Activity {
             }catch(Exception ignored){}
         }
 
-        ClipData clip=intent.getClipData();
-        if(clip==null)return;
-        int itemCount=Math.min(clip.getItemCount(),SharedPayloadAssembler.MAX_CLIP_ITEMS);
-        for(int i=0;i<itemCount&&remainingChars[0]>0&&parts.size()<SharedPayloadAssembler.MAX_PARTS;i++){
-            ClipData.Item item=clip.getItemAt(i);
-            if(item==null)continue;
-            CharSequence text=item.getText();
-            if(text!=null)appendCollectedPart(parts,text.toString(),seenParts,remainingChars);
-            String html=item.getHtmlText();
-            if(html!=null)appendCollectedPart(parts,html,seenParts,remainingChars);
-            Uri uri=item.getUri();
-            if(uri!=null&&streamsRead[0]<SharedPayloadAssembler.MAX_STREAMS&&remainingChars[0]>0){
-                appendSharedUri(uri,intentMime,parts,seenUris,seenParts,streamsRead,remainingChars);
+        try{
+            ClipData clip=intent.getClipData();
+            if(clip==null)return;
+            int itemCount=Math.min(clip.getItemCount(),SharedPayloadAssembler.MAX_CLIP_ITEMS);
+            for(int i=0;i<itemCount&&remainingChars[0]>0&&parts.size()<SharedPayloadAssembler.MAX_PARTS;i++){
+                ClipData.Item item=clip.getItemAt(i);
+                if(item==null)continue;
+                CharSequence text=item.getText();
+                if(text!=null)appendCollectedPart(parts,text.toString(),seenParts,remainingChars);
+                String html=item.getHtmlText();
+                if(html!=null)appendCollectedPart(parts,html,seenParts,remainingChars);
+                Uri uri=item.getUri();
+                if(uri!=null&&streamsRead[0]<SharedPayloadAssembler.MAX_STREAMS&&remainingChars[0]>0){
+                    appendSharedUri(uri,intentMime,parts,seenUris,seenParts,streamsRead,remainingChars);
+                }
             }
-        }
+        }catch(RuntimeException ignored){}
     }
 
     private void appendSharedUri(Uri uri,String intentMime,List<String> parts,Set<String> seenUris,
