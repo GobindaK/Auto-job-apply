@@ -48,7 +48,9 @@ public final class ApplicationRoutePolicy {
             if (uri.getRawQuery() != null || uri.getRawFragment() != null) return false;
             String path = uri.getRawPath();
             if (path != null) {
-                for (String segment : path.split("/")) {
+                String decodedPath = java.net.URLDecoder.decode(path, "UTF-8");
+                if (decodedPath.indexOf('\\\\') >= 0) return false;
+                for (String segment : decodedPath.split("/")) {
                     if (".".equals(segment) || "..".equals(segment)) return false;
                 }
             }
