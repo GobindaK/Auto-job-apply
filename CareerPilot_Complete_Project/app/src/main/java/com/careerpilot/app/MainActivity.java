@@ -250,9 +250,8 @@ public class MainActivity extends Activity {
         }
         String applicationError=j.optString("applicationError","");
         if(!applicationError.isEmpty())card.addView(txt("Route error · "+applicationError,11,false));
-        card.addView(btn(j.optJSONObject("applicationDraft")==null?"Prepare application":"Review application draft",()->prepareApplication(j)));
-        if(j.optJSONObject("applicationDraft")!=null)
-            card.addView(btn("Open application route",()->openApplicationListing(j)));
+        if(!canSave)
+            card.addView(btn(j.optJSONObject("applicationDraft")==null?"Prepare application draft":"Review application draft",()->prepareApplication(j)));
         LinearLayout row=new LinearLayout(this);row.setOrientation(0);
         LinearLayout.LayoutParams openParams=new LinearLayout.LayoutParams(0,-2,1);openParams.rightMargin=dp(4);
         LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(0,-2,1);actionParams.leftMargin=dp(4);actionParams.rightMargin=dp(4);
@@ -266,13 +265,31 @@ public class MainActivity extends Activity {
         TextView more=txt("More",12,true);more.setTextColor(BRAND);more.setGravity(android.view.Gravity.CENTER);
         more.setMinHeight(dp(48));more.setFocusable(true);more.setClickable(true);
         more.setContentDescription("More job actions");
-        more.setOnClickListener(v->new AlertDialog.Builder(this).setItems(
-            new String[]{"Edit details","Remove job"},
-            (dialog,which)->{if(which==0)editImportedJob(j);else confirmRemoveJob(j,canSave);}
-        ).show());
+        more.setOnClickListener(v->showJobActionsMenu(j,canSave));
         row.addView(more,moreParams);
         card.addView(row);
     }
+    private void showJobActionsMenu(JSONObject job, boolean fromDiscover) {
+        ArrayList<String> labels = new ArrayList<>();
+        ArrayList<Runnable> actions = new ArrayList<>();
+        labels.add("Edit details");
+        actions.add(() -> editImportedJob(job));
+        if (fromDiscover) {
+            labels.add(job.optJSONObject("applicationDraft") == null
+                ? "Prepare application draft" : "Review application draft");
+            actions.add(() -> prepareApplication(job));
+        }
+        if (job.optJSONObject("applicationDraft") != null) {
+            labels.add("Open application route");
+            actions.add(() -> openApplicationListing(job));
+        }
+        labels.add("Remove job");
+        actions.add(() -> confirmRemoveJob(job, fromDiscover));
+        new AlertDialog.Builder(this)
+            .setItems(labels.toArray(new String[0]), (dialog, which) -> actions.get(which).run())
+            .show();
+    }
+
     void confirmRemoveJob(JSONObject job,boolean fromDiscover){
         new AlertDialog.Builder(this).setTitle("Remove this job?")
             .setMessage(fromDiscover?"This removes the job from your imported Discover shortlist.":"This removes the job from your Applications list.")
@@ -575,8 +592,42 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Edit imported job").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save details",(dialog,which)->{
             String desc=description.getText().toString().trim();
             if(desc.isEmpty()){toast("Paste the job description before matching.");return;}
-            try{job.put("title",title.getText().toString().trim().isEmpty()?"Job opening":title.getText().toString().trim());job.put("company",company.getText().toString().trim());job.put("location",location.getText().toString().trim());job.put("description",desc);job.put("skills",desc);invalidateApplicationDraft(job);if(results.contains(job))persistImportedJobs();else persist();show(currentTab);toast("Job details saved. Any existing application draft needs review.");}catch(Exception e){toast("Could not save job details.");}
+            try{
+                String previousKey=jobIdentityKey(job);
+                job.put("title",title.getText().toString().trim().isEmpty()?"Job opening":title.getText().toString().trim());
+                job.put("company",company.getText().toString().trim());
+                job.put("location",location.getText().toString().trim());
+                job.put("description",desc);
+                job.put("skills",desc);
+                invalidateApplicationDraft(job);
+                syncEditedJobCopies(job,previousKey);
+                persist();
+                persistImportedJobs();
+                show(currentTab);
+                toast("Job details saved. Matching saved copies and drafts were updated for review.");
+            }catch(Exception e){toast("Could not save job details.");}
         }).show();
+    }
+
+    private void syncEditedJobCopies(JSONObject source, String previousIdentityKey) {
+        if (source == null || previousIdentityKey == null || previousIdentityKey.isEmpty()) return;
+        syncEditedJobCopiesIn(saved, source, previousIdentityKey);
+        syncEditedJobCopiesIn(results, source, previousIdentityKey);
+    }
+
+    private void syncEditedJobCopiesIn(List<JSONObject> collection, JSONObject source,
+                                       String previousIdentityKey) {
+        for (JSONObject existing : collection) {
+            if (existing == source || !previousIdentityKey.equals(jobIdentityKey(existing))) continue;
+            try {
+                existing.put("title", source.optString("title", ""));
+                existing.put("company", source.optString("company", ""));
+                existing.put("location", source.optString("location", ""));
+                existing.put("description", source.optString("description", ""));
+                existing.put("skills", source.optString("skills", ""));
+                invalidateApplicationDraft(existing);
+            } catch (Exception ignored) { }
+        }
     }
 
     private boolean mergeSharedPreview(JSONObject existing, JobShareParser.ParsedJob parsed) {
