@@ -49,7 +49,7 @@ public final class ApplicationRoutePolicy {
             String path = uri.getRawPath();
             if (path != null) {
                 String decodedPath = java.net.URLDecoder.decode(path, "UTF-8");
-                if (decodedPath.indexOf('\\\\') >= 0) return false;
+                if (decodedPath.indexOf('\\') >= 0) return false;
                 for (String segment : decodedPath.split("/")) {
                     if (".".equals(segment) || "..".equals(segment)) return false;
                 }
