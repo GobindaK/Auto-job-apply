@@ -159,7 +159,7 @@ class PublicAtsJobResolverTest {
         assertNull(PublicAtsJobResolver.targetFor("https://jobs.lever.co/acme/../12345678"));
         assertNull(PublicAtsJobResolver.targetFor("https://jobs.lever.co/acme/not-valid!"));
         assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme/not-a-uuid"));
-        assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme/12345678-1234-1234-9234-123456789abc"));
+        assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme/12345678-1234-0234-9234-123456789abc"));
         assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme/12345678-1234-4234-1234-123456789abc"));
         assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme/12345678-1234-4234-9234-123456789abc/admin"));
         assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme%2Fother/12345678-1234-4234-9234-123456789abc"));
