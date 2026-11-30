@@ -37,6 +37,32 @@ public final class ApplicationRoutePolicy {
         }
     }
 
+    /**
+     * Backend base URLs are stricter than ordinary listing links: query strings and
+     * fragments would be appended to the API path and can silently misroute requests.
+     */
+    public static boolean isSafeBackendBaseUrl(String value) {
+        if (!isSafeHttpsUrl(value)) return false;
+        try {
+            URI uri = new URI(value.trim());
+            if (uri.getRawQuery() != null || uri.getRawFragment() != null) return false;
+            String path = uri.getRawPath();
+            if (path != null) {
+                for (String segment : path.split("/")) {
+                    if (".".equals(segment) || "..".equals(segment)) return false;
+                }
+            }
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    /** Canonical base used when composing the matching endpoint and its fingerprint. */
+    public static String normalizeBackendBaseUrl(String value) {
+        return value == null ? "" : value.trim().replaceAll("/+$", "");
+    }
+
     /** A safe URL alone is insufficient: the user must explicitly verify the employer route. */
     public static boolean mayUseEmployerRoute(String value, boolean userVerified) {
         return userVerified && isSafeHttpsUrl(value);
