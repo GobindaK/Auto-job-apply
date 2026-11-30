@@ -28,7 +28,7 @@ public class ApplicationRoutePolicyTest {
         assertTrue(ApplicationRoutePolicy.isSafeHttpsUrl("https://jobs.lever.co/acme/123"));
         assertTrue(ApplicationRoutePolicy.isSafeHttpsUrl("https://acme.wd5.myworkdayjobs.com/careers"));
     }
-}
+
 
     @Test public void acceptsPublicHttpsBackendOriginsAndPathPrefixes() {
         assertTrue(ApplicationRoutePolicy.isSafeBackendBaseUrl("https://api.careerpilot.example.com"));
@@ -48,3 +48,4 @@ public class ApplicationRoutePolicyTest {
             ApplicationRoutePolicy.normalizeBackendBaseUrl("  https://api.example.com/careerpilot///  "));
         assertEquals("", ApplicationRoutePolicy.normalizeBackendBaseUrl(null));
     }
+}
