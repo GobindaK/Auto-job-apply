@@ -19,8 +19,9 @@ The Android app continues to call:
 
 - `GET /api/v1/health`
 - `POST /api/v1/match`
+- `POST /api/v1/jobs/resolve` (authenticated; resolves only direct published Greenhouse and Lever job URLs through their official public APIs)
 
-The request and response records remain unchanged. `CAREERPILOT_APP_TOKEN` remains the only required runtime secret. No OpenAI or Gemini API key is needed.
+The matching request and response records remain unchanged. Job resolution accepts only `https://boards.greenhouse.io/{board}/jobs/{id}` and `https://jobs[.eu].lever.co/{site}/{postingId}` URLs. It never fetches LinkedIn/Naukri pages or arbitrary hosts, follows no redirects, caps provider responses, and returns public job details plus Greenhouse question metadata. Any Lever Apply URL returned by the API is only an unverified candidate; CareerPilot never submits an application. `CAREERPILOT_APP_TOKEN` remains the only required runtime secret. No OpenAI or Gemini API key is needed.
 
 ## Local development
 
@@ -36,6 +37,6 @@ Keep the existing Docker runtime and existing `CAREERPILOT_APP_TOKEN` environmen
 
 ## Privacy
 
-Resume text is processed in the backend and the local ONNX model. The matching path does not transmit resume or job text to OpenAI, Gemini, or a third-party inference API. Do not log full resume or job-description text.
+Resume text is processed in the backend and the local ONNX model. The matching path does not transmit resume or job text to OpenAI, Gemini, or a third-party inference API. Public ATS resolution sends only the user-verified job URL to Greenhouse or Lever; it does not send resume or profile data. Do not log full resume or job-description text.
 
 The Android job-focused resume export is separate from this API: it creates a local evidence-index page and encrypted PDF copy on the device. That export does not call the backend or transmit resume text. The existing `/api/v1/match` endpoint is used only after the Android app shows its explicit matching-consent prompt.
