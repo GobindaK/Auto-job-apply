@@ -40,6 +40,7 @@ public class ApplicationRoutePolicyTest {
         assertFalse(ApplicationRoutePolicy.isSafeBackendBaseUrl("https://api.example.com#fragment"));
         assertFalse(ApplicationRoutePolicy.isSafeBackendBaseUrl("https://api.example.com/../other"));
         assertFalse(ApplicationRoutePolicy.isSafeBackendBaseUrl("https://api.example.com/%2e%2e%2fother"));
+        assertFalse(ApplicationRoutePolicy.isSafeBackendBaseUrl("https://api.example.com/%5c..%5cother"));
         assertFalse(ApplicationRoutePolicy.isSafeBackendBaseUrl("http://api.example.com"));
         assertFalse(ApplicationRoutePolicy.isSafeBackendBaseUrl("https://user:pass@api.example.com"));
     }
