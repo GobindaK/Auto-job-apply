@@ -108,8 +108,29 @@ public class MainActivity extends Activity {
         resumePath=prefs.getString("resumePath","");
         resumeText=prefs.getString("resumeText","");
         resumeName=prefs.getString("resumeName",resumePath.isEmpty()?"":new File(resumePath).getName());
-        load();loadImportedJobs();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();consumeIncomingShare(getIntent());
+        load();loadImportedJobs();recoverInterruptedPublicAtsLookups();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();consumeIncomingShare(getIntent());
     }
+    private void recoverInterruptedPublicAtsLookups() {
+        boolean changed = false;
+        for (JSONObject job : saved) changed |= recoverInterruptedPublicAtsLookup(job);
+        for (JSONObject job : results) changed |= recoverInterruptedPublicAtsLookup(job);
+        if (changed) {
+            persist();
+            persistImportedJobs();
+        }
+    }
+
+    private boolean recoverInterruptedPublicAtsLookup(JSONObject job) {
+        if (job == null || !"FETCHING".equals(job.optString("jobResolutionStatus", ""))) return false;
+        try {
+            job.put("jobResolutionStatus", "interrupted");
+            job.put("jobResolutionMessage", "The public ATS lookup did not finish. Reopen the application draft and explicitly allow the lookup again to retry.");
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     void render(){
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(SURFACE);
         ViewCompat.setOnApplyWindowInsetsListener(root,(view,insets)->{
