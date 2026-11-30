@@ -1026,6 +1026,7 @@ public class MainActivity extends Activity {
                 existing.put("location", source.optString("location", ""));
                 existing.put("description", source.optString("description", ""));
                 existing.put("skills", source.optString("skills", ""));
+                copyPublicAtsMetadata(source, existing);
                 invalidateApplicationDraft(existing);
                 invalidateAiMatch(existing);
             } catch (Exception ignored) { }
@@ -1243,18 +1244,54 @@ public class MainActivity extends Activity {
         routeVerification.setChecked(ApplicationRoutePolicy.mayUseEmployerRoute(
             initialEmployerUrl, "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource"))));
         EditText employerUrlEditor = editors.get("applicationUrl");
+        CheckBox publicAtsLookupConsent = new CheckBox(this);
+        publicAtsLookupConsent.setText("Allow public Greenhouse / Lever job-detail lookup for this verified URL");
+        publicAtsLookupConsent.setTextSize(12);
+        publicAtsLookupConsent.setTextColor(INK);
+        publicAtsLookupConsent.setChecked(false);
+        publicAtsLookupConsent.setEnabled(false);
+        Runnable updatePublicAtsConsent = () -> {
+            String currentUrl = employerUrlEditor == null ? "" : employerUrlEditor.getText().toString().trim();
+            boolean enabled = routeVerification.isChecked() && PublicAtsUrlPolicy.isSupported(currentUrl);
+            publicAtsLookupConsent.setEnabled(enabled);
+            if (!enabled) publicAtsLookupConsent.setChecked(false);
+        };
+        routeVerification.setOnCheckedChangeListener((button, checked) -> updatePublicAtsConsent.run());
         if (employerUrlEditor != null) {
             employerUrlEditor.addTextChangedListener(new android.text.TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
                 @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                     if (!s.toString().trim().equals(initialEmployerUrl)) routeVerification.setChecked(false);
+                    updatePublicAtsConsent.run();
                 }
                 @Override public void afterTextChanged(android.text.Editable s) { }
             });
         }
+        updatePublicAtsConsent.run();
         panel.addView(routeVerification);
         panel.addView(txt("If you do not confirm this URL, CareerPilot keeps the original job listing as the application route.",
             11, false));
+        panel.addView(txt("Public ATS lookup uses only the verified job URL and your configured CareerPilot backend. Your resume and profile are not sent for this lookup. Only published Greenhouse and Lever postings are supported.",
+            11, false));
+        panel.addView(publicAtsLookupConsent);
+        int atsQuestionCount = job.optInt("atsQuestionCount", 0);
+        if (atsQuestionCount > 0) {
+            panel.addView(txt("The Greenhouse public API lists " + atsQuestionCount
+                + " employer-defined questions. CareerPilot will not invent answers; review them on the employer site.", 12, false));
+        }
+        String atsApplyCandidate = job.optString("atsApplyUrlCandidate", "").trim();
+        if ("UNVERIFIED".equals(job.optString("atsApplyUrlStatus", ""))
+            && SharedApplicationLinkParser.isSafeExternalHttpsUrl(atsApplyCandidate)) {
+            panel.addView(txt("Possible application URL returned by the public ATS API · NOT VERIFIED", 12, true));
+            panel.addView(txt(atsApplyCandidate, 12, false));
+            panel.addView(btn("Open unverified ATS application URL", () ->
+                openUnverifiedApplicationCandidate(atsApplyCandidate)));
+        }
+        String resolutionStatus = job.optString("jobResolutionStatus", "");
+        if (!resolutionStatus.isEmpty()) {
+            panel.addView(txt("Public ATS lookup · " + resolutionStatus.toUpperCase(Locale.ROOT)
+                + " · " + job.optString("jobResolutionMessage", ""), 12, false));
+        }
 
         EditText letter = multilineField("Cover letter", 5);
         letter.setText(reusePrevious
@@ -1266,15 +1303,18 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Review application draft").setView(scroll)
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Save draft", (dialog, which) ->
-                saveApplicationDraft(job, fields, editors, letter, false, hasResume, routeVerification.isChecked()))
+                saveApplicationDraft(job, fields, editors, letter, false, hasResume,
+                    routeVerification.isChecked(), publicAtsLookupConsent.isChecked()))
             .setPositiveButton("Save & open route", (dialog, which) ->
-                saveApplicationDraft(job, fields, editors, letter, true, hasResume, routeVerification.isChecked()))
+                saveApplicationDraft(job, fields, editors, letter, true, hasResume,
+                    routeVerification.isChecked(), publicAtsLookupConsent.isChecked()))
             .show();
     }
 
     private void saveApplicationDraft(JSONObject job, Map<String,String> baseFields,
                                       Map<String,EditText> editors, EditText letter,
-                                      boolean openAfter, boolean hasResume, boolean employerRouteVerified) {
+                                      boolean openAfter, boolean hasResume, boolean employerRouteVerified,
+                                      boolean publicAtsLookupConsent) {
         try {
             LinkedHashMap<String,String> finalFields = new LinkedHashMap<>(baseFields);
             for (Map.Entry<String,EditText> entry : editors.entrySet()) {
@@ -1346,9 +1386,233 @@ public class MainActivity extends Activity {
             toast(missing.isEmpty()
                 ? "Application draft saved for review. No application was submitted."
                 : "Draft saved. Complete these details before applying: " + join(missing));
+            if (employerRouteVerified && publicAtsLookupConsent
+                && PublicAtsUrlPolicy.isSupported(employerUrl)) {
+                resolvePublicAtsDetails(savedJob, employerUrl);
+            }
             if (openAfter) openApplicationListing(savedJob);
         } catch (Exception error) {
             toast("Could not save the application draft. Your existing job record was kept.");
+        }
+    }
+
+    private void resolvePublicAtsDetails(JSONObject job, String verifiedUrl) {
+        if (job == null || !PublicAtsUrlPolicy.isSupported(verifiedUrl)
+            || !ApplicationRoutePolicy.mayUseEmployerRoute(verifiedUrl, true)) return;
+        String base = ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl", ""));
+        if (!ApplicationRoutePolicy.isSafeBackendBaseUrl(base)) {
+            toast("Configure a valid HTTPS CareerPilot backend in Profile before public ATS lookup.");
+            show("Profile");
+            return;
+        }
+        String accessToken = aiToken == null ? "" : aiToken;
+        if (accessToken.length() < 32) {
+            toast("Set your CareerPilot backend access token in Profile before public ATS lookup.");
+            show("Profile");
+            return;
+        }
+        final String requestUrl = verifiedUrl.trim();
+        final String requestBase = base;
+        final String requestToken = accessToken;
+        try {
+            job.put("jobResolutionStatus", "FETCHING");
+            job.put("jobResolutionMessage", "Requesting published job details from the official ATS public API.");
+            job.put("jobResolutionUrl", requestUrl);
+            persist();
+            persistImportedJobs();
+            setStatus("Fetching public job details…", BRAND);
+            worker.execute(() -> {
+                HttpURLConnection connection = null;
+                try {
+                    URL endpoint = new URL(requestBase + "/api/v1/jobs/resolve");
+                    connection = (HttpURLConnection) endpoint.openConnection();
+                    connection.setRequestMethod("POST");
+                    connection.setConnectTimeout(8000);
+                    connection.setReadTimeout(12000);
+                    connection.setDoOutput(true);
+                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    connection.setRequestProperty("Accept", "application/json");
+                    connection.setRequestProperty("Authorization", "Bearer " + requestToken);
+                    byte[] payload = new JSONObject().put("url", requestUrl).toString()
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    try (OutputStream output = connection.getOutputStream()) { output.write(payload); }
+                    int code = connection.getResponseCode();
+                    if (code < 200 || code >= 300) {
+                        throw new IOException(publicAtsHttpError(code));
+                    }
+                    StringBuilder body = new StringBuilder();
+                    try (InputStream input = connection.getInputStream();
+                         BufferedReader reader = new BufferedReader(new InputStreamReader(input,
+                             java.nio.charset.StandardCharsets.UTF_8))) {
+                        char[] buffer = new char[4096];
+                        int count;
+                        while ((count = reader.read(buffer)) >= 0) {
+                            if (body.length() + count > 262144) {
+                                throw new IOException("Public ATS response exceeded the app size limit.");
+                            }
+                            body.append(buffer, 0, count);
+                        }
+                    }
+                    JSONObject response = new JSONObject(body.toString());
+                    runOnUiThread(() -> finishPublicAtsDetails(job, requestUrl, requestBase,
+                        requestToken, response, ""));
+                } catch (Exception error) {
+                    String message = error instanceof IOException
+                        ? error.getMessage() : "Could not reach the public ATS resolver. Retry later.";
+                    if (message == null || message.isEmpty()) message = "Could not retrieve public ATS details. Retry later.";
+                    final String safeMessage = message;
+                    runOnUiThread(() -> finishPublicAtsDetails(job, requestUrl, requestBase,
+                        requestToken, null, safeMessage));
+                } finally {
+                    if (connection != null) connection.disconnect();
+                }
+            });
+        } catch (Exception error) {
+            job.put("jobResolutionStatus", "unavailable");
+            job.put("jobResolutionMessage", "Could not queue the public ATS lookup.");
+            persist();
+            persistImportedJobs();
+            toast("Could not start the public ATS lookup. You can retry by saving the verified route again.");
+        }
+    }
+
+    private String publicAtsHttpError(int code) {
+        if (code == 401) return "CareerPilot backend rejected the access token. Update it in Profile.";
+        if (code == 503) return "CareerPilot backend token is not configured. Check the Render environment.";
+        if (code == 404) return "The public ATS posting is no longer available.";
+        if (code == 429) return "The public ATS rate limit was reached. Retry later.";
+        return "The public ATS resolver is temporarily unavailable (HTTP " + code + ").";
+    }
+
+    private void finishPublicAtsDetails(JSONObject job, String requestedUrl, String requestBase,
+                                        String requestToken, JSONObject response, String error) {
+        if (!requestToken.equals(aiToken)
+            || !requestBase.equals(ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl", "")))) {
+            toast("Public ATS result was discarded because the backend configuration changed.");
+            return;
+        }
+        if (job == null || (!saved.contains(job) && !results.contains(job))) {
+            toast("The job was removed before public ATS lookup completed. No details were saved.");
+            return;
+        }
+        if (!requestedUrl.equals(job.optString("applicationUrl", "").trim())
+            || !"USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource"))) {
+            job.put("jobResolutionStatus", "REVIEW_REQUIRED");
+            job.put("jobResolutionMessage", "The verified employer route changed during lookup. Review it before retrying.");
+            persist();
+            persistImportedJobs();
+            toast("Employer route changed. The public ATS result was not applied.");
+            return;
+        }
+        if (error != null && !error.isEmpty()) {
+            job.put("jobResolutionStatus", "unavailable");
+            job.put("jobResolutionMessage", error);
+            persist();
+            persistImportedJobs();
+            setStatus(error, 0xffb45309);
+            toast(error);
+            show(currentTab);
+            return;
+        }
+        if (response == null || !requestedUrl.equals(response.optString("originalUrl", ""))) {
+            job.put("jobResolutionStatus", "unavailable");
+            job.put("jobResolutionMessage", "The resolver response did not match the verified URL.");
+            persist();
+            persistImportedJobs();
+            toast("Public ATS response did not match the verified job URL.");
+            return;
+        }
+
+        String resolutionStatus = response.optString("status", "unavailable");
+        String provider = response.optString("provider", "");
+        String message = response.optString("message", "Public ATS lookup completed.");
+        if (!"complete".equals(resolutionStatus) && !"partial".equals(resolutionStatus)) {
+            job.put("jobResolutionStatus", resolutionStatus);
+            job.put("jobResolutionProvider", provider);
+            job.put("jobResolutionMessage", message);
+            job.put("jobResolutionAt", System.currentTimeMillis());
+            syncJobResolutionMetadata(job, jobIdentityKey(job));
+            persist();
+            persistImportedJobs();
+            toast(message);
+            show(currentTab);
+            return;
+        }
+
+        String previousKey = jobIdentityKey(job);
+        boolean changed = false;
+        String title = response.optString("title", "").trim();
+        if (!title.isEmpty() && (job.optString("title", "").trim().isEmpty()
+            || "Job opening".equalsIgnoreCase(job.optString("title", "").trim()))) {
+            job.put("title", title);
+            changed = true;
+        }
+        String company = response.optString("company", "").trim();
+        if (!company.isEmpty() && (job.optString("company", "").trim().isEmpty()
+            || "Company not provided".equalsIgnoreCase(job.optString("company", "").trim()))) {
+            job.put("company", company);
+            changed = true;
+        }
+        String location = response.optString("location", "").trim();
+        if (!location.isEmpty() && (job.optString("location", "").trim().isEmpty()
+            || "Not provided".equalsIgnoreCase(job.optString("location", "").trim()))) {
+            job.put("location", location);
+            changed = true;
+        }
+        String description = response.optString("description", "").trim();
+        String existingDescription = job.optString("description", "").trim();
+        if (!description.isEmpty() && description.length() > existingDescription.length()) {
+            job.put("description", description);
+            if (job.optString("skills", "").length() <= existingDescription.length()) {
+                job.put("skills", description);
+            }
+            changed = true;
+        }
+        String applyCandidate = response.optString("applyUrlCandidate", "").trim();
+        if (SharedApplicationLinkParser.isSafeExternalHttpsUrl(applyCandidate)
+            && !applyCandidate.equals(requestedUrl)) {
+            job.put("atsApplyUrlCandidate", applyCandidate);
+            job.put("atsApplyUrlStatus", "UNVERIFIED");
+        }
+        JSONArray questions = response.optJSONArray("questions");
+        job.put("atsQuestionCount", questions == null ? 0 : questions.length());
+        job.put("jobResolutionStatus", resolutionStatus);
+        job.put("jobResolutionProvider", provider);
+        job.put("jobResolutionMessage", message);
+        job.put("jobResolutionUrl", requestedUrl);
+        job.put("jobResolutionAt", System.currentTimeMillis());
+        if (changed) {
+            invalidateApplicationDraft(job);
+            invalidateAiMatch(job);
+            syncEditedJobCopies(job, previousKey);
+        } else {
+            syncJobResolutionMetadata(job, jobIdentityKey(job));
+        }
+        persist();
+        persistImportedJobs();
+        setStatus("Public ATS details " + resolutionStatus + " · " + provider, 0xff18794e);
+        toast(changed
+            ? "Public ATS details added. Review the updated job and run AI Match again."
+            : "Public ATS lookup completed. Existing job details were already as complete or more complete.");
+        show(currentTab);
+    }
+
+    private void copyPublicAtsMetadata(JSONObject source, JSONObject target) {
+        String[] keys = {"jobResolutionStatus", "jobResolutionProvider", "jobResolutionMessage",
+            "jobResolutionUrl", "jobResolutionAt", "atsQuestionCount", "atsApplyUrlCandidate", "atsApplyUrlStatus"};
+        for (String key : keys) {
+            if (source.has(key)) target.put(key, source.opt(key));
+            else target.remove(key);
+        }
+    }
+
+    private void syncJobResolutionMetadata(JSONObject source, String identityKey) {
+        if (source == null || identityKey == null || identityKey.isEmpty()) return;
+        for (JSONObject existing : saved) {
+            if (existing != source && identityKey.equals(jobIdentityKey(existing))) copyPublicAtsMetadata(source, existing);
+        }
+        for (JSONObject existing : results) {
+            if (existing != source && identityKey.equals(jobIdentityKey(existing))) copyPublicAtsMetadata(source, existing);
         }
     }
 
