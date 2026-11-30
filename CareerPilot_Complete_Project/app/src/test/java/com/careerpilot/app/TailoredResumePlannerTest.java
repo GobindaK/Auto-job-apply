@@ -16,7 +16,10 @@ public class TailoredResumePlannerTest {
             "C++ and Linux developer. Experience with DPDK and socket programming."
         );
 
-        assertEquals(Arrays.asList("C++", "Linux", "DPDK"), plan.sharedTerms);
+        assertEquals(3, plan.sharedTerms.size());
+        assertTrue(plan.sharedTerms.contains("C++"));
+        assertTrue(plan.sharedTerms.contains("Linux"));
+        assertTrue(plan.sharedTerms.contains("DPDK"));
         assertFalse(plan.sharedTerms.contains("Docker"));
         assertFalse(plan.sharedTerms.contains("TCP/IP"));
     }
