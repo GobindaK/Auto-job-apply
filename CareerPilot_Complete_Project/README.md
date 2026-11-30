@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current Android release: **2.1.9** (version code 22; Android and backend GitHub Actions verification passed).
+Current Android release: **2.2.0** (version code 23; Android and backend GitHub Actions verification passed).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
@@ -48,11 +48,13 @@ For predictable intake, use Android Share → CareerPilot on the job listing its
 
 ## Official public ATS job details
 
-After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API, Lever Postings API or Ashby's public Job Postings API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever/Ashby job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. A safe Apply link found in the shared payload is prefilled into the editable application-route field only as an unverified suggestion; the user must inspect and explicitly confirm it. Bounded Greenhouse question labels, field types and public choices are retained in the application draft as a preview only, with a server-side character budget; CareerPilot never generates answers or submits the form. Provider responses are checked against the requested posting ID, and ambiguous repeated path separators are rejected.
+After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API, Lever Postings API, Ashby's public Job Postings API or SmartRecruiters' public Posting API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever/Ashby/SmartRecruiters job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. A safe Apply link found in the shared payload is prefilled into the editable application-route field only as an unverified suggestion; the user must inspect and explicitly confirm it. Bounded Greenhouse question labels, field types and public choices are retained in the application draft as a preview only, with a server-side character budget; CareerPilot never generates answers or submits the form. Provider responses are checked against the requested posting ID, and ambiguous repeated path separators are rejected.
 
 - Greenhouse: [official Job Board API documentation](https://docs.greenhouse.io/job-board.html)
 - Lever: [official Postings API documentation](https://github.com/Lever/postings-api)
 - Ashby: [official public Job Postings API documentation](https://developers.ashbyhq.com/docs/public-job-posting-api). Ashby's endpoint returns a board-level list; CareerPilot uses it only after per-job user consent, matches the exact shared posting ID, bounds the response, and does not enumerate or import other roles. The public feed does not expose application-question schemas.
+
+- SmartRecruiters: [official Posting API overview](https://developers.smartrecruiters.com/docs/posting-api), [endpoints](https://developers.smartrecruiters.com/docs/endpoints) and [posting objects](https://developers.smartrecruiters.com/docs/objects). CareerPilot accepts only direct `jobs.smartrecruiters.com` or `careers.smartrecruiters.com` URLs containing a company identifier and numeric posting ID, then calls the fixed public `api.smartrecruiters.com/v1/companies/{company}/postings/{id}` endpoint without credentials. Only published public postings are requested; no API key or OAuth token is supplied, so internal postings are not requested. The response must match both the exact posting ID and company identifier. Only job-description, qualifications and additional-information sections are mapped. The public Posting API does not provide the employer's application screening-question schema; application submission remains user-directed.
 
 ## AI backend setup
 
