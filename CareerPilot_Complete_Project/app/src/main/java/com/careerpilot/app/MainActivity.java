@@ -719,15 +719,6 @@ public class MainActivity extends Activity {
         EditText aiUrl=field("AI backend HTTPS URL");
         aiUrl.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         aiUrl.setText(prefs.getString("aiBackendUrl",""));
-        CheckBox autoApply = new CheckBox(this);
-        autoApply.setText("Opt in for eligible jobs when an approved employer integration is available");
-        autoApply.setTextColor(INK);
-        autoApply.setTextSize(14);
-        autoApply.setPadding(0, dp(6), 0, dp(6));
-        autoApply.setChecked(prefs.getBoolean("autoApplyEnabled", false));
-        EditText autoApplyMinScore = field("Minimum recommended match score (70–100)");
-        autoApplyMinScore.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        autoApplyMinScore.setText(String.valueOf(prefs.getInt("autoApplyMinScore", 85)));
         name.setText(prefs.getString("candidateName",""));email.setText(prefs.getString("candidateEmail",""));email.setInputType(33);phone.setText(prefs.getString("candidatePhone",""));phone.setInputType(3);
         role.setText(prefs.getString("role",""));loc.setText(prefs.getString("location",""));
         exp.setText(prefs.getString("experience",""));exp.setInputType(8194);current.setText(prefs.getString("currentCtc",""));current.setInputType(8194);expected.setText(prefs.getString("expectedCtc",""));expected.setInputType(8194);
@@ -739,46 +730,61 @@ public class MainActivity extends Activity {
         addLabeledField("Target role",role);addLabeledField("Preferred location",loc);addLabeledField("Experience (years)",exp);
         addLabeledField("Current CTC (LPA)",current);addLabeledField("Expected CTC (LPA)",expected);addLabeledField("Notice period (days)",notice);
         addLabeledField("Skills",skills);
-        head("AI matching connection");
-        note("Set the HTTPS backend URL and access token. The backend runs CareerPilot's local MiniLM matching model; no OpenAI API key is needed. Your token is encrypted on this phone.");
+        head("Matching backend");
+        note("Connect your deployed HTTPS backend. It currently runs CareerPilot's local MiniLM model; no OpenAI key is used by this version. The access token is encrypted on this phone.");
         addLabeledField("Backend HTTPS URL",aiUrl);
-        head("Automatic application preference");
-        note("This opt-in is a saved future policy only. No approved employer submission integration is connected, so CareerPilot will not submit applications automatically. A future submission must still be separately authorized for the exact job and exact application data.");
-        content.addView(autoApply);
-        addLabeledField("Minimum recommended match score", autoApplyMinScore);
+        head("Application handoff");
+        note("CareerPilot prepares editable drafts and opens the original listing or an employer route you verify. You review and submit on the employer site; automatic submission is not available.");
         content.addView(btn(securePrefs != null && !aiToken.isEmpty() ? "Update backend access token" : "Set backend access token", this::promptForBackendToken));
         if (!aiToken.isEmpty()) content.addView(btn("Forget saved backend token", () -> {
             aiToken = "";
             if (securePrefs != null) securePrefs.edit().remove("backendAccessToken").apply();
-            toast("Saved backend token removed from this phone");
+            invalidateAllAiMatches();
+            toast("Saved backend token removed. Previous match results were cleared.");
             show("Profile");
         }));
         content.addView(primaryBtn("Save profile",()->{
-            int minimumAutoApplyScore;
-            try { minimumAutoApplyScore = Integer.parseInt(autoApplyMinScore.getText().toString().trim()); }
-            catch (Exception invalidScore) { toast("Enter an auto-apply match threshold from 70 to 100."); return; }
-            if (minimumAutoApplyScore < 70 || minimumAutoApplyScore > 100) {
-                toast("Auto-apply match threshold must be between 70 and 100."); return;
+            String backendUrl=ApplicationRoutePolicy.normalizeBackendBaseUrl(aiUrl.getText().toString());
+            if(!backendUrl.isEmpty()&&!ApplicationRoutePolicy.isSafeBackendBaseUrl(backendUrl)){
+                toast("Use a public HTTPS backend URL without credentials, query parameters or a fragment.");
+                return;
             }
-            boolean matchingProfileChanged =
-                !prefs.getString("role","").equals(role.getText().toString().trim())
-                || !prefs.getString("location","").equals(loc.getText().toString().trim())
-                || !prefs.getString("experience","").equals(exp.getText().toString().trim())
-                || !prefs.getString("expectedCtc","").equals(expected.getText().toString().trim())
-                || !prefs.getString("skills","").equals(skills.getText().toString().trim());
-            prefs.edit().putBoolean("autoApplyEnabled", autoApply.isChecked())
-            .putInt("autoApplyMinScore", minimumAutoApplyScore)
-            .putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
-            .putString("candidatePhone",phone.getText().toString()).putString("role",role.getText().toString())
-            .putString("location",loc.getText().toString()).putString("experience",exp.getText().toString())
-            .putString("currentCtc",current.getText().toString()).putString("expectedCtc",expected.getText().toString())
-            .putString("noticePeriod",notice.getText().toString()).putString("skills",skills.getText().toString())
-            .putString("aiBackendUrl",aiUrl.getText().toString().trim()).apply();
-            invalidateAllApplicationDrafts();
+            boolean backendChanged=!ApplicationRoutePolicy.normalizeBackendBaseUrl(
+                prefs.getString("aiBackendUrl","")).equals(backendUrl);
+            boolean draftProfileChanged=
+                !prefs.getString("candidateName","").equals(name.getText().toString())
+                ||!prefs.getString("candidateEmail","").equals(email.getText().toString())
+                ||!prefs.getString("candidatePhone","").equals(phone.getText().toString())
+                ||!prefs.getString("role","").equals(role.getText().toString().trim())
+                ||!prefs.getString("location","").equals(loc.getText().toString().trim())
+                ||!prefs.getString("experience","").equals(exp.getText().toString().trim())
+                ||!prefs.getString("currentCtc","").equals(current.getText().toString().trim())
+                ||!prefs.getString("expectedCtc","").equals(expected.getText().toString().trim())
+                ||!prefs.getString("noticePeriod","").equals(notice.getText().toString().trim())
+                ||!prefs.getString("skills","").equals(skills.getText().toString().trim());
+            boolean matchingProfileChanged=backendChanged
+                ||!prefs.getString("role","").equals(role.getText().toString().trim())
+                ||!prefs.getString("location","").equals(loc.getText().toString().trim())
+                ||!prefs.getString("experience","").equals(exp.getText().toString().trim())
+                ||!prefs.getString("expectedCtc","").equals(expected.getText().toString().trim())
+                ||!prefs.getString("skills","").equals(skills.getText().toString().trim());
+            prefs.edit()
+            .putString("candidateName",name.getText().toString().trim())
+            .putString("candidateEmail",email.getText().toString().trim())
+            .putString("candidatePhone",phone.getText().toString().trim())
+            .putString("role",role.getText().toString().trim())
+            .putString("location",loc.getText().toString().trim())
+            .putString("experience",exp.getText().toString().trim())
+            .putString("currentCtc",current.getText().toString().trim())
+            .putString("expectedCtc",expected.getText().toString().trim())
+            .putString("noticePeriod",notice.getText().toString().trim())
+            .putString("skills",skills.getText().toString().trim())
+            .putString("aiBackendUrl",backendUrl).apply();
+            if(draftProfileChanged)invalidateAllApplicationDrafts();
             if(matchingProfileChanged)invalidateAllAiMatches();
-            toast(matchingProfileChanged
-                ? "Profile saved. Existing drafts and AI matches need review."
-                : "Profile and AI settings saved on this phone. Existing drafts need review.");
+            toast(draftProfileChanged||matchingProfileChanged
+                ?"Profile saved. Changed details may require draft or match review."
+                :"Profile saved.");
         }));
     }
     void promptForBackendToken() {
@@ -797,9 +803,13 @@ public class MainActivity extends Activity {
             .setPositiveButton("Save", (dialog, which) -> {
                 String entered = token.getText().toString().trim();
                 if (entered.length() < 32) { toast("Access token must contain at least 32 characters."); return; }
+                boolean tokenChanged = !entered.equals(aiToken);
                 aiToken = entered;
                 securePrefs.edit().putString("backendAccessToken", entered).apply();
-                toast("Backend token saved securely for all jobs");
+                if (tokenChanged) invalidateAllAiMatches();
+                toast(tokenChanged
+                    ? "Backend token updated. Previous match results were cleared."
+                    : "Backend token saved securely for all jobs");
                 show("Profile");
             }).show();
     }
@@ -1478,9 +1488,12 @@ public class MainActivity extends Activity {
 
     void requestAiMatch(JSONObject job){
         if(busy){toast("An AI match is already running.");return;}
-        String base=prefs.getString("aiBackendUrl","").trim();
-        if(base.isEmpty()){toast("Set your deployed AI backend URL in Profile first.");show("Profile");return;}
-        if(!validHttpsUrl(base)){toast("Enter a valid HTTPS backend URL in Profile.");return;}
+        String base=ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl",""));
+        if(base.isEmpty()){toast("Set your deployed matching backend URL in Profile first.");show("Profile");return;}
+        if(!ApplicationRoutePolicy.isSafeBackendBaseUrl(base)){
+            toast("Enter a public HTTPS backend URL without credentials, query parameters or a fragment in Profile.");
+            show("Profile");return;
+        }
         if(resumeText.trim().isEmpty()){toast("Import a text-based PDF resume before AI matching.");show("Resume");return;}
         String availableDescription=job.optString("description","").trim();
         if(availableDescription.isEmpty())availableDescription=job.optString("skills","").trim();
@@ -1495,7 +1508,10 @@ public class MainActivity extends Activity {
             box.addView(txt("Enter this once. CareerPilot stores it encrypted on this phone and reuses it for every job. Your resume and job details are sent only after you confirm each match.",12,false));box.addView(token);
             new AlertDialog.Builder(this).setTitle("Connect AI matching").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save and continue",(d,w)->{
                 String entered=token.getText().toString().trim();if(entered.length()<32){toast("Access token must contain at least 32 characters.");return;}
-                aiToken=entered;securePrefs.edit().putString("backendAccessToken",entered).apply();confirmAiSend(job);
+                boolean tokenChanged=!entered.equals(aiToken);
+                aiToken=entered;securePrefs.edit().putString("backendAccessToken",entered).apply();
+                if(tokenChanged)invalidateAllAiMatches();
+                confirmAiSend(job);
             }).show();
         }else confirmAiSend(job);
     }
@@ -1538,7 +1554,7 @@ public class MainActivity extends Activity {
 
         // Freeze the exact, user-approved request before leaving the UI thread. Changes
         // to the resume or profile while the network call runs cannot alter the payload.
-        final String base=prefs.getString("aiBackendUrl","").trim().replaceAll("/+$","");
+        final String base=ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl",""));
         final String accessToken=aiToken;
         final JSONObject requestPayload;
         final String approvedFingerprint;
@@ -1582,7 +1598,7 @@ public class MainActivity extends Activity {
                     busy=false;
                     try{
                         JSONObject currentPayload=buildAiMatchRequestPayload(job);
-                        String currentBase=prefs.getString("aiBackendUrl","").trim().replaceAll("/+$","");
+                        String currentBase=ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl",""));
                         if(!accessToken.equals(aiToken)
                             ||!approvedFingerprint.equals(aiMatchRequestFingerprint(currentPayload,currentBase))){
                             setStatus("Your resume, profile or job details changed during matching. Run the match again.",0xffb45309);
