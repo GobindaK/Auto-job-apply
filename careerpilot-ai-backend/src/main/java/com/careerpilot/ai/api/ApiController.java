@@ -18,8 +18,10 @@ public class ApiController {
     private final PublicAtsJobResolver jobResolver;
     private final byte[] expectedToken;
 
-    public ApiController(AiMatchingService matching, @Value("${CAREERPILOT_APP_TOKEN:}") String token) {
+    public ApiController(AiMatchingService matching, PublicAtsJobResolver jobResolver,
+                         @Value("${CAREERPILOT_APP_TOKEN:}") String token) {
         this.matching = matching;
+        this.jobResolver = jobResolver;
         this.expectedToken = token.getBytes(StandardCharsets.UTF_8);
     }
 
