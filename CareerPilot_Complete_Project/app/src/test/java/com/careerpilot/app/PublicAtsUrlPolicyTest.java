@@ -9,13 +9,13 @@ public class PublicAtsUrlPolicyTest {
     }
 
     @Test public void acceptsGlobalAndEuLeverPostingAndApplyUrls() {
-        assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/12345678-1234-1234-1234-123456789abc"));
-        assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.eu.lever.co/acme/12345678-1234-1234-1234-123456789abc/apply"));
+        assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/12345678-1234-4234-9234-123456789abc"));
+        assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.eu.lever.co/acme/12345678-1234-4234-9234-123456789abc/apply"));
         assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/shortid"));
     }
 
     @Test public void acceptsAshbyPostingAndApplicationUrls() {
-        String id = "12345678-1234-1234-1234-123456789abc";
+        String id = "12345678-1234-4234-9234-123456789abc";
         assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/" + id));
         assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/" + id + "/"));
         assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/" + id + "/application"));
@@ -28,7 +28,9 @@ public class PublicAtsUrlPolicyTest {
         assertFalse(PublicAtsUrlPolicy.isSupported("https://example.com/acme/jobs/123"));
         assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme"));
         assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/not-a-uuid"));
-        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/12345678-1234-1234-1234-123456789abc/admin"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/12345678-1234-1234-9234-123456789abc"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/12345678-1234-4234-1234-123456789abc"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/12345678-1234-4234-9234-123456789abc/admin"));
     }
 
     @Test public void rejectsUnsafeOrMalformedUrls() {
@@ -50,6 +52,6 @@ public class PublicAtsUrlPolicyTest {
     }
 
     @Test public void rejectsOtherLeverPathSuffixes() {
-        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/12345678-1234-1234-1234-123456789abc/admin"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/12345678-1234-4234-9234-123456789abc/admin"));
     }
 }
