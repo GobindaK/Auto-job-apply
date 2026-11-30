@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Next Android build candidate: **2.1.8** (version code 21; pending CI verification).
+Current Android release: **2.1.8** (version code 21; Android and backend GitHub Actions verification passed).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
