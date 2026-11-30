@@ -32,4 +32,8 @@ public class MatchEligibilityTest {
         assertFalse(MatchEligibility.hasSufficientJobDescription(
             "https://careers.example.com/jobs/123"));
     }
+
+    @Test public void repeatedWhitespaceCannotArtificiallyMeetTheDescriptionMinimum() {
+        assertFalse(MatchEligibility.hasSufficientJobDescription("x ".repeat(40)));
+    }
 }
