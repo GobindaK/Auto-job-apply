@@ -31,9 +31,9 @@ class PublicAtsJobResolverTest {
     @Test
     void leverGlobalAndEuUrlsMapToTheirMatchingPublicApiHosts() {
         PublicAtsJobResolver.Target global = PublicAtsJobResolver.targetFor(
-            "https://jobs.lever.co/acme/12345678-1234-1234-1234-123456789abc");
+            "https://jobs.lever.co/acme/12345678-1234-4234-9234-123456789abc");
         PublicAtsJobResolver.Target eu = PublicAtsJobResolver.targetFor(
-            "https://jobs.eu.lever.co/acme/12345678-1234-1234-1234-123456789abc/apply");
+            "https://jobs.eu.lever.co/acme/12345678-1234-4234-9234-123456789abc/apply");
         assertNotNull(global);
         assertNotNull(eu);
         assertEquals("api.lever.co", global.apiUri().getHost());
@@ -44,11 +44,11 @@ class PublicAtsJobResolverTest {
     @Test
     void ashbyUrlMapsToOfficialPublicJobBoardApi() {
         PublicAtsJobResolver.Target target = PublicAtsJobResolver.targetFor(
-            "https://jobs.ashbyhq.com/acme/12345678-1234-1234-1234-123456789abc/");
+            "https://jobs.ashbyhq.com/acme/12345678-1234-4234-9234-123456789abc/");
         assertNotNull(target);
         assertEquals(PublicAtsJobResolver.Provider.ASHBY, target.provider());
         assertEquals("acme", target.boardOrSite());
-        assertEquals("12345678-1234-1234-1234-123456789abc", target.jobId());
+        assertEquals("12345678-1234-4234-9234-123456789abc", target.jobId());
         assertEquals("api.ashbyhq.com", target.apiUri().getHost());
         assertEquals("/posting-api/job-board/acme", target.apiUri().getPath());
         assertNull(target.apiUri().getQuery());
@@ -70,7 +70,7 @@ class PublicAtsJobResolverTest {
         assertNotNull(PublicAtsJobResolver.targetFor("https://boards.greenhouse.io/acme/jobs/123/"));
         assertNotNull(PublicAtsJobResolver.targetFor("https://jobs.lever.co/acme/shortid/"));
         assertNotNull(PublicAtsJobResolver.targetFor(
-            "https://jobs.ashbyhq.com/acme/12345678-1234-1234-1234-123456789abc/"));
+            "https://jobs.ashbyhq.com/acme/12345678-1234-4234-9234-123456789abc/"));
         assertNull(PublicAtsJobResolver.targetFor("https://boards.greenhouse.io//acme/jobs/123"));
         assertNull(PublicAtsJobResolver.targetFor("https://boards.greenhouse.io/acme//jobs/123"));
         assertNull(PublicAtsJobResolver.targetFor("https://boards.greenhouse.io/acme/jobs/123//"));
@@ -159,8 +159,10 @@ class PublicAtsJobResolverTest {
         assertNull(PublicAtsJobResolver.targetFor("https://jobs.lever.co/acme/../12345678"));
         assertNull(PublicAtsJobResolver.targetFor("https://jobs.lever.co/acme/not-valid!"));
         assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme/not-a-uuid"));
-        assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme/12345678-1234-1234-1234-123456789abc/admin"));
-        assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme%2Fother/12345678-1234-1234-1234-123456789abc"));
+        assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme/12345678-1234-1234-9234-123456789abc"));
+        assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme/12345678-1234-4234-1234-123456789abc"));
+        assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme/12345678-1234-4234-9234-123456789abc/admin"));
+        assertNull(PublicAtsJobResolver.targetFor("https://jobs.ashbyhq.com/acme%2Fother/12345678-1234-4234-9234-123456789abc"));
     }
 
     @Test
@@ -198,15 +200,15 @@ class PublicAtsJobResolverTest {
 
     @Test
     void mapsLeverPublishedDetailsAndKeepsApplyUrlAsCandidate() throws Exception {
-        String id = "12345678-1234-1234-1234-123456789abc";
+        String id = "12345678-1234-4234-9234-123456789abc";
         String json = """
             {
-              "id":"12345678-1234-1234-1234-123456789abc",
+              "id":"12345678-1234-4234-9234-123456789abc",
               "text":"C++ Network Developer",
               "categories":{"location":"Bengaluru","team":"Engineering"},
               "descriptionPlain":"Develop C++ networking services for Linux systems. Work with TCP/IP, packet processing and debugging.",
-              "hostedUrl":"https://jobs.lever.co/acme/12345678-1234-1234-1234-123456789abc",
-              "applyUrl":"https://jobs.lever.co/acme/12345678-1234-1234-1234-123456789abc/apply"
+              "hostedUrl":"https://jobs.lever.co/acme/12345678-1234-4234-9234-123456789abc",
+              "applyUrl":"https://jobs.lever.co/acme/12345678-1234-4234-9234-123456789abc/apply"
             }
             """;
         PublicAtsJobResolver resolver = new PublicAtsJobResolver(mapper, respondingClient(200, json));
@@ -223,7 +225,7 @@ class PublicAtsJobResolverTest {
 
     @Test
     void mapsAshbyPublicDetailsAndOnlyKeepsSamePostingApplyUrl() throws Exception {
-        String id = "12345678-1234-1234-1234-123456789abc";
+        String id = "12345678-1234-4234-9234-123456789abc";
         String json = """
             {
               "apiVersion":"1",
@@ -232,8 +234,8 @@ class PublicAtsJobResolverTest {
                   "title":"Senior Platform Engineer",
                   "location":"Remote - India",
                   "descriptionPlain":"Build and operate reliable platform services for distributed systems. Work with Linux, networking, automation and production reliability.",
-                  "jobUrl":"https://jobs.ashbyhq.com/acme/12345678-1234-1234-1234-123456789abc/",
-                  "applyUrl":"https://jobs.ashbyhq.com/acme/12345678-1234-1234-1234-123456789abc/application"
+                  "jobUrl":"https://jobs.ashbyhq.com/acme/12345678-1234-4234-9234-123456789abc/",
+                  "applyUrl":"https://jobs.ashbyhq.com/acme/12345678-1234-4234-9234-123456789abc/application"
                 },
                 {
                   "title":"Different role",
@@ -266,18 +268,18 @@ class PublicAtsJobResolverTest {
             ]}
             """;
         JobResolveResponse result = new PublicAtsJobResolver(mapper, respondingClient(200, json))
-            .resolve("https://jobs.ashbyhq.com/acme/12345678-1234-1234-1234-123456789abc");
+            .resolve("https://jobs.ashbyhq.com/acme/12345678-1234-4234-9234-123456789abc");
         assertEquals("not_found", result.status());
         assertEquals("ASHBY", result.provider());
     }
 
     @Test
     void returnsUnavailableWhenAshbyFeedContainsAmbiguousDuplicatePostingRecords() {
-        String id = "12345678-1234-1234-1234-123456789abc";
+        String id = "12345678-1234-4234-9234-123456789abc";
         String json = """
             {"jobs":[
-              {"title":"Role A","jobUrl":"https://jobs.ashbyhq.com/acme/12345678-1234-1234-1234-123456789abc"},
-              {"title":"Role B","jobUrl":"https://jobs.ashbyhq.com/acme/12345678-1234-1234-1234-123456789abc"}
+              {"title":"Role A","jobUrl":"https://jobs.ashbyhq.com/acme/12345678-1234-4234-9234-123456789abc"},
+              {"title":"Role B","jobUrl":"https://jobs.ashbyhq.com/acme/12345678-1234-4234-9234-123456789abc"}
             ]}
             """;
         JobResolveResponse result = new PublicAtsJobResolver(mapper, respondingClient(200, json))
@@ -319,7 +321,7 @@ class PublicAtsJobResolverTest {
     void rejectsAshbyBoardFeedsLargerThanTheDedicatedEightMiBCap() {
         String oversized = "x".repeat(PublicAtsJobResolver.MAX_ASHBY_RESPONSE_BYTES + 1);
         JobResolveResponse result = new PublicAtsJobResolver(mapper, respondingClient(200, oversized))
-            .resolve("https://jobs.ashbyhq.com/acme/12345678-1234-1234-1234-123456789abc");
+            .resolve("https://jobs.ashbyhq.com/acme/12345678-1234-4234-9234-123456789abc");
         assertEquals("unavailable", result.status());
         assertTrue(result.message().contains("size limit"));
     }
