@@ -64,7 +64,6 @@ public final class ApplicationDraftBuilder {
         String title = value(fields, "jobTitle");
         String company = value(fields, "company");
         String experience = value(fields, "experience");
-        String skills = value(fields, "skills");
         String relevantSkills = value(fields, "relevantSkills");
 
         StringBuilder letter = new StringBuilder("Dear Hiring Team,\n\n");
