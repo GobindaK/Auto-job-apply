@@ -227,11 +227,12 @@ public class MainActivity extends Activity {
         }
         if(j.has("aiScore")){
             int scoreValue=j.optInt("aiScore");
-            String verdict=j.optBoolean("aiRecommended")?"Recommended":scoreValue>=70?"Needs more job detail":"Below 70%";
+            boolean recommended=MatchEligibility.isRecommended(scoreValue,j.optBoolean("aiRecommended"));
+            String verdict=recommended?"Recommended":scoreValue>=70?"Needs more job detail":"Below 70%";
             String scoreLabel="AI match · "+scoreValue+"% · "+verdict;
-            TextView score=txt(scoreLabel,12,true);score.setTextColor(j.optBoolean("aiRecommended")?0xff18794e:0xffb42318);
+            TextView score=txt(scoreLabel,12,true);score.setTextColor(recommended?0xff18794e:0xffb42318);
             score.setPadding(dp(10),dp(7),dp(10),dp(7));
-            score.setBackground(shape(j.optBoolean("aiRecommended")?0xffeaf7ef:0xfffff1f0,11));card.addView(score);
+            score.setBackground(shape(recommended?0xffeaf7ef:0xfffff1f0,11));card.addView(score);
         }else{
             TextView pending=txt("AI review pending",12,true);pending.setTextColor(MUTED);card.addView(pending);
         }
@@ -583,70 +584,107 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel",null).setPositiveButton("Send and match",(d,w)->runAiMatch(job)).show();
     }
     void runAiMatch(JSONObject job){
-        if(busy)return;final String returnTab=currentTab;final boolean fromDiscover=results.contains(job);
-        busy=true;setStatus("Matching in progress…",BRAND);
+        if(busy)return;
+        final String returnTab=currentTab;
+        final boolean fromDiscover=results.contains(job);
+
+        // Freeze the exact, user-approved request before leaving the UI thread. Changes
+        // to the resume or profile while the network call runs cannot alter the payload.
+        final String base=prefs.getString("aiBackendUrl","").trim().replaceAll("/+$","");
+        final String accessToken=aiToken;
+        final JSONObject requestPayload=new JSONObject();
+        try{
+            String resumeSnapshot=resumeText;
+            requestPayload.put("resumeText",resumeSnapshot.substring(0,Math.min(12000,resumeSnapshot.length())));
+            String targetRole=prefs.getString("role","").trim();
+            if(targetRole.isEmpty())
+                targetRole=CandidateSearchProfile.inferredRole(prefs.getString("skills",""),resumeSnapshot);
+            requestPayload.put("targetRole",bounded(targetRole,300));
+            requestPayload.put("preferredLocation",bounded(prefs.getString("location",""),120));
+            requestPayload.put("experience",bounded(prefs.getString("experience",""),80));
+            requestPayload.put("expectedSalary",bounded(prefs.getString("expectedCtc",""),80));
+            requestPayload.put("jobTitle",bounded(job.optString("title","Job opening"),250));
+            requestPayload.put("company",bounded(job.optString("company",""),250));
+            requestPayload.put("jobLocation",bounded(job.optString("location",""),120));
+            String description=job.optString("description","").trim();
+            if(description.isEmpty())description=job.optString("skills","").trim();
+            description=description.replaceAll("https?://[^\\s<>]+"," ").trim();
+            requestPayload.put("jobDescription",description.substring(0,Math.min(16000,description.length())));
+        }catch(Exception error){
+            toast("Could not prepare the approved matching request. Review the resume and job details, then try again.");
+            return;
+        }
+
+        busy=true;
+        setStatus("Matching in progress…",BRAND);
         show(returnTab);
         worker.execute(()->{
             HttpURLConnection conn=null;
             try{
-                String base=prefs.getString("aiBackendUrl","").trim().replaceAll("/+$","");
-                JSONObject req=new JSONObject();
-                req.put("resumeText",resumeText.substring(0,Math.min(12000,resumeText.length())));
-                String targetRole=prefs.getString("role","").trim();
-                if(targetRole.isEmpty())targetRole=CandidateSearchProfile.inferredRole(prefs.getString("skills",""),resumeText);
-                req.put("targetRole",bounded(targetRole,300));
-                req.put("preferredLocation",bounded(prefs.getString("location",""),120));
-                req.put("experience",bounded(prefs.getString("experience",""),80));
-                req.put("expectedSalary",bounded(prefs.getString("expectedCtc",""),80));
-                req.put("jobTitle",bounded(job.optString("title","Job opening"),250));
-                req.put("company",bounded(job.optString("company",""),250));
-                req.put("jobLocation",bounded(job.optString("location",""),120));
-                String description=job.optString("description",job.optString("skills",""));
-                if(description.trim().isEmpty())description=job.optString("skills","");
-                description=description.replaceAll("https?://[^\\s<>]+"," ").trim();
-                req.put("jobDescription",description.substring(0,Math.min(16000,description.length())));
-                                URL endpoint=new URL(base+"/api/v1/match");
-                conn=(HttpURLConnection)endpoint.openConnection();conn.setRequestMethod("POST");
-                conn.setConnectTimeout(15000);conn.setReadTimeout(60000);conn.setDoOutput(true);
+                URL endpoint=new URL(base+"/api/v1/match");
+                conn=(HttpURLConnection)endpoint.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(60000);
+                conn.setDoOutput(true);
                 conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
-                conn.setRequestProperty("Authorization","Bearer "+aiToken);
-                byte[] payload=req.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                conn.setRequestProperty("Authorization","Bearer "+accessToken);
+                byte[] payload=requestPayload.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 try(OutputStream out=conn.getOutputStream()){out.write(payload);}
                 int code=conn.getResponseCode();
                 InputStream stream=code>=200&&code<300?conn.getInputStream():conn.getErrorStream();
                 StringBuilder body=new StringBuilder();
-                if(stream!=null)try(BufferedReader reader=new BufferedReader(new InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8))){String line;while((line=reader.readLine())!=null)body.append(line);}
+                if(stream!=null)try(BufferedReader reader=new BufferedReader(new InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8))){
+                    String line;
+                    while((line=reader.readLine())!=null)body.append(line);
+                }
                 if(code<200||code>=300)throw new IOException(friendlyAiError(code,body.toString()));
                 JSONObject response=new JSONObject(body.toString());
                 int aiScore=response.optInt("score",-1);
                 if(aiScore<0||aiScore>100)throw new IOException("AI service returned an invalid score.");
-                job.put("aiScore",aiScore);job.put("aiRecommended",response.optBoolean("recommended",false));
-                job.put("aiSummary",response.optString("summary",""));
-                job.put("aiMatchedSkills",response.optJSONArray("matchedSkills")==null?"[]":response.optJSONArray("matchedSkills").toString());
-                job.put("aiMissingSkills",response.optJSONArray("missingSkills")==null?"[]":response.optJSONArray("missingSkills").toString());
-                job.put("aiReasons",response.optJSONArray("reasons")==null?"[]":response.optJSONArray("reasons").toString());
-                job.put("aiResumeImprovements",response.optJSONArray("resumeImprovements")==null?"[]":response.optJSONArray("resumeImprovements").toString());
+                final boolean recommended=MatchEligibility.isRecommended(aiScore,response.optBoolean("recommended",false));
                 runOnUiThread(()->{
-                    busy=false;setStatus("AI match complete · "+aiScore+"%",aiScore>=70&&job.optBoolean("aiRecommended",false)?0xff18794e:MUTED);
+                    busy=false;
+                    try{
+                        job.put("aiScore",aiScore);
+                        job.put("aiRecommended",recommended);
+                        job.put("aiSummary",response.optString("summary",""));
+                        job.put("aiMatchedSkills",response.optJSONArray("matchedSkills")==null?"[]":response.optJSONArray("matchedSkills").toString());
+                        job.put("aiMissingSkills",response.optJSONArray("missingSkills")==null?"[]":response.optJSONArray("missingSkills").toString());
+                        job.put("aiReasons",response.optJSONArray("reasons")==null?"[]":response.optJSONArray("reasons").toString());
+                        job.put("aiResumeImprovements",response.optJSONArray("resumeImprovements")==null?"[]":response.optJSONArray("resumeImprovements").toString());
+                    }catch(Exception saveError){
+                        setStatus("Match completed, but the result could not be saved.",0xffb42318);
+                        toast("Could not save the match result.");
+                        show(returnTab);
+                        return;
+                    }
+                    setStatus("AI match complete · "+aiScore+"%",recommended?0xff18794e:MUTED);
                     if(fromDiscover){
-                        if(aiScore<70||!job.optBoolean("aiRecommended",false))results.remove(job);
+                        if(!recommended)results.remove(job);
                         persistImportedJobs();
                     }else persist();
                     show(returnTab);
-                    showAiMatchResult(job, aiScore);
+                    showAiMatchResult(job,aiScore);
                 });
-            }catch(Exception e){runOnUiThread(()->{
-                busy=false;
-                String message=e.getMessage()==null||e.getMessage().trim().isEmpty()?"AI matching failed. Check your backend settings and try again.":e.getMessage();
-                setStatus(message,0xffb42318);
-                toast(message);show(returnTab);
-            });}
-            finally{if(conn!=null)conn.disconnect();}
+            }catch(Exception error){
+                runOnUiThread(()->{
+                    busy=false;
+                    String message=error.getMessage()==null||error.getMessage().trim().isEmpty()
+                        ?"AI matching failed. Check your backend settings and try again."
+                        :error.getMessage();
+                    setStatus(message,0xffb42318);
+                    toast(message);
+                    show(returnTab);
+                });
+            }finally{
+                if(conn!=null)conn.disconnect();
+            }
         });
     }
 
     void showAiMatchResult(JSONObject job, int score) {
-        boolean recommended = score >= 70 && job.optBoolean("aiRecommended", false);
+        boolean recommended = MatchEligibility.isRecommended(score, job.optBoolean("aiRecommended", false));
         int accent = recommended ? 0xff18794e : 0xff3157d5;
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(1);
