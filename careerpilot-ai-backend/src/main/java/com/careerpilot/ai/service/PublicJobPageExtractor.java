@@ -177,12 +177,16 @@ public class PublicJobPageExtractor {
         company = bounded(clean(company),500);
         location = bounded(clean(location),500);
         description = bounded(clean(description),14000);
-        if (title.isEmpty() && description.isEmpty())
+        if ((title.isEmpty() && description.isEmpty()) || (description.isEmpty() && isGenericPageTitle(title)))
             return unavailable(source,"The page loaded, but job details are hidden or rendered dynamically. Use Android Share with text or paste the visible description.");
         boolean complete = description.length() >= 120;
         return new JobDetails(title,company,location,description,source,
             complete ? "complete" : "partial",
             complete ? "Public job details retrieved. Review them before matching." : "Only partial public details were available. Review the listing in your browser.");
+    }
+
+    private static boolean isGenericPageTitle(String title) {
+        return title != null && title.trim().matches("(?i)^(sign in|log in|login|join now|welcome back|create an account|authentication required|jobs at linkedin|naukri jobs)$");
     }
 
     private static String first(Document document,String... selectorAndAttribute) {
