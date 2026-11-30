@@ -1829,8 +1829,19 @@ public class MainActivity extends Activity {
             persistImportedJobs();
             show("Discover");
             if(parsed.description.length()>80)toast("Shared preview imported. Review the listing before AI Match.");
-            else toast("Job link imported. Add the job description before AI Match.");
+            else promptForMissingJobDetails(job);
         }catch(Exception e){toast("Could not import this job.");}
+    }
+
+    private void promptForMissingJobDetails(JSONObject job){
+        if(job==null)return;
+        new AlertDialog.Builder(this)
+            .setTitle("Job description was not shared")
+            .setMessage("The listing share included only a link or a short preview. CareerPilot uses only job details you share and does not access private job-board pages. For an accurate match, copy the responsibilities and required skills from the listing, then add them here.")
+            .setNegativeButton("Later",null)
+            .setNeutralButton("Open listing",(dialog,which)->open(job.optString("url","")))
+            .setPositiveButton("Add details",(dialog,which)->editImportedJob(job))
+            .show();
     }
 
     /** Collect only explicitly shared text. Binary attachments are never opened. */
