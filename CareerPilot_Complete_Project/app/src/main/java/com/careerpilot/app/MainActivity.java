@@ -1479,13 +1479,14 @@ public class MainActivity extends Activity {
     private String publicAtsHttpError(int code) {
         if (code == 401) return "CareerPilot backend rejected the access token. Update it in Profile.";
         if (code == 503) return "CareerPilot backend token is not configured. Check the Render environment.";
-        if (code == 404) return "The public ATS posting is no longer available.";
+        if (code == 404) return "The public ATS resolver endpoint is not deployed on this backend yet. Update the backend after the CareerPilot release.";
         if (code == 429) return "The public ATS rate limit was reached. Retry later.";
         return "The public ATS resolver is temporarily unavailable (HTTP " + code + ").";
     }
 
     private void finishPublicAtsDetails(JSONObject job, String requestedUrl, String requestBase,
                                         String requestToken, JSONObject response, String error) {
+        try {
         if (!requestToken.equals(aiToken)
             || !requestBase.equals(ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl", "")))) {
             toast("Public ATS result was discarded because the backend configuration changed.");
@@ -1595,14 +1596,19 @@ public class MainActivity extends Activity {
             ? "Public ATS details added. Review the updated job and run AI Match again."
             : "Public ATS lookup completed. Existing job details were already as complete or more complete.");
         show(currentTab);
+        } catch (Exception saveError) {
+            toast("Public ATS details could not be saved. The original job data was preserved.");
+        }
     }
 
     private void copyPublicAtsMetadata(JSONObject source, JSONObject target) {
         String[] keys = {"jobResolutionStatus", "jobResolutionProvider", "jobResolutionMessage",
             "jobResolutionUrl", "jobResolutionAt", "atsQuestionCount", "atsApplyUrlCandidate", "atsApplyUrlStatus"};
         for (String key : keys) {
-            if (source.has(key)) target.put(key, source.opt(key));
-            else target.remove(key);
+            try {
+                if (source.has(key)) target.put(key, source.opt(key));
+                else target.remove(key);
+            } catch (Exception ignored) { }
         }
     }
 
