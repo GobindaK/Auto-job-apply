@@ -14,6 +14,7 @@ Native Android job-search companion built with Java.
 - Create a job-focused PDF copy locally: a first-page evidence index lists only recognized terms found in both the supplied job description and extracted resume text, plus short verbatim source excerpts. The original PDF pages are retained after the index, and the generated PDF is encrypted at rest. This is keyword overlap, not a proficiency claim or an AI fit score.
 - Application tracker with Saved, Reviewing, Applied, Interview, Rejected and Offer statuses; the 20-per-day applied limit is a tracker guard, not an automatic application feature.
 - Manual job entry and local persistence.
+- User-configurable future auto-apply opt-in and a 70–100 minimum recommended-match threshold. This saved preference stays inactive until an approved employer integration exists; a future submission must also pass verified-route, complete-draft and exact-application-fingerprint authorization checks.
 
 ## Job-board integration boundaries
 
