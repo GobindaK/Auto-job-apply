@@ -1171,7 +1171,9 @@ public class MainActivity extends Activity {
             && SharedApplicationLinkParser.isSafeExternalHttpsUrl(candidateUrl)) {
             panel.addView(txt("Possible Apply link found in shared content · NOT VERIFIED", 12, true));
             String candidateLabel = job.optString("candidateApplicationLabel", "Apply link");
-            panel.addView(txt(candidateLabel + " · " + candidateUrl, 12, false));
+            TextView candidateLinkText = txt(candidateLabel + " · " + candidateUrl, 12, false);
+            candidateLinkText.setTextIsSelectable(true);
+            panel.addView(candidateLinkText);
             panel.addView(btn("Open unverified link to inspect", () ->
                 openUnverifiedApplicationCandidate(candidateUrl)));
         } else if ("AMBIGUOUS".equals(candidateStatus)) {
