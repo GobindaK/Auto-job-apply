@@ -36,7 +36,7 @@ class PublicJobPageExtractorTest {
             + "\"hiringOrganization\":{\"name\":\"Example Networks\"},"
             + "\"jobLocation\":[{\"address\":{\"addressLocality\":\"Bengaluru\",\"addressRegion\":\"Karnataka\",\"addressCountry\":\"India\"}}],"
             + "\"description\":\"<p>Build <b>network</b> software and maintain Linux systems. "
-            + "Work with C, C++, TCP/IP, packet processing and distributed systems.</p>\"}]}</script></body></html>";
+            + "Work with C, C++, TCP/IP, packet processing and distributed systems in production environments.</p>\"}]}</script></body></html>";
         PublicJobPageExtractor.JobDetails details = PublicJobPageExtractor.parseHtml(
             html,URI.create("https://www.linkedin.com/jobs/view/123"),"LinkedIn");
         assertEquals("Senior Network Engineer",details.title());
