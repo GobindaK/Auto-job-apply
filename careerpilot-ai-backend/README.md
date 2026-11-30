@@ -15,12 +15,13 @@ The ONNX model and tokenizer vocabulary are downloaded at Docker build time from
 
 ## API compatibility
 
-The Android app continues to call:
+The Android app calls:
 
 - `GET /api/v1/health`
 - `POST /api/v1/match`
+- `POST /api/v1/jobs/resolve` after the user explicitly confirms a supported employer ATS route and consents to the lookup.
 
-The request and response records remain unchanged. `CAREERPILOT_APP_TOKEN` remains the only required runtime secret. No OpenAI or Gemini API key is needed.
+The matching request and response records remain unchanged. `CAREERPILOT_APP_TOKEN` remains the only required runtime secret. No OpenAI or Gemini API key is needed by the current local matching engine.
 
 ## Local development
 
@@ -39,3 +40,15 @@ Keep the existing Docker runtime and existing `CAREERPILOT_APP_TOKEN` environmen
 Resume text is processed in the backend and the local ONNX model. The matching path does not transmit resume or job text to OpenAI, Gemini, or a third-party inference API. Do not log full resume or job-description text.
 
 The Android job-focused resume export is separate from this API: it creates a local evidence-index page and encrypted PDF copy on the device. That export does not call the backend or transmit resume text. The existing `/api/v1/match` endpoint is used only after the Android app shows its explicit matching-consent prompt.
+
+
+## Public job-detail resolution
+
+The resolver supports only direct published job URLs for:
+- Greenhouse Job Board API: `boards-api.greenhouse.io`
+- Lever Postings API: `api.lever.co` and `api.eu.lever.co`
+- Ashby public Job Postings API: `api.ashbyhq.com/posting-api/job-board/{boardName}`
+
+Ashby's documented public endpoint returns the published postings for a job board rather than a single-posting endpoint. CareerPilot derives the board name only from a strictly validated user-supplied Ashby job URL, calls the fixed official API host with redirects disabled, caps the response at 1 MiB, and selects only the unique record whose `jobUrl` or `applyUrl` matches the exact board and posting UUID. It does not enumerate the board into the user's saved jobs. Ambiguous or missing matches are not imported. The public feed provides job descriptions and links but not application-question schemas; users must review the employer form themselves.
+
+No resume, candidate profile, application answers, cookies or third-party credentials are sent to these ATS APIs. The original listing URL is retained by Android. The backend returns only bounded public job metadata.
