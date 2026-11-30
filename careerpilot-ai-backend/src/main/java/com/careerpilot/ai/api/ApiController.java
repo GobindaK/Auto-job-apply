@@ -36,7 +36,7 @@ public class ApiController {
     }
 
     /**
-     * Resolves only published Greenhouse/Lever job URLs through their documented public APIs.
+     * Resolves only published Greenhouse/Lever/Ashby job URLs through their documented public APIs.
      * No resume, profile data, cookies or third-party credentials are sent to those providers.
      */
     @PostMapping("/jobs/resolve")
