@@ -4,6 +4,7 @@ import com.careerpilot.ai.api.JobResolveResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.util.HtmlUtils;
 
 import java.io.InputStream;
@@ -33,6 +34,7 @@ public class PublicAtsJobResolver {
     private final ObjectMapper mapper;
     private final HttpClient client;
 
+    @Autowired
     public PublicAtsJobResolver(ObjectMapper mapper) {
         this(mapper, HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
