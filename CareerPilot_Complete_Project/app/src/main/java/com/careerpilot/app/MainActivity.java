@@ -750,7 +750,7 @@ public class MainActivity extends Activity {
         panel.addView(title);
     }
 
-    void loadImportedJobs(){try{JSONArray a=new JSONArray(prefs.getString("importedJobs","[]"));for(int i=0;i<a.length();i++)results.add(a.getJSONObject(i));}catch(Exception ignored){}}
+    void loadImportedJobs(){try{JSONArray a=new JSONArray(prefs.getString("importedJobs","[]"));for(int i=0;i<a.length();i++){JSONObject job=a.getJSONObject(i);resetInterruptedExtraction(job);results.add(job);}}catch(Exception ignored){}}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIncomingShare(intent);}
     void handleIncomingShare(Intent intent){
         if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
@@ -934,6 +934,23 @@ public class MainActivity extends Activity {
         return "Job detail service returned HTTP "+code+".";
     }
 
+
+    private String resumeFileFingerprint(){
+        if(resumePath.isEmpty())return "";
+        File file=new File(resumePath);
+        if(!file.isFile())return "";
+        try(InputStream input=new FileInputStream(file)){
+            java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buffer=new byte[8192];int count;
+            while((count=input.read(buffer))!=-1)digest.update(buffer,0,count);
+            StringBuilder hex=new StringBuilder();
+            for(byte value:digest.digest())hex.append(String.format("%02x",value&0xff));
+            return hex.toString();
+        }catch(Exception error){
+            return resumeText.isEmpty()?"":ApplicationDraftBuilder.fingerprint("resume-text",Collections.singletonMap("text",resumeText),"");
+        }
+    }
+
     private Map<String,String> applicationProfile(){
         LinkedHashMap<String,String> values=new LinkedHashMap<>();
         values.put("fullName",prefs.getString("candidateName",""));
@@ -946,7 +963,7 @@ public class MainActivity extends Activity {
         values.put("noticePeriod",prefs.getString("noticePeriod",""));
         values.put("skills",candidateSkillText());
         values.put("resumeName",resumePath.isEmpty()?"":resumeName);
-        values.put("resumeFingerprint",resumeText.isEmpty()?"":ApplicationDraftBuilder.fingerprint("resume-content",Collections.singletonMap("text",resumeText),""));
+        values.put("resumeFingerprint",resumeFileFingerprint());
         return values;
     }
 
@@ -1115,7 +1132,12 @@ public class MainActivity extends Activity {
             return "The matching backend could not complete this request. Check its health and server logs.";
         return "Matching backend returned HTTP "+code+". Check Profile settings and try again.";
     }
-    void load(){try{JSONArray a=new JSONArray(prefs.getString("jobs","[]"));for(int i=0;i<a.length();i++)saved.add(a.getJSONObject(i));}catch(Exception e){}}
+    private void resetInterruptedExtraction(JSONObject job){
+        if("fetching".equals(job.optString("extractionStatus",""))){
+            try{job.put("extractionStatus","unavailable");job.put("extractionMessage","The previous public detail fetch was interrupted. Retry to continue.");}catch(Exception ignored){}
+        }
+    }
+    void load(){try{JSONArray a=new JSONArray(prefs.getString("jobs","[]"));for(int i=0;i<a.length();i++){JSONObject job=a.getJSONObject(i);resetInterruptedExtraction(job);saved.add(job);}}catch(Exception e){}}
     void persist(){JSONArray a=new JSONArray();for(JSONObject j:saved)a.put(j);prefs.edit().putString("jobs",a.toString()).apply();}
     protected void onDestroy(){super.onDestroy();worker.shutdownNow();}
 }

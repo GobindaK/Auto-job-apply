@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 /**
  * Parses only text explicitly shared by the user from a supported job board.
- * It never fetches listing pages or follows redirects.
+ * Public-page resolution, when configured, is handled separately by the backend.
  */
 final class JobShareParser {
     private static final Pattern URL_PATTERN =
