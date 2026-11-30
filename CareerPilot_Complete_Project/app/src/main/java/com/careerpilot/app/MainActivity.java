@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
         resumePath=prefs.getString("resumePath","");
         resumeText=prefs.getString("resumeText","");
         resumeName=prefs.getString("resumeName",resumePath.isEmpty()?"":new File(resumePath).getName());
-        load();loadImportedJobs();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();handleIncomingShare(getIntent());
+        load();loadImportedJobs();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();consumeIncomingShare(getIntent());
     }
     void render(){
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(SURFACE);
@@ -1735,21 +1735,42 @@ public class MainActivity extends Activity {
     }
 
     void loadImportedJobs(){try{JSONArray a=new JSONArray(prefs.getString("importedJobs","[]"));for(int i=0;i<a.length();i++)results.add(a.getJSONObject(i));}catch(Exception ignored){}}
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIncomingShare(intent);}
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        consumeIncomingShare(intent);
+    }
+
+    /**
+     * Consume external share intents once. Keeping the original ACTION_SEND intent on the
+     * Activity after processing can replay the same import when Android recreates it.
+     */
+    private void consumeIncomingShare(Intent intent){
+        if(intent==null||!SharedPayloadAssembler.supportsAction(intent.getAction()))return;
+        handleIncomingShare(intent);
+        Intent neutral=new Intent(this,MainActivity.class);
+        neutral.setAction(Intent.ACTION_MAIN);
+        setIntent(neutral);
+    }
+
     void handleIncomingShare(Intent intent){
-        if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
-        StringBuilder sharedPayload=new StringBuilder();
+        if(intent==null||!SharedPayloadAssembler.supportsAction(intent.getAction()))return;
+        String action=intent.getAction();
         CharSequence plainValue=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
         String plain=plainValue==null?"":plainValue.toString();
         String html=intent.getStringExtra(Intent.EXTRA_HTML_TEXT);
         String subject=intent.getStringExtra(Intent.EXTRA_SUBJECT);
-        appendSharePart(sharedPayload,plain);
-        if(html!=null&&!html.equals(plain))appendSharePart(sharedPayload,html);
-        String streamed=readSharedStream(intent);
-        if(!streamed.isEmpty()&&!streamed.equals(plain)&&!streamed.equals(html))appendSharePart(sharedPayload,streamed);
-        appendSharePart(sharedPayload,subject);
-        String shared=sharedPayload.toString();
+        String viewUrl=Intent.ACTION_VIEW.equals(action)&&intent.getData()!=null
+            ?intent.getData().toString():"";
+        CharSequence processValue=intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
+        String processText=processValue==null?"":processValue.toString();
+
+        ArrayList<String> additionalParts=new ArrayList<>();
+        collectSharedContent(intent,additionalParts,plain.length()+(html==null?0:html.length()));
+        String shared=SharedPayloadAssembler.assemble(
+            action,plain,html,subject,viewUrl,processText,additionalParts);
         if(shared.trim().isEmpty())return;
+
         JobShareParser.ParsedJob parsed=JobShareParser.parse(shared,subject);
         if(parsed==null){toast("Share a direct HTTPS LinkedIn or Naukri job listing.");return;}
         SharedApplicationLinkParser.Result candidateLink =
@@ -1806,33 +1827,108 @@ public class MainActivity extends Activity {
         }catch(Exception e){toast("Could not import this job.");}
     }
 
-    private void appendSharePart(StringBuilder target,String value){
-        if(value==null||value.trim().isEmpty())return;
-        if(target.length()>0)target.append('\n');
-        target.append(value.trim());
+    /** Collect only explicitly shared text. Binary attachments are never opened. */
+    private void collectSharedContent(Intent intent,List<String> parts,int alreadyUsedChars){
+        if(intent==null||parts==null)return;
+        String action=intent.getAction();
+        if(!Intent.ACTION_SEND.equals(action)&&!Intent.ACTION_SEND_MULTIPLE.equals(action))return;
+
+        int used=Math.max(0,Math.min(SharedPayloadAssembler.MAX_CHARS,alreadyUsedChars));
+        int[] remainingChars={SharedPayloadAssembler.MAX_CHARS-used};
+        int[] streamsRead={0};
+        Set<String> seenUris=new HashSet<>();
+        Set<String> seenParts=new HashSet<>();
+        String intentMime=normalizedMime(intent.getType());
+
+        if(remainingChars[0]>0){
+            try{
+                android.os.Parcelable single=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                if(single instanceof Uri)appendSharedUri((Uri)single,intentMime,parts,seenUris,seenParts,streamsRead,remainingChars);
+            }catch(Exception ignored){}
+            try{
+                ArrayList<Uri> streams=intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if(streams!=null)for(Uri uri:streams){
+                    if(streamsRead[0]>=SharedPayloadAssembler.MAX_STREAMS||remainingChars[0]<=0)break;
+                    appendSharedUri(uri,intentMime,parts,seenUris,seenParts,streamsRead,remainingChars);
+                }
+            }catch(Exception ignored){}
+        }
+
+        ClipData clip=intent.getClipData();
+        if(clip==null)return;
+        int itemCount=Math.min(clip.getItemCount(),SharedPayloadAssembler.MAX_CLIP_ITEMS);
+        for(int i=0;i<itemCount&&remainingChars[0]>0&&parts.size()<SharedPayloadAssembler.MAX_PARTS;i++){
+            ClipData.Item item=clip.getItemAt(i);
+            if(item==null)continue;
+            CharSequence text=item.getText();
+            if(text!=null)appendCollectedPart(parts,text.toString(),seenParts,remainingChars);
+            String html=item.getHtmlText();
+            if(html!=null)appendCollectedPart(parts,html,seenParts,remainingChars);
+            Uri uri=item.getUri();
+            if(uri!=null&&streamsRead[0]<SharedPayloadAssembler.MAX_STREAMS&&remainingChars[0]>0){
+                appendSharedUri(uri,intentMime,parts,seenUris,seenParts,streamsRead,remainingChars);
+            }
+        }
     }
 
-    private String readSharedStream(Intent intent){
-        String type=intent.getType();
-        if(type==null||!(type.equalsIgnoreCase("text/plain")
-            ||type.equalsIgnoreCase("text/html")||type.equalsIgnoreCase("text/uri-list")))return "";
-        android.os.Parcelable stream=intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        if(!(stream instanceof Uri))return "";
-        try(InputStream input=getContentResolver().openInputStream((Uri)stream);
-            ByteArrayOutputStream output=new ByteArrayOutputStream()){
+    private void appendSharedUri(Uri uri,String intentMime,List<String> parts,Set<String> seenUris,
+                                 Set<String> seenParts,int[] streamsRead,int[] remainingChars){
+        if(uri==null||streamsRead[0]>=SharedPayloadAssembler.MAX_STREAMS||remainingChars[0]<=0)return;
+        String uriKey=uri.toString();
+        if(uriKey.isEmpty()||!seenUris.add(uriKey))return;
+        String mime="";
+        try{mime=normalizedMime(getContentResolver().getType(uri));}catch(Exception ignored){}
+        if(mime.isEmpty())mime=intentMime;
+        if(!SharedPayloadAssembler.isSupportedTextMime(mime))return;
+        streamsRead[0]++;
+        int limit=Math.min(SharedPayloadAssembler.MAX_STREAM_CHARS,remainingChars[0]);
+        String value=readTextUri(uri,mime,limit);
+        appendCollectedPart(parts,value,seenParts,remainingChars);
+    }
+
+    private void appendCollectedPart(List<String> parts,String value,Set<String> seenParts,int[] remainingChars){
+        if(value==null||parts.size()>=SharedPayloadAssembler.MAX_PARTS||remainingChars[0]<=0)return;
+        String clean=value.trim();
+        if(clean.isEmpty()||seenParts.contains(clean))return;
+        if(clean.length()>remainingChars[0]){
+            int end=remainingChars[0];
+            if(end>0&&Character.isHighSurrogate(clean.charAt(end-1)))end--;
+            clean=clean.substring(0,end);
+        }
+        if(clean.isEmpty())return;
+        seenParts.add(clean);
+        parts.add(clean);
+        remainingChars[0]-=clean.length();
+    }
+
+    private String normalizedMime(String value){
+        if(value==null)return "";
+        int separator=value.indexOf(';');
+        return (separator<0?value:value.substring(0,separator)).trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String readTextUri(Uri uri,String mime,int maxChars){
+        if(uri==null||maxChars<=0||!SharedPayloadAssembler.isSupportedTextMime(mime))return "";
+        try(InputStream input=getContentResolver().openInputStream(uri)){
             if(input==null)return "";
-            byte[] buffer=new byte[4096];int count;
-            while((count=input.read(buffer))!=-1){
-                int remaining=65536-output.size();
-                if(remaining<=0)break;
-                int write=Math.min(count,remaining);
-                output.write(buffer,0,write);
-                if(write<count)break;
+            try(InputStreamReader reader=new InputStreamReader(input,java.nio.charset.StandardCharsets.UTF_8)){
+                StringBuilder output=new StringBuilder(Math.min(maxChars,4096));
+                char[] buffer=new char[4096];
+                while(output.length()<maxChars){
+                    int count=reader.read(buffer,0,Math.min(buffer.length,maxChars-output.length()));
+                    if(count<0)break;
+                    if(count==0)continue;
+                    output.append(buffer,0,count);
+                }
+                if(output.length()>0&&Character.isHighSurrogate(output.charAt(output.length()-1))){
+                    output.setLength(output.length()-1);
+                }
+                return output.toString();
             }
-            return output.toString("UTF-8");
         }catch(Exception ignored){return "";}
     }
-    String bounded(String value,int max){if(value==null)return "";String clean=value.trim();return clean.length()>max?clean.substring(0,max):clean;}
+
+String bounded(String value,int max){if(value==null)return "";String clean=value.trim();return clean.length()>max?clean.substring(0,max):clean;}
     String friendlyAiError(int code,String body){
         String detail=body==null?"":body.toLowerCase(Locale.ROOT);
         if(code==401||detail.contains("invalid application token"))
