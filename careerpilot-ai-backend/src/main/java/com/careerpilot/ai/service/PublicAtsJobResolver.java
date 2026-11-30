@@ -32,6 +32,7 @@ public class PublicAtsJobResolver {
     static final int MAX_QUESTION_LABEL_CHARS = 300;
     static final int MAX_FIELD_TEXT_CHARS = 120;
     static final int MAX_OPTION_LABEL_CHARS = 200;
+    static final int MAX_QUESTION_METADATA_CHARS = 40_000;
     private static final Pattern GREENHOUSE_TOKEN = Pattern.compile("[A-Za-z0-9_-]{1,80}");
     private static final Pattern GREENHOUSE_ID = Pattern.compile("[0-9]{1,20}");
     private static final Pattern LEVER_SITE = Pattern.compile("[A-Za-z0-9_-]{1,80}");
@@ -195,31 +196,43 @@ public class PublicAtsJobResolver {
 
     private List<JobResolveResponse.JobQuestion> greenhouseQuestions(JsonNode root) {
         List<JobResolveResponse.JobQuestion> result = new ArrayList<>();
-        addGreenhouseQuestions(result, root.path("questions"));
-        addGreenhouseQuestions(result, root.path("location_questions"));
+        int[] remainingChars = {MAX_QUESTION_METADATA_CHARS};
+        addGreenhouseQuestions(result, root.path("questions"), remainingChars);
+        addGreenhouseQuestions(result, root.path("location_questions"), remainingChars);
         return result;
     }
 
-    private void addGreenhouseQuestions(List<JobResolveResponse.JobQuestion> result, JsonNode nodes) {
-        if (!nodes.isArray() || result.size() >= MAX_QUESTIONS) return;
+    private void addGreenhouseQuestions(List<JobResolveResponse.JobQuestion> result, JsonNode nodes,
+                                        int[] remainingChars) {
+        if (!nodes.isArray() || result.size() >= MAX_QUESTIONS || remainingChars[0] <= 0) return;
         for (JsonNode question : nodes) {
-            if (result.size() >= MAX_QUESTIONS) break;
-            String label = boundedHtml(text(question, "label"), MAX_QUESTION_LABEL_CHARS);
+            if (result.size() >= MAX_QUESTIONS || remainingChars[0] <= 0) break;
+            String label = boundedHtml(text(question, "label"),
+                Math.min(MAX_QUESTION_LABEL_CHARS, remainingChars[0]));
             if (label.isBlank()) continue;
+            int usedChars = label.length();
             List<JobResolveResponse.JobQuestionField> fields = new ArrayList<>();
             JsonNode fieldNodes = question.path("fields");
             if (fieldNodes.isArray()) {
                 for (JsonNode field : fieldNodes) {
-                    if (fields.size() >= MAX_FIELDS_PER_QUESTION) break;
-                    String name = boundedText(text(field, "name"), MAX_FIELD_TEXT_CHARS);
-                    String type = boundedText(text(field, "type"), MAX_FIELD_TEXT_CHARS);
+                    if (fields.size() >= MAX_FIELDS_PER_QUESTION || usedChars >= remainingChars[0]) break;
+                    String name = boundedText(text(field, "name"),
+                        Math.min(MAX_FIELD_TEXT_CHARS, remainingChars[0] - usedChars));
+                    usedChars += name.length();
+                    String type = boundedText(text(field, "type"),
+                        Math.min(MAX_FIELD_TEXT_CHARS, remainingChars[0] - usedChars));
+                    usedChars += type.length();
                     List<String> options = new ArrayList<>();
                     JsonNode values = field.path("values");
                     if (values.isArray()) {
                         for (JsonNode option : values) {
-                            if (options.size() >= MAX_OPTIONS_PER_FIELD) break;
-                            String optionLabel = boundedHtml(text(option, "label"), MAX_OPTION_LABEL_CHARS);
-                            if (!optionLabel.isBlank()) options.add(optionLabel);
+                            if (options.size() >= MAX_OPTIONS_PER_FIELD || usedChars >= remainingChars[0]) break;
+                            String optionLabel = boundedHtml(text(option, "label"),
+                                Math.min(MAX_OPTION_LABEL_CHARS, remainingChars[0] - usedChars));
+                            if (!optionLabel.isBlank()) {
+                                options.add(optionLabel);
+                                usedChars += optionLabel.length();
+                            }
                         }
                     }
                     if (!name.isBlank() || !type.isBlank()) {
@@ -229,6 +242,7 @@ public class PublicAtsJobResolver {
             }
             result.add(new JobResolveResponse.JobQuestion(label,
                 question.path("required").asBoolean(false), fields));
+            remainingChars[0] -= usedChars;
         }
     }
 
