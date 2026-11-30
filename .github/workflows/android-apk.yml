@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  statuses: write
 
 jobs:
   build:
@@ -50,3 +51,21 @@ jobs:
           name: CareerPilot-debug-apk
           path: CareerPilot_Complete_Project/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Publish Android build status
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          BUILD_STATE: ${{ job.status }}
+        with:
+          script: |
+            const outcome = process.env.BUILD_STATE || "failure";
+            const state = outcome === "success" ? "success" : outcome === "cancelled" ? "error" : "failure";
+            await github.rest.repos.createCommitStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              sha: context.sha,
+              state,
+              context: "careerpilot/android-apk",
+              description: `Android APK workflow ${outcome}`,
+              target_url: `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            });
