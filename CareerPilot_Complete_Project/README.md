@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Next Android build candidate: **2.1.6** (version code 19; pending PR verification).
+Next Android build candidate: **2.1.7** (version code 20; pending PR verification).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
@@ -38,7 +38,7 @@ For predictable intake, use Android Share → CareerPilot on the job listing its
 
 ## Official public ATS job details
 
-After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API or Lever Postings API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. Returned Apply URLs remain unverified candidates, and Greenhouse question metadata is shown as a reminder to review employer-specific questions. CareerPilot does not invent answers or submit the form.
+After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API or Lever Postings API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. Returned Apply URLs remain unverified candidates. Bounded Greenhouse question labels, field types and public choices are retained in the application draft as a preview only; CareerPilot never generates answers or submits the form. Provider responses are checked against the requested posting ID, and ambiguous repeated path separators are rejected.
 
 - Greenhouse: [official Job Board API documentation](https://docs.greenhouse.io/job-board.html)
 - Lever: [official Postings API documentation](https://github.com/Lever/postings-api)
