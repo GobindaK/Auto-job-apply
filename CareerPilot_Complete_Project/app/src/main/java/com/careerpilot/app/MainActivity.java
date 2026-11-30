@@ -1482,7 +1482,8 @@ public class MainActivity extends Activity {
         if(base.isEmpty()){toast("Set your deployed AI backend URL in Profile first.");show("Profile");return;}
         if(!validHttpsUrl(base)){toast("Enter a valid HTTPS backend URL in Profile.");return;}
         if(resumeText.trim().isEmpty()){toast("Import a text-based PDF resume before AI matching.");show("Resume");return;}
-        String availableDescription=job.optString("description",job.optString("skills","")).trim();
+        String availableDescription=job.optString("description","").trim();
+        if(availableDescription.isEmpty())availableDescription=job.optString("skills","").trim();
         if(!MatchEligibility.hasSufficientJobDescription(availableDescription)){toast("Only a short job preview is available. Paste the full responsibilities and requirements before AI matching.");editImportedJob(job);return;}
         if(aiToken.isEmpty()){
             if (securePrefs == null) {
@@ -1503,6 +1504,32 @@ public class MainActivity extends Activity {
             .setMessage("CareerPilot will send your extracted resume text, selected job preferences and available job details to your configured backend. The backend uses a locally hosted MiniLM model; this data is not sent to OpenAI. The original listing URL stays on this phone. Verify the job description before continuing.")
             .setNegativeButton("Cancel",null).setPositiveButton("Send and match",(d,w)->runAiMatch(job)).show();
     }
+    private JSONObject buildAiMatchRequestPayload(JSONObject job) throws JSONException {
+        JSONObject payload=new JSONObject();
+        String resumeSnapshot=resumeText;
+        payload.put("resumeText",resumeSnapshot.substring(0,Math.min(12000,resumeSnapshot.length())));
+        String targetRole=prefs.getString("role","").trim();
+        if(targetRole.isEmpty())
+            targetRole=CandidateSearchProfile.inferredRole(prefs.getString("skills",""),resumeSnapshot);
+        payload.put("targetRole",bounded(targetRole,300));
+        payload.put("preferredLocation",bounded(prefs.getString("location",""),120));
+        payload.put("experience",bounded(prefs.getString("experience",""),80));
+        payload.put("expectedSalary",bounded(prefs.getString("expectedCtc",""),80));
+        payload.put("jobTitle",bounded(job.optString("title","Job opening"),250));
+        payload.put("company",bounded(job.optString("company",""),250));
+        payload.put("jobLocation",bounded(job.optString("location",""),120));
+        String description=job.optString("description","").trim();
+        if(description.isEmpty())description=job.optString("skills","").trim();
+        description=description.replaceAll("https?://[^\\s<>]+"," ").trim();
+        payload.put("jobDescription",description.substring(0,Math.min(16000,description.length())));
+        return payload;
+    }
+
+    private String aiMatchRequestFingerprint(JSONObject payload) {
+        return ApplicationDraftBuilder.fingerprint(
+            "ai-match-request",Collections.singletonMap("payload",payload.toString()),"");
+    }
+
     void runAiMatch(JSONObject job){
         if(busy)return;
         final String returnTab=currentTab;
@@ -1511,24 +1538,11 @@ public class MainActivity extends Activity {
         // to the resume or profile while the network call runs cannot alter the payload.
         final String base=prefs.getString("aiBackendUrl","").trim().replaceAll("/+$","");
         final String accessToken=aiToken;
-        final JSONObject requestPayload=new JSONObject();
+        final JSONObject requestPayload;
+        final String approvedFingerprint;
         try{
-            String resumeSnapshot=resumeText;
-            requestPayload.put("resumeText",resumeSnapshot.substring(0,Math.min(12000,resumeSnapshot.length())));
-            String targetRole=prefs.getString("role","").trim();
-            if(targetRole.isEmpty())
-                targetRole=CandidateSearchProfile.inferredRole(prefs.getString("skills",""),resumeSnapshot);
-            requestPayload.put("targetRole",bounded(targetRole,300));
-            requestPayload.put("preferredLocation",bounded(prefs.getString("location",""),120));
-            requestPayload.put("experience",bounded(prefs.getString("experience",""),80));
-            requestPayload.put("expectedSalary",bounded(prefs.getString("expectedCtc",""),80));
-            requestPayload.put("jobTitle",bounded(job.optString("title","Job opening"),250));
-            requestPayload.put("company",bounded(job.optString("company",""),250));
-            requestPayload.put("jobLocation",bounded(job.optString("location",""),120));
-            String description=job.optString("description","").trim();
-            if(description.isEmpty())description=job.optString("skills","").trim();
-            description=description.replaceAll("https?://[^\\s<>]+"," ").trim();
-            requestPayload.put("jobDescription",description.substring(0,Math.min(16000,description.length())));
+            requestPayload=buildAiMatchRequestPayload(job);
+            approvedFingerprint=aiMatchRequestFingerprint(requestPayload);
         }catch(Exception error){
             toast("Could not prepare the approved matching request. Review the resume and job details, then try again.");
             return;
@@ -1565,19 +1579,39 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     busy=false;
                     try{
+                        JSONObject currentPayload=buildAiMatchRequestPayload(job);
+                        if(!approvedFingerprint.equals(aiMatchRequestFingerprint(currentPayload))){
+                            setStatus("Your resume, profile or job details changed during matching. Run the match again.",0xffb45309);
+                            toast("The result was not saved because the approved matching inputs changed.");
+                            show(currentTab);
+                            return;
+                        }
+                    }catch(Exception verificationError){
+                        setStatus("Could not verify the matching inputs. The result was not saved.",0xffb42318);
+                        toast("Please run AI Match again.");
+                        show(currentTab);
+                        return;
+                    }
+                    if(!saved.contains(job)&&!results.contains(job)){
+                        setStatus("This job was removed before matching finished. The result was not saved.",MUTED);
+                        toast("The job is no longer in CareerPilot.");
+                        show(currentTab);
+                        return;
+                    }
+                    try{
                         applyAiMatchFields(job,response,aiScore,recommended);
                         syncAiMatchResultCopies(job,response,aiScore,recommended);
                     }catch(Exception saveError){
                         setStatus("Match completed, but the result could not be saved.",0xffb42318);
                         toast("Could not save the match result.");
-                        show(returnTab);
+                        show(currentTab);
                         return;
                     }
                     setStatus("AI match complete · "+aiScore+"%",recommended?0xff18794e:MUTED);
                     if(!recommended)removeNonRecommendedImportedCopies(job);
                     persist();
                     persistImportedJobs();
-                    show(returnTab);
+                    show(currentTab);
                     showAiMatchResult(job,aiScore);
                 });
             }catch(Exception error){
@@ -1588,7 +1622,7 @@ public class MainActivity extends Activity {
                         :error.getMessage();
                     setStatus(message,0xffb42318);
                     toast(message);
-                    show(returnTab);
+                    show(currentTab);
                 });
             }finally{
                 if(conn!=null)conn.disconnect();
