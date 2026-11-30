@@ -29,3 +29,22 @@ public class ApplicationRoutePolicyTest {
         assertTrue(ApplicationRoutePolicy.isSafeHttpsUrl("https://acme.wd5.myworkdayjobs.com/careers"));
     }
 }
+
+    @Test public void acceptsPublicHttpsBackendOriginsAndPathPrefixes() {
+        assertTrue(ApplicationRoutePolicy.isSafeBackendBaseUrl("https://api.careerpilot.example.com"));
+        assertTrue(ApplicationRoutePolicy.isSafeBackendBaseUrl("https://api.example.com/careerpilot"));
+    }
+
+    @Test public void rejectsBackendUrlsWithQueryFragmentsOrPathTraversal() {
+        assertFalse(ApplicationRoutePolicy.isSafeBackendBaseUrl("https://api.example.com?tenant=one"));
+        assertFalse(ApplicationRoutePolicy.isSafeBackendBaseUrl("https://api.example.com#fragment"));
+        assertFalse(ApplicationRoutePolicy.isSafeBackendBaseUrl("https://api.example.com/../other"));
+        assertFalse(ApplicationRoutePolicy.isSafeBackendBaseUrl("http://api.example.com"));
+        assertFalse(ApplicationRoutePolicy.isSafeBackendBaseUrl("https://user:pass@api.example.com"));
+    }
+
+    @Test public void normalizesBackendTrailingSlashes() {
+        assertEquals("https://api.example.com/careerpilot",
+            ApplicationRoutePolicy.normalizeBackendBaseUrl("  https://api.example.com/careerpilot///  "));
+        assertEquals("", ApplicationRoutePolicy.normalizeBackendBaseUrl(null));
+    }
