@@ -52,6 +52,59 @@ class PublicAtsJobResolverTest {
     }
 
     @Test
+    void acceptsOneTrailingSlashButRejectsAmbiguousPathSegments() {
+        assertNotNull(PublicAtsJobResolver.targetFor("https://boards.greenhouse.io/acme/jobs/123/"));
+        assertNotNull(PublicAtsJobResolver.targetFor("https://jobs.lever.co/acme/shortid/"));
+        assertNull(PublicAtsJobResolver.targetFor("https://boards.greenhouse.io//acme/jobs/123"));
+        assertNull(PublicAtsJobResolver.targetFor("https://boards.greenhouse.io/acme//jobs/123"));
+        assertNull(PublicAtsJobResolver.targetFor("https://boards.greenhouse.io/acme/jobs/123//"));
+        assertNull(PublicAtsJobResolver.targetFor("https://jobs.lever.co/acme//shortid"));
+    }
+
+    @Test
+    void rejectsProviderResponsesForDifferentPostingIds() {
+        String greenhouse = """
+            {"id":124,"title":"Wrong job","company_name":"Acme","content":"This description is long enough to pass the completeness threshold for this test."}
+            """;
+        String lever = """
+            {"id":"different-id","text":"Wrong job","descriptionPlain":"This description is long enough to pass the completeness threshold for this test."}
+            """;
+        assertEquals("unavailable", new PublicAtsJobResolver(mapper, respondingClient(200, greenhouse))
+            .resolve("https://boards.greenhouse.io/acme/jobs/123").status());
+        assertEquals("unavailable", new PublicAtsJobResolver(mapper, respondingClient(200, lever))
+            .resolve("https://jobs.lever.co/acme/expected-id").status());
+    }
+
+    @Test
+    void boundsGreenhouseQuestionMetadata() {
+        StringBuilder json = new StringBuilder("{\"id\":123,\"title\":\"Engineer\",\"company_name\":\"Acme\","
+            + "\"content\":\"A sufficiently long public job description for the completeness threshold.\",\"questions\":[");
+        for (int q = 0; q < PublicAtsJobResolver.MAX_QUESTIONS + 2; q++) {
+            if (q > 0) json.append(',');
+            json.append("{\"label\":\"Question ").append(q).append("\",\"required\":true,\"fields\":[");
+            int fields = q == 0 ? PublicAtsJobResolver.MAX_FIELDS_PER_QUESTION + 2 : 1;
+            for (int f = 0; f < fields; f++) {
+                if (f > 0) json.append(',');
+                json.append("{\"name\":\"field").append(f).append("\",\"type\":\"input_text\",\"values\":[");
+                int options = q == 0 && f == 0 ? PublicAtsJobResolver.MAX_OPTIONS_PER_FIELD + 2 : 1;
+                for (int o = 0; o < options; o++) {
+                    if (o > 0) json.append(',');
+                    json.append("{\"label\":\"Option ").append(o).append("\"}");
+                }
+                json.append("]}");
+            }
+            json.append("]}");
+        }
+        json.append("]}");
+        JobResolveResponse result = new PublicAtsJobResolver(mapper,
+            respondingClient(200, json.toString())).resolve("https://boards.greenhouse.io/acme/jobs/123");
+        assertEquals(PublicAtsJobResolver.MAX_QUESTIONS, result.questions().size());
+        assertEquals(PublicAtsJobResolver.MAX_FIELDS_PER_QUESTION, result.questions().get(0).fields().size());
+        assertEquals(PublicAtsJobResolver.MAX_OPTIONS_PER_FIELD,
+            result.questions().get(0).fields().get(0).options().size());
+    }
+
+    @Test
     void rejectsInsecureCredentialedNonstandardAndMalformedAtsUrls() {
         assertNull(PublicAtsJobResolver.targetFor("http://boards.greenhouse.io/acme/jobs/123"));
         assertNull(PublicAtsJobResolver.targetFor("https://user:pass@boards.greenhouse.io/acme/jobs/123"));
