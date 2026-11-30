@@ -211,7 +211,8 @@ public class PublicAtsJobResolver {
 
     static String cleanHtml(String html) {
         if (html == null || html.isBlank()) return "";
-        String safe = html.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ");
+        String decoded = HtmlUtils.htmlUnescape(HtmlUtils.htmlUnescape(html));
+        String safe = decoded.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ");
         safe = safe.replaceAll("(?i)<br\\s*/?>", "\n")
             .replaceAll("(?i)</(p|li|div|h[1-6])\\s*>", "\n")
             .replaceAll("(?s)<[^>]*>", " ");
