@@ -1295,8 +1295,10 @@ public class MainActivity extends Activity {
         panel.addView(txt("Public ATS lookup uses only the verified job URL and your configured CareerPilot backend. Your resume and profile are not sent for this lookup. Only published Greenhouse and Lever postings are supported.",
             11, false));
         panel.addView(publicAtsLookupConsent);
+        JSONArray atsQuestions = job.optJSONArray("atsQuestions");
+        addPublicAtsQuestionPreview(panel, atsQuestions);
         int atsQuestionCount = job.optInt("atsQuestionCount", 0);
-        if (atsQuestionCount > 0) {
+        if ((atsQuestions == null || atsQuestions.length() == 0) && atsQuestionCount > 0) {
             panel.addView(txt("The Greenhouse public API lists " + atsQuestionCount
                 + " employer-defined questions. CareerPilot will not invent answers; review them on the employer site.", 12, false));
         }
@@ -1436,6 +1438,12 @@ public class MainActivity extends Activity {
         final String requestBase = base;
         final String requestToken = accessToken;
         try {
+            if (!requestUrl.equals(job.optString("jobResolutionUrl", ""))) {
+                job.remove("atsQuestions");
+                job.put("atsQuestionCount", 0);
+                job.remove("atsApplyUrlCandidate");
+                job.remove("atsApplyUrlStatus");
+            }
             job.put("jobResolutionStatus", "FETCHING");
             job.put("jobResolutionMessage", "Requesting published job details from the official ATS public API.");
             job.put("jobResolutionUrl", requestUrl);
@@ -1599,14 +1607,25 @@ public class MainActivity extends Activity {
             job.put("atsApplyUrlStatus", "UNVERIFIED");
         }
         JSONArray questions = response.optJSONArray("questions");
-        job.put("atsQuestionCount", questions == null ? 0 : questions.length());
+        JSONArray questionSnapshot = new JSONArray();
+        if (questions != null) {
+            for (int i = 0; i < Math.min(questions.length(), PublicAtsQuestionPreview.MAX_QUESTIONS); i++) {
+                JSONObject question = questions.optJSONObject(i);
+                if (question != null) questionSnapshot.put(question);
+            }
+        }
+        String oldQuestionSnapshot = job.optJSONArray("atsQuestions") == null
+            ? "[]" : job.optJSONArray("atsQuestions").toString();
+        boolean questionSchemaChanged = !oldQuestionSnapshot.equals(questionSnapshot.toString());
+        job.put("atsQuestions", questionSnapshot);
+        job.put("atsQuestionCount", questionSnapshot.length());
         job.put("jobResolutionStatus", resolutionStatus);
         job.put("jobResolutionProvider", provider);
         job.put("jobResolutionMessage", message);
         job.put("jobResolutionUrl", requestedUrl);
         job.put("jobResolutionAt", System.currentTimeMillis());
+        if (changed || questionSchemaChanged) invalidateApplicationDraft(job);
         if (changed) {
-            invalidateApplicationDraft(job);
             invalidateAiMatch(job);
             syncEditedJobCopies(job, previousKey);
         } else {
@@ -1624,9 +1643,50 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void addPublicAtsQuestionPreview(LinearLayout panel, JSONArray questions) {
+        if (panel == null || questions == null || questions.length() == 0) return;
+        List<PublicAtsQuestionPreview.Question> preview = new ArrayList<>();
+        int questionLimit = Math.min(questions.length(), PublicAtsQuestionPreview.MAX_QUESTIONS);
+        for (int i = 0; i < questionLimit; i++) {
+            JSONObject question = questions.optJSONObject(i);
+            if (question == null) continue;
+            String label = question.optString("label", "").trim();
+            if (label.isEmpty()) continue;
+            List<PublicAtsQuestionPreview.Field> fields = new ArrayList<>();
+            JSONArray fieldArray = question.optJSONArray("fields");
+            if (fieldArray != null) {
+                int fieldLimit = Math.min(fieldArray.length(), PublicAtsQuestionPreview.MAX_FIELDS_PER_QUESTION);
+                for (int j = 0; j < fieldLimit; j++) {
+                    JSONObject field = fieldArray.optJSONObject(j);
+                    if (field == null) continue;
+                    String type = field.optString("type", "").trim();
+                    List<String> options = new ArrayList<>();
+                    JSONArray values = field.optJSONArray("options");
+                    if (values != null) {
+                        int optionLimit = Math.min(values.length(), PublicAtsQuestionPreview.MAX_OPTIONS_PER_FIELD);
+                        for (int k = 0; k < optionLimit; k++) {
+                            String option = values.optString(k, "").trim();
+                            if (!option.isEmpty()) options.add(option);
+                        }
+                    }
+                    fields.add(new PublicAtsQuestionPreview.Field(type, options));
+                }
+            }
+            preview.add(new PublicAtsQuestionPreview.Question(label,
+                question.optBoolean("required", false), fields));
+        }
+        String formatted = PublicAtsQuestionPreview.format(preview);
+        if (!formatted.isEmpty()) {
+            panel.addView(txt("Employer application questions · preview only", 12, true));
+            panel.addView(txt(formatted, 12, false));
+            panel.addView(txt("These are public form labels and choices, not answers. CareerPilot does not answer or submit employer questions.", 11, false));
+        }
+    }
+
     private void copyPublicAtsMetadata(JSONObject source, JSONObject target) {
         String[] keys = {"jobResolutionStatus", "jobResolutionProvider", "jobResolutionMessage",
-            "jobResolutionUrl", "jobResolutionAt", "atsQuestionCount", "atsApplyUrlCandidate", "atsApplyUrlStatus"};
+            "jobResolutionUrl", "jobResolutionAt", "atsQuestionCount", "atsQuestions",
+            "atsApplyUrlCandidate", "atsApplyUrlStatus"};
         for (String key : keys) {
             try {
                 if (source.has(key)) target.put(key, source.opt(key));
