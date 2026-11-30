@@ -4,11 +4,11 @@ import java.net.URI;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** Client-side gate for the two documented public ATS detail APIs supported by CareerPilot. */
+/** Client-side gate for the documented public Greenhouse and Lever job-detail APIs. */
 public final class PublicAtsUrlPolicy {
     private static final Pattern BOARD = Pattern.compile("[A-Za-z0-9_-]{1,80}");
     private static final Pattern GREENHOUSE_ID = Pattern.compile("[0-9]{1,20}");
-    private static final Pattern LEVER_ID = Pattern.compile("[A-Za-z0-9_-]{8,128}");
+    private static final Pattern LEVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
 
     private PublicAtsUrlPolicy() { }
 
