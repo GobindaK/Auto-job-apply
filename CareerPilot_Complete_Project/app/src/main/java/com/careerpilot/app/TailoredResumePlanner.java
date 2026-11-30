@@ -79,7 +79,7 @@ public final class TailoredResumePlanner {
     }
 
     private static String normalize(String value) {
-        return value == null ? "" : value.replace("\\r\\n", "\\n").replace('\\r', '\\n').trim();
+        return value == null ? "" : value.replace("\r\n", "\n").replace('\r', '\n').trim();
     }
 
     private static String safeLabel(String value) {
