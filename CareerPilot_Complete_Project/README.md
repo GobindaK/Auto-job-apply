@@ -36,6 +36,13 @@ The Android notification listener:
 
 For predictable intake, use Android Share → CareerPilot on the job listing itself.
 
+## Official public ATS job details
+
+After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API or Lever Postings API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. Returned Apply URLs remain unverified candidates, and Greenhouse question metadata is shown as a reminder to review employer-specific questions. CareerPilot does not invent answers or submit the form.
+
+- Greenhouse: [official Job Board API documentation](https://docs.greenhouse.io/job-board.html)
+- Lever: [official Postings API documentation](https://github.com/Lever/postings-api)
+
 ## AI backend setup
 
 The Android app requires a deployed HTTPS backend URL and a backend access token. Backend URL validation accepts only public HTTPS base URLs (no credentials, query strings, fragments, non-standard ports, local/IP hosts, or path-traversal segments). Changing the backend URL or access token clears cached AI match results. The token is encrypted at rest on the phone with AndroidX Security Crypto and is not embedded in the APK. The backend uses a local MiniLM model and deterministic scoring, so this version does not call OpenAI and does not require an OpenAI API key. Configure the backend's `CAREERPILOT_APP_TOKEN` as a server-side secret. If an OpenAI provider is introduced later, its API key must be configured only as a backend environment secret and must never be included in the Android app or APK.
