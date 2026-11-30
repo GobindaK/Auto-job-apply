@@ -747,10 +747,12 @@ public class MainActivity extends Activity {
     void cleanupResumeImportTemps(){
         File directory=new File(getFilesDir(),"resumes");
         File[] files=directory.listFiles();
+        String retainedTailoredPath=prefs.getString("tailoredResumePath","");
         if(files!=null)for(File file:files){
             String name=file.getName();
             if((name.startsWith("resume-import-")&&(name.endsWith(".pdf")||name.endsWith(".enc")))
-                ||name.startsWith("tailor-source-")||name.startsWith("tailor-output-"))file.delete();
+                ||name.startsWith("tailor-source-")||name.startsWith("tailor-output-")
+                ||(name.startsWith("targeted-resume-")&&!file.getAbsolutePath().equals(retainedTailoredPath)))file.delete();
         }
     }
     void migrateLegacyResumeFile(){
