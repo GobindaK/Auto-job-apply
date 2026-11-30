@@ -58,7 +58,7 @@ public final class ApplicationDraftBuilder {
         if (value(fields, key).isEmpty()) missing.add(label);
     }
 
-    /** A conservative editable starter. It never adds facts absent from the supplied profile. */
+    /** A conservative editable starter. It uses only supplied profile facts and resume/job overlap. */
     public static String coverLetter(Map<String,String> fields, boolean hasResume) {
         String name = value(fields, "fullName");
         String title = value(fields, "jobTitle");
