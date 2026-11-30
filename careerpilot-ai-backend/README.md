@@ -37,3 +37,5 @@ Keep the existing Docker runtime and existing `CAREERPILOT_APP_TOKEN` environmen
 ## Privacy
 
 Resume text is processed in the backend and the local ONNX model. The matching path does not transmit resume or job text to OpenAI, Gemini, or a third-party inference API. Do not log full resume or job-description text.
+
+The Android job-focused resume export is separate from this API: it creates a local evidence-index page and encrypted PDF copy on the device. That export does not call the backend or transmit resume text. The existing `/api/v1/match` endpoint is used only after the Android app shows its explicit matching-consent prompt.
