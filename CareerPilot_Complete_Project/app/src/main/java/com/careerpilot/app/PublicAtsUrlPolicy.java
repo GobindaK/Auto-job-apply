@@ -4,7 +4,7 @@ import java.net.URI;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** Client-side gate for documented public Greenhouse, Lever and Ashby job-detail APIs. */
+/** Client-side gate for documented public Greenhouse, Lever, Ashby and SmartRecruiters job-detail APIs. */
 public final class PublicAtsUrlPolicy {
     private static final Pattern BOARD = Pattern.compile("[A-Za-z0-9_-]{1,80}");
     private static final Pattern GREENHOUSE_ID = Pattern.compile("[0-9]{1,20}");
