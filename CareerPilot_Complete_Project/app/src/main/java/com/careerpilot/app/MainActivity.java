@@ -152,9 +152,9 @@ public class MainActivity extends Activity {
         int[] icons={android.R.drawable.ic_menu_search,android.R.drawable.ic_menu_agenda,android.R.drawable.ic_menu_edit,android.R.drawable.ic_menu_manage};
         for(int i=0;i<labels.length;i++){
             final String target=targets[i];
-            TextView item=txt(labels[i],10,true);
+            TextView item=txt(labels[i],12,true);
             item.setGravity(android.view.Gravity.CENTER);
-            item.setMinHeight(dp(56));
+            item.setMinHeight(dp(60));
             item.setFocusable(true);item.setClickable(true);item.setTag(target);
             item.setPadding(0,dp(3),0,dp(3));
             item.setCompoundDrawablePadding(dp(3));
@@ -162,7 +162,7 @@ public class MainActivity extends Activity {
             if(icon!=null){icon=icon.mutate();icon.setTint(MUTED);item.setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);}
             item.setContentDescription(targetName(target)+" tab");
             item.setOnClickListener(v->show(target));
-            navigation.addView(item,new LinearLayout.LayoutParams(0,dp(56),1));
+            navigation.addView(item,new LinearLayout.LayoutParams(0,dp(60),1));
         }
         root.addView(navigation,new LinearLayout.LayoutParams(-1,dp(72)));
         setContentView(root);ViewCompat.requestApplyInsets(root);show("Discover");
@@ -1313,7 +1313,7 @@ public class MainActivity extends Activity {
             initialEmployerUrl, "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource"))));
         EditText employerUrlEditor = editors.get("applicationUrl");
         CheckBox publicAtsLookupConsent = new CheckBox(this);
-        publicAtsLookupConsent.setText("Allow public Greenhouse / Lever job-detail lookup for this verified URL");
+        publicAtsLookupConsent.setText("Allow public Greenhouse / Lever / Ashby job-detail lookup for this verified URL");
         publicAtsLookupConsent.setTextSize(12);
         publicAtsLookupConsent.setTextColor(INK);
         publicAtsLookupConsent.setChecked(false);
@@ -1339,7 +1339,7 @@ public class MainActivity extends Activity {
         panel.addView(routeVerification);
         panel.addView(txt("If you do not confirm this URL, CareerPilot keeps the original job listing as the application route.",
             11, false));
-        panel.addView(txt("Public ATS lookup uses only the verified job URL and your configured CareerPilot backend. Your resume and profile are not sent for this lookup. Only published Greenhouse and Lever postings are supported.",
+        panel.addView(txt("Public ATS lookup uses only the verified job URL and your configured CareerPilot backend. Your resume and profile are not sent for this lookup. Only published Greenhouse, Lever and Ashby postings are supported.",
             11, false));
         panel.addView(publicAtsLookupConsent);
         JSONArray atsQuestions = job.optJSONArray("atsQuestions");

@@ -20,11 +20,12 @@ import java.util.regex.Pattern;
 
 /**
  * Retrieves only published job details from the official public Greenhouse Job Board
- * API and Lever Postings API. It never fetches the user-supplied page itself.
+ * API, Lever Postings API, and Ashby Job Postings API. It never fetches the user-supplied page itself.
  */
 @Service
 public class PublicAtsJobResolver {
     static final int MAX_RESPONSE_BYTES = 1_048_576;
+    static final int MAX_ASHBY_RESPONSE_BYTES = 8 * 1_048_576;
     static final int MAX_DESCRIPTION_CHARS = 50_000;
     static final int MAX_QUESTIONS = 100;
     static final int MAX_FIELDS_PER_QUESTION = 20;
@@ -37,6 +38,9 @@ public class PublicAtsJobResolver {
     private static final Pattern GREENHOUSE_ID = Pattern.compile("[0-9]{1,20}");
     private static final Pattern LEVER_SITE = Pattern.compile("[A-Za-z0-9_-]{1,80}");
     private static final Pattern LEVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
+    private static final Pattern ASHBY_BOARD = Pattern.compile("[A-Za-z0-9_-]{1,80}");
+    private static final Pattern ASHBY_POSTING_ID = Pattern.compile(
+        "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
 
     private final ObjectMapper mapper;
     private final HttpClient client;
@@ -58,13 +62,13 @@ public class PublicAtsJobResolver {
         Target target = targetFor(value);
         if (target == null) {
             return response("unsupported", "", "", "", "", "", value, "", "",
-                "Only published Greenhouse and Lever job URLs can be resolved through supported public APIs.", List.of());
+                "Only direct published Greenhouse, Lever, and Ashby job URLs can be resolved through supported public APIs.", List.of());
         }
         try {
             HttpRequest request = HttpRequest.newBuilder(target.apiUri())
                 .timeout(Duration.ofSeconds(10))
                 .header("Accept", "application/json")
-                .header("User-Agent", "CareerPilot/2.1.8")
+                .header("User-Agent", "CareerPilot/2.1.9")
                 .GET()
                 .build();
             HttpResponse<InputStream> result = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -76,12 +80,14 @@ public class PublicAtsJobResolver {
                 return unavailable(target, "unavailable", "The public ATS API is temporarily unavailable.");
             }
 
+            int responseLimit = target.provider() == Provider.ASHBY
+                ? MAX_ASHBY_RESPONSE_BYTES : MAX_RESPONSE_BYTES;
             byte[] bytes;
             try (InputStream body = result.body()) {
                 if (body == null) return unavailable(target, "unavailable", "The public ATS API returned an empty response.");
-                bytes = body.readNBytes(MAX_RESPONSE_BYTES + 1);
+                bytes = body.readNBytes(responseLimit + 1);
             }
-            if (bytes.length > MAX_RESPONSE_BYTES) {
+            if (bytes.length > responseLimit) {
                 return unavailable(target, "unavailable", "The public ATS response exceeded CareerPilot's size limit.");
             }
 
@@ -89,9 +95,9 @@ public class PublicAtsJobResolver {
             if (root == null || !root.isObject()) {
                 return unavailable(target, "unavailable", "The public ATS API returned an invalid response.");
             }
-            return target.provider() == Provider.GREENHOUSE
-                ? mapGreenhouse(target, root)
-                : mapLever(target, root);
+            if (target.provider() == Provider.GREENHOUSE) return mapGreenhouse(target, root);
+            if (target.provider() == Provider.LEVER) return mapLever(target, root);
+            return mapAshby(target, root);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return unavailable(target, "unavailable", "The public ATS lookup was interrupted. Retry later.");
@@ -151,6 +157,18 @@ public class PublicAtsJobResolver {
                 URI api = URI.create("https://" + apiHost + "/v0/postings/" + site + "/" + id + "?mode=json");
                 return new Target(Provider.LEVER, site, id, uri.toASCIIString(), api);
             }
+
+            if ("jobs.ashbyhq.com".equals(host)) {
+                if ((segments.length != 3 && segments.length != 4)
+                    || !ASHBY_BOARD.matcher(segments[1]).matches()
+                    || !ASHBY_POSTING_ID.matcher(segments[2]).matches()
+                    || (segments.length == 4
+                        && !("apply".equals(segments[3]) || "application".equals(segments[3])))) return null;
+                String board = segments[1];
+                String id = segments[2];
+                URI api = URI.create("https://api.ashbyhq.com/posting-api/job-board/" + board);
+                return new Target(Provider.ASHBY, board, id, uri.toASCIIString(), api);
+            }
         } catch (Exception ignored) {
             return null;
         }
@@ -191,6 +209,45 @@ public class PublicAtsJobResolver {
         String message = "Retrieved published job details from the Lever Postings API. Lever's public API does not expose custom screening questions; review the employer form before submission.";
         if ("partial".equals(status)) message = "Lever returned only partial public details. Add or review the full description before AI matching.";
         return response(status, "LEVER", title, "", location, cleanText(description),
+            target.originalUrl(), hosted, applyCandidate, message, List.of());
+    }
+
+    private JobResolveResponse mapAshby(Target target, JsonNode root) {
+        JsonNode jobs = root.path("jobs");
+        if (!jobs.isArray()) {
+            return unavailable(target, "unavailable", "The Ashby public job board returned an invalid posting list.");
+        }
+        JsonNode matched = null;
+        int matches = 0;
+        for (JsonNode job : jobs) {
+            if (matchingProviderUrl(text(job, "jobUrl"), target)
+                || matchingProviderUrl(text(job, "applyUrl"), target)) {
+                matched = job;
+                matches++;
+            }
+        }
+        if (matches == 0) {
+            return unavailable(target, "not_found", "The requested posting was not present in the published Ashby job board response.");
+        }
+        if (matches != 1) {
+            return unavailable(target, "unavailable", "More than one Ashby posting matched this URL. Review the original listing.");
+        }
+
+        String title = boundedHtml(text(matched, "title"), 300);
+        String location = boundedHtml(text(matched, "location"), 300);
+        String description = text(matched, "descriptionPlain");
+        if (description.isBlank()) description = cleanHtml(text(matched, "descriptionHtml"));
+        description = cleanText(description);
+        String hostedValue = text(matched, "jobUrl");
+        String applyValue = text(matched, "applyUrl");
+        String hosted = matchingProviderUrl(hostedValue, target) ? hostedValue : target.originalUrl();
+        String applyCandidate = matchingProviderUrl(applyValue, target) ? applyValue : "";
+        String status = description.length() >= 80 ? "complete" : "partial";
+        String message = "Retrieved public job details from Ashby's Job Postings API. The public feed does not expose application-question schemas; review the employer application page.";
+        if ("partial".equals(status)) {
+            message = "Ashby returned only partial public details. Add or review the full description before AI matching.";
+        }
+        return response(status, "ASHBY", title, "", location, description,
             target.originalUrl(), hosted, applyCandidate, message, List.of());
     }
 
@@ -317,6 +374,6 @@ public class PublicAtsJobResolver {
         try { stream.close(); } catch (Exception ignored) { }
     }
 
-    enum Provider { GREENHOUSE, LEVER }
+    enum Provider { GREENHOUSE, LEVER, ASHBY }
     record Target(Provider provider, String boardOrSite, String jobId, String originalUrl, URI apiUri) { }
 }
