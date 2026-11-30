@@ -28,7 +28,7 @@ public class PublicAtsUrlPolicyTest {
         assertFalse(PublicAtsUrlPolicy.isSupported("https://example.com/acme/jobs/123"));
         assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme"));
         assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/not-a-uuid"));
-        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/12345678-1234-1234-9234-123456789abc"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/12345678-1234-0234-9234-123456789abc"));
         assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/12345678-1234-4234-1234-123456789abc"));
         assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/12345678-1234-4234-9234-123456789abc/admin"));
     }
