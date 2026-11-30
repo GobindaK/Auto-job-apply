@@ -10,9 +10,11 @@ Native Android job-search companion built with Java.
 - Optional Gmail notification-preview import for job-alert emails that visibly contain a supported LinkedIn or Naukri job URL.
 - Import a text-based PDF resume and extract its text locally with PDFBox.
 - Optional matching through the separate Spring Boot backend, using a local MiniLM semantic model plus deterministic skill, role and experience scoring. The app asks for consent before sending resume text and available job details. Only recommended results scoring at least 70% remain in the Discover shortlist; no OpenAI API key is required.
-- Prepare editable application drafts from saved profile fields and resume metadata. The cover-letter starter uses only facts present in the saved profile, and the user can edit every field before saving. The app can open the original listing or an employer application URL the user has independently verified. Drafts are never submitted automatically.
+- Prepare editable application drafts from saved profile fields and resume metadata. The cover-letter starter uses saved experience plus recognized terms found in both the resume text and job description; the user can edit the job-related terms, every application field and the letter before saving. The app can open the original listing or an employer application URL the user has independently verified. Drafts are never submitted automatically.
+- Create a job-focused PDF copy locally: a first-page evidence index lists only recognized terms found in both the supplied job description and extracted resume text, plus short verbatim source excerpts. The original PDF pages are retained after the index, and the generated PDF is encrypted at rest. This is keyword overlap, not a proficiency claim or an AI fit score.
 - Application tracker with Saved, Reviewing, Applied, Interview, Rejected and Offer statuses; the 20-per-day applied limit is a tracker guard, not an automatic application feature.
 - Manual job entry and local persistence.
+- User-configurable future auto-apply opt-in and a 70–100 minimum recommended-match threshold. This saved preference stays inactive until an approved employer integration exists; a future submission must also pass verified-route, complete-draft and exact-application-fingerprint authorization checks.
 
 ## Job-board integration boundaries
 
@@ -52,4 +54,5 @@ GitHub Actions builds a debug APK on pushes to `main` that modify the Android pr
 - The AI request payload is snapshotted immediately after the user confirms matching, so edits made while the request is running cannot silently change the approved data. The client independently enforces the 70% recommendation floor even if the backend returns an inconsistent recommendation flag.
 - CareerPilot does not fetch LinkedIn or Naukri job pages. Public-page HTML/JSON-LD extraction is not treated as an official integration; only user-initiated Android Share payloads and visible Gmail notification previews are ingested.
 - No Gmail OAuth, inbox API access, cloud sync, OCR for scanned PDFs, direct LinkedIn/Naukri API connection, official employer apply integration, external form automation, or automatic application submission is implemented.
+- The job-focused PDF export does not rewrite or invent resume statements. It prepends a locally generated evidence index and retains the original PDF pages; unsupported non-ASCII characters may be omitted from the index page, but the original pages are retained.
 - The app cannot guarantee that a Gmail notification preview contains the job URL or full description.

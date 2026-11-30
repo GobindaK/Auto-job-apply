@@ -436,6 +436,19 @@ public class MainActivity extends Activity {
             content.addView(btn("Preview extracted text",()->new AlertDialog.Builder(this).setTitle("Resume text preview").setMessage(resumeText.substring(0,Math.min(3000,resumeText.length()))).setPositiveButton("Close",null).show()));
             content.addView(btn("Replace PDF resume",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE),PICK_PDF)));
             content.addView(btn("Share original PDF",this::share));
+            content.addView(primaryBtn("Create job-focused resume copy",this::chooseTailoredResumeJob));
+            String tailoredPath=prefs.getString("tailoredResumePath","");
+            if(!tailoredPath.isEmpty()&&new File(tailoredPath).isFile()){
+                String tailoredJob=prefs.getString("tailoredResumeJobTitle","Job opening");
+                String tailoredCompany=prefs.getString("tailoredResumeCompany","");
+                if(isTailoredResumeCurrent()){
+                    note("Job-focused copy ready · "+tailoredJob+(tailoredCompany.isEmpty()?"":" · "+tailoredCompany));
+                    content.addView(btn("Share job-focused PDF",this::shareTailoredResume));
+                }else{
+                    note("Saved job-focused copy is out of date. The resume or job details changed; recreate it before sharing.");
+                }
+                content.addView(btn("Remove job-focused copy",this::removeTailoredResume));
+            }
             content.addView(btn("Update profile skills from resume",()->{
                 String detected=CandidateSearchProfile.skillsText("",resumeText);
                 prefs.edit().putString("skills",detected).apply();
@@ -446,6 +459,246 @@ public class MainActivity extends Activity {
         }
         note("PDF text extraction runs locally. Scanned-image PDFs need OCR and may not produce readable text.");
     }
+
+    private void chooseTailoredResumeJob() {
+        if (resumeMigrationBusy) {
+            toast("Secure resume migration is still running. Try again shortly.");
+            return;
+        }
+        if (resumePath.isEmpty() || !new File(resumePath).isFile()) {
+            toast("Import your PDF resume first.");
+            return;
+        }
+
+        LinkedHashMap<String,JSONObject> unique = new LinkedHashMap<>();
+        for (JSONObject job : saved) addTailoringCandidate(unique, job);
+        for (JSONObject job : results) addTailoringCandidate(unique, job);
+        ArrayList<JSONObject> candidates = new ArrayList<>(unique.values());
+        if (candidates.isEmpty()) {
+            toast("Share a job or add a job description of at least 80 characters first.");
+            return;
+        }
+
+        String[] labels = new String[candidates.size()];
+        for (int i = 0; i < candidates.size(); i++) {
+            JSONObject job = candidates.get(i);
+            String title = job.optString("title", "Job opening");
+            String company = job.optString("company", "Company not provided");
+            String score = job.has("aiScore") ? " · AI " + job.optInt("aiScore") + "%" : "";
+            labels[i] = title + " · " + company + score;
+        }
+        new AlertDialog.Builder(this).setTitle("Choose a job to focus the resume")
+            .setItems(labels, (dialog, which) -> confirmCreateTailoredResume(candidates.get(which)))
+            .show();
+    }
+
+    private void addTailoringCandidate(Map<String,JSONObject> unique, JSONObject job) {
+        if (job == null) return;
+        String description = job.optString("description", job.optString("skills", "")).trim();
+        if (description.length() < 80) return;
+        String key = tailoringJobKey(job);
+        JSONObject previous = unique.get(key);
+        if (previous == null || description.length()
+            > previous.optString("description", previous.optString("skills", "")).trim().length()) {
+            unique.put(key, job);
+        }
+    }
+
+    private void confirmCreateTailoredResume(JSONObject job) {
+        String description = job.optString("description", job.optString("skills", "")).trim();
+        if (description.length() < 80) {
+            toast("Add the full job responsibilities and requirements before tailoring.");
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Create a job-focused resume copy?")
+            .setMessage("CareerPilot will add a first page listing only recognized terms found in both the job description and your extracted resume text, plus short verbatim resume excerpts. Every original PDF page is retained after that page. This is a local keyword index, not a proficiency claim or an AI fit score. No resume or job text is uploaded.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Create PDF", (dialog, which) -> createTailoredResume(job))
+            .show();
+    }
+
+    private void createTailoredResume(JSONObject job) {
+        final String sourcePath = resumePath;
+        final String sourceFingerprint = resumeFileFingerprint();
+        final String jobKey = tailoringJobKey(job);
+        final String title = job.optString("title", "Job opening").trim();
+        final String company = job.optString("company", "").trim();
+        final String description = job.optString("description", job.optString("skills", "")).trim();
+        final String resumeTextSnapshot = resumeText;
+        final String jobFingerprint = tailoringJobFingerprint(job);
+        if (sourcePath.isEmpty() || sourceFingerprint.isEmpty()) {
+            toast("The saved PDF is unavailable. Import your resume again.");
+            return;
+        }
+        if (description.length() < 80) {
+            toast("Add the full job description before creating a targeted copy.");
+            return;
+        }
+
+        setStatus("Creating a local job-focused PDF…", BRAND);
+        worker.execute(() -> {
+            File sourceTemp = null;
+            File outputTemp = null;
+            File encryptedTarget = null;
+            try {
+                File directory = new File(getFilesDir(), "resumes");
+                if (!directory.exists() && !directory.mkdirs()) {
+                    throw new IOException("Could not create private resume storage.");
+                }
+                sourceTemp = File.createTempFile("tailor-source-", ".pdf", directory);
+                File savedSource = new File(sourcePath);
+                InputStream sourceInput = savedSource.getName().toLowerCase(Locale.ROOT).endsWith(".enc")
+                    ? CareerPilotStorage.encryptedFile(this, savedSource).openFileInput()
+                    : new FileInputStream(savedSource);
+                try (InputStream input = sourceInput; OutputStream output = new FileOutputStream(sourceTemp)) {
+                    CareerPilotStorage.copy(input, output);
+                }
+
+                TailoredResumePlanner.Plan plan = TailoredResumePlanner.create(
+                    title, company, description, resumeTextSnapshot);
+                outputTemp = File.createTempFile("tailor-output-", ".pdf", directory);
+                TailoredResumePdfBuilder.create(sourceTemp, outputTemp, plan);
+
+                encryptedTarget = new File(directory, "targeted-resume-" + UUID.randomUUID() + ".enc");
+                try (InputStream input = new FileInputStream(outputTemp);
+                     OutputStream output = CareerPilotStorage.encryptedFile(this, encryptedTarget).openFileOutput()) {
+                    CareerPilotStorage.copy(input, output);
+                }
+
+                final File completedTarget = encryptedTarget;
+                final String completedPath = encryptedTarget.getAbsolutePath();
+                final String outputName = "CareerPilot-" + safeFilePart(title) + "-job-focused.pdf";
+                runOnUiThread(() -> {
+                    if (!sourcePath.equals(resumePath)
+                        || !sourceFingerprint.equals(resumeFileFingerprint())
+                        || !jobSnapshotStillCurrent(jobKey, jobFingerprint)) {
+                        completedTarget.delete();
+                        setStatus("Resume or job details changed during export. Create the copy again.", 0xffb42318);
+                        toast("The source changed while the PDF was being prepared. No copy was saved.");
+                        return;
+                    }
+
+                    String previousPath = prefs.getString("tailoredResumePath", "");
+                    boolean savedArtifact = prefs.edit()
+                        .putString("tailoredResumePath", completedPath)
+                        .putString("tailoredResumeName", outputName)
+                        .putString("tailoredResumeJobTitle", title)
+                        .putString("tailoredResumeCompany", company)
+                        .putString("tailoredResumeJobKey", jobKey)
+                        .putString("tailoredResumeJobFingerprint", jobFingerprint)
+                        .putString("tailoredResumeSourceFingerprint", sourceFingerprint)
+                        .putLong("tailoredResumeCreatedAt", System.currentTimeMillis())
+                        .commit();
+                    if (!savedArtifact) {
+                        completedTarget.delete();
+                        setStatus("Could not save the encrypted job-focused PDF.", 0xffb42318);
+                        toast("The new PDF was not saved. Your previous copy was kept.");
+                        return;
+                    }
+                    if (!previousPath.isEmpty() && !previousPath.equals(completedPath)) {
+                        new File(previousPath).delete();
+                    }
+                    setStatus("Job-focused PDF created and encrypted on this device.", 0xff18794e);
+                    show("Resume");
+                    toast("Created a local evidence index. Your original resume pages were retained.");
+                });
+            } catch (Exception error) {
+                if (encryptedTarget != null) encryptedTarget.delete();
+                runOnUiThread(() -> {
+                    setStatus("Could not create the job-focused PDF. Your original resume was kept.", 0xffb42318);
+                    toast("PDF export failed. Check that the source is a readable, text-based PDF.");
+                });
+            } finally {
+                if (sourceTemp != null) sourceTemp.delete();
+                if (outputTemp != null) outputTemp.delete();
+            }
+        });
+    }
+
+    private boolean jobSnapshotStillCurrent(String jobKey, String jobFingerprint) {
+        if (jobKey == null || jobKey.isEmpty()) return false;
+        for (JSONObject job : saved) {
+            if (jobKey.equals(tailoringJobKey(job)) && jobFingerprint.equals(tailoringJobFingerprint(job))) return true;
+        }
+        for (JSONObject job : results) {
+            if (jobKey.equals(tailoringJobKey(job)) && jobFingerprint.equals(tailoringJobFingerprint(job))) return true;
+        }
+        return false;
+    }
+
+    private String tailoringJobKey(JSONObject job) {
+        String key = jobIdentityKey(job);
+        if (!key.isEmpty()) return key;
+        return "fallback:" + job.optString("company", "") + "|" + job.optString("title", "");
+    }
+
+    private String tailoringJobFingerprint(JSONObject job) {
+        LinkedHashMap<String,String> values = new LinkedHashMap<>();
+        values.put("title", job.optString("title", ""));
+        values.put("company", job.optString("company", ""));
+        values.put("description", job.optString("description", job.optString("skills", "")));
+        return ApplicationDraftBuilder.fingerprint(tailoringJobKey(job), values, "");
+    }
+
+    private String safeFilePart(String value) {
+        String part = value == null ? "" : value.trim().replaceAll("[^A-Za-z0-9._-]+", "-");
+        part = part.replaceAll("^-+|-+$", "");
+        if (part.isEmpty()) part = "job";
+        return part.substring(0, Math.min(36, part.length()));
+    }
+
+    private boolean isTailoredResumeCurrent() {
+        String path = prefs.getString("tailoredResumePath", "");
+        if (path.isEmpty() || !new File(path).isFile()) return false;
+        String sourceFingerprint = prefs.getString("tailoredResumeSourceFingerprint", "");
+        String jobKey = prefs.getString("tailoredResumeJobKey", "");
+        String jobFingerprint = prefs.getString("tailoredResumeJobFingerprint", "");
+        return !sourceFingerprint.isEmpty()
+            && sourceFingerprint.equals(resumeFileFingerprint())
+            && jobSnapshotStillCurrent(jobKey, jobFingerprint);
+    }
+
+    private void shareTailoredResume() {
+        if (!isTailoredResumeCurrent()) {
+            toast("The source resume or job details changed. Recreate the job-focused PDF before sharing.");
+            show("Resume");
+            return;
+        }
+        String path = prefs.getString("tailoredResumePath", "");
+        if (path.isEmpty() || !new File(path).isFile()) {
+            toast("The job-focused PDF is unavailable. Create it again.");
+            return;
+        }
+        shareEncryptedPdf(path, "CareerPilot-job-focused-resume.pdf", "Share job-focused resume");
+    }
+
+    private void removeTailoredResume() {
+        new AlertDialog.Builder(this).setTitle("Remove job-focused copy?")
+            .setMessage("This removes the encrypted generated copy from this phone. Your original resume is not changed.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Remove", (dialog, which) -> {
+                clearTailoredResumeArtifact();
+                show("Resume");
+                toast("Job-focused copy removed. Your original resume is unchanged.");
+            }).show();
+    }
+
+    private void clearTailoredResumeArtifact() {
+        String path = prefs.getString("tailoredResumePath", "");
+        if (!path.isEmpty()) new File(path).delete();
+        prefs.edit()
+            .remove("tailoredResumePath")
+            .remove("tailoredResumeName")
+            .remove("tailoredResumeJobTitle")
+            .remove("tailoredResumeCompany")
+            .remove("tailoredResumeJobKey")
+            .remove("tailoredResumeJobFingerprint")
+            .remove("tailoredResumeSourceFingerprint")
+            .remove("tailoredResumeCreatedAt")
+            .commit();
+    }
+
     String join(List<String> a){StringBuilder b=new StringBuilder();for(String x:a){if(b.length()>0)b.append(", ");b.append(x);}return b.toString();}
     void profile(){
         head("Your profile");
@@ -457,6 +710,15 @@ public class MainActivity extends Activity {
         EditText aiUrl=field("AI backend HTTPS URL");
         aiUrl.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         aiUrl.setText(prefs.getString("aiBackendUrl",""));
+        CheckBox autoApply = new CheckBox(this);
+        autoApply.setText("Opt in for eligible jobs when an approved employer integration is available");
+        autoApply.setTextColor(INK);
+        autoApply.setTextSize(14);
+        autoApply.setPadding(0, dp(6), 0, dp(6));
+        autoApply.setChecked(prefs.getBoolean("autoApplyEnabled", false));
+        EditText autoApplyMinScore = field("Minimum recommended match score (70–100)");
+        autoApplyMinScore.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        autoApplyMinScore.setText(String.valueOf(prefs.getInt("autoApplyMinScore", 85)));
         name.setText(prefs.getString("candidateName",""));email.setText(prefs.getString("candidateEmail",""));email.setInputType(33);phone.setText(prefs.getString("candidatePhone",""));phone.setInputType(3);
         role.setText(prefs.getString("role",""));loc.setText(prefs.getString("location",""));
         exp.setText(prefs.getString("experience",""));exp.setInputType(8194);current.setText(prefs.getString("currentCtc",""));current.setInputType(8194);expected.setText(prefs.getString("expectedCtc",""));expected.setInputType(8194);
@@ -471,6 +733,10 @@ public class MainActivity extends Activity {
         head("AI matching connection");
         note("Set the HTTPS backend URL and access token. The backend runs CareerPilot's local MiniLM matching model; no OpenAI API key is needed. Your token is encrypted on this phone.");
         addLabeledField("Backend HTTPS URL",aiUrl);
+        head("Automatic application preference");
+        note("This opt-in is a saved future policy only. No approved employer submission integration is connected, so CareerPilot will not submit applications automatically. A future submission must still be separately authorized for the exact job and exact application data.");
+        content.addView(autoApply);
+        addLabeledField("Minimum recommended match score", autoApplyMinScore);
         content.addView(btn(securePrefs != null && !aiToken.isEmpty() ? "Update backend access token" : "Set backend access token", this::promptForBackendToken));
         if (!aiToken.isEmpty()) content.addView(btn("Forget saved backend token", () -> {
             aiToken = "";
@@ -479,7 +745,15 @@ public class MainActivity extends Activity {
             show("Profile");
         }));
         content.addView(primaryBtn("Save profile",()->{
-            prefs.edit().putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
+            int minimumAutoApplyScore;
+            try { minimumAutoApplyScore = Integer.parseInt(autoApplyMinScore.getText().toString().trim()); }
+            catch (Exception invalidScore) { toast("Enter an auto-apply match threshold from 70 to 100."); return; }
+            if (minimumAutoApplyScore < 70 || minimumAutoApplyScore > 100) {
+                toast("Auto-apply match threshold must be between 70 and 100."); return;
+            }
+            prefs.edit().putBoolean("autoApplyEnabled", autoApply.isChecked())
+            .putInt("autoApplyMinScore", minimumAutoApplyScore)
+            .putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
             .putString("candidatePhone",phone.getText().toString()).putString("role",role.getText().toString())
             .putString("location",loc.getText().toString()).putString("experience",exp.getText().toString())
             .putString("currentCtc",current.getText().toString()).putString("expectedCtc",expected.getText().toString())
@@ -532,25 +806,34 @@ public class MainActivity extends Activity {
             toast("Securing your existing resume before sharing. Try again shortly.");
             return;
         }
-        toast("Preparing your encrypted resume…");
+        shareEncryptedPdf(resumePath,"CareerPilot-resume.pdf","Share resume");
+    }
+    private void shareEncryptedPdf(String encryptedPath,String outputName,String chooserTitle){
+        File source=new File(encryptedPath);
+        if(!source.isFile()||!source.getName().toLowerCase(Locale.ROOT).endsWith(".enc")){
+            toast("The encrypted PDF is unavailable. Create or import it again.");
+            return;
+        }
+        toast("Preparing your encrypted PDF…");
         worker.execute(()->{
             File shareDirectory=new File(getCacheDir(),"shared-resumes");
             if(!shareDirectory.exists()&&!shareDirectory.mkdirs()){
-                runOnUiThread(()->toast("Could not prepare the resume for sharing."));
+                runOnUiThread(()->toast("Could not prepare the PDF for sharing."));
                 return;
             }
-            File shareFile=new File(shareDirectory,"CareerPilot-resume.pdf");
+            File shareFile=new File(shareDirectory,outputName);
             try(InputStream input=CareerPilotStorage.encryptedFile(this,source).openFileInput();
                 OutputStream output=new FileOutputStream(shareFile)){
                 CareerPilotStorage.copy(input,output);
-                runOnUiThread(()->launchResumeShare(shareFile));
+                runOnUiThread(()->launchResumeShare(shareFile,chooserTitle));
             }catch(Exception error){
                 shareFile.delete();
-                runOnUiThread(()->toast("Could not decrypt the saved resume for sharing. Re-import the PDF if the problem continues."));
+                runOnUiThread(()->toast("Could not decrypt the saved PDF for sharing. Try creating it again."));
             }
         });
     }
-    void launchResumeShare(File file){
+    void launchResumeShare(File file){launchResumeShare(file,"Share resume");}
+    void launchResumeShare(File file,String chooserTitle){
         try{
             Uri uri=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",file);
             Intent intent=new Intent(Intent.ACTION_SEND);
@@ -558,7 +841,7 @@ public class MainActivity extends Activity {
             intent.putExtra(Intent.EXTRA_STREAM,uri);
             intent.setClipData(ClipData.newRawUri("Resume",uri));
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(intent,"Share resume"));
+            startActivity(Intent.createChooser(intent,chooserTitle));
         }catch(Exception error){toast("Share failed");}
     }
     void clearTemporaryResumeShares(){
@@ -569,9 +852,12 @@ public class MainActivity extends Activity {
     void cleanupResumeImportTemps(){
         File directory=new File(getFilesDir(),"resumes");
         File[] files=directory.listFiles();
+        String retainedTailoredPath=prefs.getString("tailoredResumePath","");
         if(files!=null)for(File file:files){
             String name=file.getName();
-            if(name.startsWith("resume-import-")&&(name.endsWith(".pdf")||name.endsWith(".enc")))file.delete();
+            if((name.startsWith("resume-import-")&&(name.endsWith(".pdf")||name.endsWith(".enc")))
+                ||name.startsWith("tailor-source-")||name.startsWith("tailor-output-")
+                ||(name.startsWith("targeted-resume-")&&!file.getAbsolutePath().equals(retainedTailoredPath)))file.delete();
         }
     }
     void migrateLegacyResumeFile(){
@@ -645,6 +931,7 @@ public class MainActivity extends Activity {
                 final String finalName=displayName,finalText=extracted,finalPath=encryptedPath;
                 runOnUiThread(()->{
                     resumePath=finalPath;resumeText=finalText;resumeName=finalName;
+                    clearTailoredResumeArtifact();
                     invalidateAllApplicationDrafts();
                     setStatus("Resume secured · "+finalText.length()+" characters extracted",0xff18794e);
                     show(returnTab);
@@ -766,6 +1053,11 @@ public class MainActivity extends Activity {
         String description = job.optString("description", job.optString("skills", ""));
         values.put("jobDescriptionFingerprint", ApplicationDraftBuilder.fingerprint(
             "job-description", Collections.singletonMap("description", description), ""));
+        List<String> jobTerms = CandidateSearchProfile.extractResumeSkills(description);
+        Set<String> resumeTerms = new LinkedHashSet<>(CandidateSearchProfile.extractResumeSkills(resumeText));
+        List<String> relevantTerms = new ArrayList<>();
+        for (String term : jobTerms) if (resumeTerms.contains(term)) relevantTerms.add(term);
+        values.put("relevantSkills", String.join(", ", relevantTerms));
         String originalListingUrl = job.optString("url", "").trim();
         values.put("originalListingUrl", validHttpsUrl(originalListingUrl) ? originalListingUrl : "");
         values.put("applicationUrl", job.optString("applicationUrl", ""));
@@ -846,6 +1138,7 @@ public class MainActivity extends Activity {
         addDraftField(panel, editors, fields, "expectedCtc", "Expected CTC (LPA)", false);
         addDraftField(panel, editors, fields, "noticePeriod", "Notice period (days)", false);
         addDraftField(panel, editors, fields, "skills", "Skills", true);
+        addDraftField(panel, editors, fields, "relevantSkills", "Job-related terms found in both documents (review and edit)", true);
         addDraftField(panel, editors, fields, "applicationUrl",
             "Employer application URL (optional; paste only after verifying it)", false);
 
@@ -853,7 +1146,7 @@ public class MainActivity extends Activity {
         letter.setText(reusePrevious
             ? previousDraft.optString("coverLetter", ApplicationDraftBuilder.coverLetter(fields, hasResume))
             : ApplicationDraftBuilder.coverLetter(fields, hasResume));
-        addDialogField(panel, "Editable cover letter · based only on your saved profile", letter);
+        addDialogField(panel, "Editable cover letter · based on saved facts and job-related terms from both documents", letter);
         panel.addView(txt("This is a local draft. CareerPilot does not fill or submit website forms. Review the employer's form and submit directly on its official site. No passwords, cookies, CAPTCHA or OTP are collected.", 12, false));
 
         new AlertDialog.Builder(this).setTitle("Review application draft").setView(scroll)

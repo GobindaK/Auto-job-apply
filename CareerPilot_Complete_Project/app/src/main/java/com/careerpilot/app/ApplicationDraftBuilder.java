@@ -29,6 +29,7 @@ public final class ApplicationDraftBuilder {
         put(result, "expectedCtc", profile, "expectedCtc");
         put(result, "noticePeriod", profile, "noticePeriod");
         put(result, "skills", profile, "skills");
+        put(result, "relevantSkills", job, "relevantSkills");
         put(result, "resumeName", profile, "resumeName");
         put(result, "resumeFingerprint", profile, "resumeFingerprint");
         return result;
@@ -57,13 +58,13 @@ public final class ApplicationDraftBuilder {
         if (value(fields, key).isEmpty()) missing.add(label);
     }
 
-    /** A conservative editable starter. It never adds facts absent from the supplied profile. */
+    /** A conservative editable starter. It uses only supplied profile facts and resume/job overlap. */
     public static String coverLetter(Map<String,String> fields, boolean hasResume) {
         String name = value(fields, "fullName");
         String title = value(fields, "jobTitle");
         String company = value(fields, "company");
         String experience = value(fields, "experience");
-        String skills = value(fields, "skills");
+        String relevantSkills = value(fields, "relevantSkills");
 
         StringBuilder letter = new StringBuilder("Dear Hiring Team,\n\n");
         letter.append("I am interested in the ")
@@ -77,7 +78,7 @@ public final class ApplicationDraftBuilder {
         if (!normalizedExperience.isEmpty()) {
             facts.add("My profile lists " + normalizedExperience + " years of experience");
         }
-        if (!skills.isEmpty()) facts.add("my listed skills include " + skills);
+        if (!relevantSkills.isEmpty()) facts.add("My resume text includes references to " + relevantSkills);
         if (!facts.isEmpty()) letter.append(String.join(". ", facts)).append(".\n\n");
         if (hasResume) letter.append("I have a current resume available for your review.\n\n");
         letter.append("I would welcome the opportunity to discuss how my background aligns with the role.")

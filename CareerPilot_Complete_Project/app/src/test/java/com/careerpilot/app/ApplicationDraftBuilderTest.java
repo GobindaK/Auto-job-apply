@@ -20,6 +20,7 @@ public class ApplicationDraftBuilderTest {
         job.put("company", "Example Networks");
         job.put("originalListingUrl", "https://www.linkedin.com/jobs/view/123");
         job.put("applicationUrl", "https://careers.example.com/jobs/123");
+        job.put("relevantSkills", "C++, Linux");
 
         Map<String,String> fields = ApplicationDraftBuilder.build(profile, job);
         assertEquals("Candidate", fields.get("fullName"));
@@ -27,6 +28,7 @@ public class ApplicationDraftBuilderTest {
         assertEquals("https://careers.example.com/jobs/123", fields.get("applicationUrl"));
         assertEquals("", fields.get("phone"));
         assertEquals("", fields.get("expectedCtc"));
+        assertEquals("C++, Linux", fields.get("relevantSkills"));
     }
 
     @Test
@@ -76,9 +78,11 @@ public class ApplicationDraftBuilderTest {
         fields.put("jobTitle", "Network Engineer");
         fields.put("experience", "3.5");
         fields.put("skills", "C, Linux, TCP/IP");
+        fields.put("relevantSkills", "Linux, TCP/IP");
         String letter = ApplicationDraftBuilder.coverLetter(fields, true);
         assertTrue(letter.contains("profile lists 3.5 years of experience"));
-        assertTrue(letter.contains("my listed skills include C, Linux, TCP/IP"));
+        assertTrue(letter.contains("My resume text includes references to Linux, TCP/IP"));
+        assertFalse(letter.contains("my listed skills include"));
         assertTrue(letter.contains("current resume available"));
         assertFalse(letter.contains("expert"));
         assertFalse(letter.contains("led a team"));
