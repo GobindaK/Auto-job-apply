@@ -26,6 +26,12 @@ import java.util.regex.Pattern;
 public class PublicAtsJobResolver {
     static final int MAX_RESPONSE_BYTES = 1_048_576;
     static final int MAX_DESCRIPTION_CHARS = 50_000;
+    static final int MAX_QUESTIONS = 100;
+    static final int MAX_FIELDS_PER_QUESTION = 20;
+    static final int MAX_OPTIONS_PER_FIELD = 50;
+    static final int MAX_QUESTION_LABEL_CHARS = 300;
+    static final int MAX_FIELD_TEXT_CHARS = 120;
+    static final int MAX_OPTION_LABEL_CHARS = 200;
     private static final Pattern GREENHOUSE_TOKEN = Pattern.compile("[A-Za-z0-9_-]{1,80}");
     private static final Pattern GREENHOUSE_ID = Pattern.compile("[0-9]{1,20}");
     private static final Pattern LEVER_SITE = Pattern.compile("[A-Za-z0-9_-]{1,80}");
@@ -93,6 +99,21 @@ public class PublicAtsJobResolver {
         }
     }
 
+    private static String[] pathSegments(String rawPath) {
+        if (rawPath == null || rawPath.isEmpty() || rawPath.indexOf('%') >= 0
+            || rawPath.indexOf('\\') >= 0) return null;
+        String path = rawPath;
+        if (path.endsWith("/") && !path.endsWith("//")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        String[] segments = path.split("/", -1);
+        if (segments.length < 2 || !segments[0].isEmpty()) return null;
+        for (int i = 1; i < segments.length; i++) {
+            if (segments[i].isEmpty()) return null;
+        }
+        return segments;
+    }
+
     static Target targetFor(String value) {
         if (value == null || value.isBlank() || value.length() > 2048) return null;
         try {
@@ -106,7 +127,8 @@ public class PublicAtsJobResolver {
             String host = uri.getHost().toLowerCase(Locale.ROOT);
             String rawPath = uri.getRawPath();
             if (rawPath == null || rawPath.isEmpty() || rawPath.indexOf('%') >= 0 || rawPath.indexOf('\\') >= 0) return null;
-            String[] segments = rawPath.split("/");
+            String[] segments = pathSegments(rawPath);
+            if (segments == null) return null;
 
             if ("boards.greenhouse.io".equals(host)) {
                 if (segments.length != 4 || !GREENHOUSE_TOKEN.matcher(segments[1]).matches()
@@ -135,9 +157,12 @@ public class PublicAtsJobResolver {
     }
 
     private JobResolveResponse mapGreenhouse(Target target, JsonNode root) {
-        String title = text(root, "title");
-        String company = text(root, "company_name");
-        String location = text(root.path("location"), "name");
+        if (!target.jobId().equals(text(root, "id"))) {
+            return unavailable(target, "unavailable", "The Greenhouse response did not match the requested posting.");
+        }
+        String title = boundedHtml(text(root, "title"), 300);
+        String company = boundedHtml(text(root, "company_name"), 200);
+        String location = boundedHtml(text(root.path("location"), "name"), 300);
         String description = cleanHtml(text(root, "content"));
         String hosted = matchingProviderUrl(text(root, "absolute_url"), target) ? text(root, "absolute_url") : target.originalUrl();
         List<JobResolveResponse.JobQuestion> questions = greenhouseQuestions(root);
@@ -149,9 +174,12 @@ public class PublicAtsJobResolver {
     }
 
     private JobResolveResponse mapLever(Target target, JsonNode root) {
-        String title = text(root, "text");
+        if (!target.jobId().equals(text(root, "id"))) {
+            return unavailable(target, "unavailable", "The Lever response did not match the requested posting.");
+        }
+        String title = boundedHtml(text(root, "text"), 300);
         JsonNode categories = root.path("categories");
-        String location = text(categories, "location");
+        String location = boundedHtml(text(categories, "location"), 300);
         String description = text(root, "descriptionPlain");
         if (description.isBlank()) description = cleanHtml(text(root, "description"));
         String hostedValue = text(root, "hostedUrl");
@@ -173,28 +201,34 @@ public class PublicAtsJobResolver {
     }
 
     private void addGreenhouseQuestions(List<JobResolveResponse.JobQuestion> result, JsonNode nodes) {
-        if (!nodes.isArray()) return;
+        if (!nodes.isArray() || result.size() >= MAX_QUESTIONS) return;
         for (JsonNode question : nodes) {
-            String label = text(question, "label");
+            if (result.size() >= MAX_QUESTIONS) break;
+            String label = boundedHtml(text(question, "label"), MAX_QUESTION_LABEL_CHARS);
             if (label.isBlank()) continue;
             List<JobResolveResponse.JobQuestionField> fields = new ArrayList<>();
             JsonNode fieldNodes = question.path("fields");
             if (fieldNodes.isArray()) {
                 for (JsonNode field : fieldNodes) {
-                    String name = text(field, "name");
-                    String type = text(field, "type");
+                    if (fields.size() >= MAX_FIELDS_PER_QUESTION) break;
+                    String name = boundedText(text(field, "name"), MAX_FIELD_TEXT_CHARS);
+                    String type = boundedText(text(field, "type"), MAX_FIELD_TEXT_CHARS);
                     List<String> options = new ArrayList<>();
                     JsonNode values = field.path("values");
-                    if (values.isArray()) for (JsonNode option : values) {
-                        String optionLabel = text(option, "label");
-                        if (!optionLabel.isBlank()) options.add(optionLabel);
+                    if (values.isArray()) {
+                        for (JsonNode option : values) {
+                            if (options.size() >= MAX_OPTIONS_PER_FIELD) break;
+                            String optionLabel = boundedHtml(text(option, "label"), MAX_OPTION_LABEL_CHARS);
+                            if (!optionLabel.isBlank()) options.add(optionLabel);
+                        }
                     }
                     if (!name.isBlank() || !type.isBlank()) {
                         fields.add(new JobResolveResponse.JobQuestionField(name, type, options));
                     }
                 }
             }
-            result.add(new JobResolveResponse.JobQuestion(label, question.path("required").asBoolean(false), fields));
+            result.add(new JobResolveResponse.JobQuestion(label,
+                question.path("required").asBoolean(false), fields));
         }
     }
 
@@ -219,6 +253,21 @@ public class PublicAtsJobResolver {
             .replaceAll("(?i)</(p|li|div|h[1-6])\\s*>", "\n")
             .replaceAll("(?s)<[^>]*>", " ");
         return cleanText(HtmlUtils.htmlUnescape(safe));
+    }
+
+    private static String boundedHtml(String value, int maxChars) {
+        return limit(cleanHtml(value), maxChars);
+    }
+
+    private static String boundedText(String value, int maxChars) {
+        return limit(cleanText(value), maxChars);
+    }
+
+    private static String limit(String value, int maxChars) {
+        if (value == null || value.length() <= maxChars) return value == null ? "" : value;
+        int end = maxChars;
+        if (end > 0 && Character.isHighSurrogate(value.charAt(end - 1))) end--;
+        return value.substring(0, end);
     }
 
     static String cleanText(String value) {
