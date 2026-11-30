@@ -1874,6 +1874,12 @@ public class MainActivity extends Activity {
         }catch(Exception ignored){return "";}
     }
 
+    String bounded(String value,int max){
+        if(value==null)return "";
+        String clean=value.trim();
+        return clean.length()>max?clean.substring(0,max):clean;
+    }
+
     String friendlyAiError(int code,String body){
         String detail=body==null?"":body.toLowerCase(Locale.ROOT);
         if(code==401||detail.contains("invalid application token"))
