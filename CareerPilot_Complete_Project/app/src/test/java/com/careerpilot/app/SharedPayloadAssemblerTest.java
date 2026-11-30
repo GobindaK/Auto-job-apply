@@ -62,6 +62,14 @@ public class SharedPayloadAssemblerTest {
         assertEquals(SharedPayloadAssembler.MAX_CHARS, payload.length());
     }
 
+    @Test public void unicodePayloadIsBoundedByUtf8Bytes() {
+        String input = repeat("漢", SharedPayloadAssembler.MAX_CHARS);
+        String payload = SharedPayloadAssembler.assemble(SEND, input, "", "", "", "", null);
+        assertTrue(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+            <= SharedPayloadAssembler.MAX_UTF8_BYTES);
+        assertTrue(payload.length() < SharedPayloadAssembler.MAX_CHARS);
+    }
+
     @Test public void partCountIsBounded() {
         ArrayList<String> parts = new ArrayList<>();
         for (int i = 0; i < SharedPayloadAssembler.MAX_PARTS + 50; i++) parts.add("part-" + i);
@@ -94,6 +102,12 @@ public class SharedPayloadAssemblerTest {
 
     private static String repeat(char value, int count) {
         StringBuilder builder = new StringBuilder(count);
+        for (int i = 0; i < count; i++) builder.append(value);
+        return builder.toString();
+    }
+
+    private static String repeat(String value, int count) {
+        StringBuilder builder = new StringBuilder(value.length() * count);
         for (int i = 0; i < count; i++) builder.append(value);
         return builder.toString();
     }
