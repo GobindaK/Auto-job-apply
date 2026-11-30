@@ -71,7 +71,7 @@ public class PublicAtsJobResolver {
             HttpRequest request = HttpRequest.newBuilder(target.apiUri())
                 .timeout(Duration.ofSeconds(10))
                 .header("Accept", "application/json")
-                .header("User-Agent", "CareerPilot/2.1.9")
+                .header("User-Agent", "CareerPilot/2.2.0")
                 .GET()
                 .build();
             HttpResponse<InputStream> result = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
