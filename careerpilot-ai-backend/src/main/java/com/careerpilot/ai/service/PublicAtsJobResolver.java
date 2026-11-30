@@ -25,6 +25,7 @@ import java.util.regex.Pattern;
 @Service
 public class PublicAtsJobResolver {
     static final int MAX_RESPONSE_BYTES = 1_048_576;
+    static final int MAX_ASHBY_RESPONSE_BYTES = 8 * 1_048_576;
     static final int MAX_DESCRIPTION_CHARS = 50_000;
     static final int MAX_QUESTIONS = 100;
     static final int MAX_FIELDS_PER_QUESTION = 20;
@@ -79,12 +80,14 @@ public class PublicAtsJobResolver {
                 return unavailable(target, "unavailable", "The public ATS API is temporarily unavailable.");
             }
 
+            int responseLimit = target.provider() == Provider.ASHBY
+                ? MAX_ASHBY_RESPONSE_BYTES : MAX_RESPONSE_BYTES;
             byte[] bytes;
             try (InputStream body = result.body()) {
                 if (body == null) return unavailable(target, "unavailable", "The public ATS API returned an empty response.");
-                bytes = body.readNBytes(MAX_RESPONSE_BYTES + 1);
+                bytes = body.readNBytes(responseLimit + 1);
             }
-            if (bytes.length > MAX_RESPONSE_BYTES) {
+            if (bytes.length > responseLimit) {
                 return unavailable(target, "unavailable", "The public ATS response exceeded CareerPilot's size limit.");
             }
 
