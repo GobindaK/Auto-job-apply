@@ -1489,8 +1489,10 @@ public class MainActivity extends Activity {
                 }
             });
         } catch (Exception error) {
-            job.put("jobResolutionStatus", "unavailable");
-            job.put("jobResolutionMessage", "Could not queue the public ATS lookup.");
+            try {
+                job.put("jobResolutionStatus", "unavailable");
+                job.put("jobResolutionMessage", "Could not queue the public ATS lookup.");
+            } catch (Exception ignored) { }
             persist();
             persistImportedJobs();
             toast("Could not start the public ATS lookup. You can retry by saving the verified route again.");
