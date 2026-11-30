@@ -4,11 +4,11 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current Android release: **2.1.5** (version code 18).
+Next Android build candidate: **2.1.6** (version code 19; pending PR verification).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
-- Import a job by using Android Share from a LinkedIn or Naukri listing. CareerPilot parses only text, HTML or URI-list content supplied by the share sheet, keeps the original URL, and never fetches the job-board page.
+- Import a job by using Android Share from a LinkedIn or Naukri listing. CareerPilot accepts Android `SEND`, `SEND_MULTIPLE` and selected-text `PROCESS_TEXT` payloads, plus explicitly delivered `VIEW` URLs. It combines shared plain text, HTML, subject, ClipData and bounded text streams (text/plain, text/html or text/uri-list only), deduplicates repeated fragments, caps the assembled payload at 128 KiB, and clears the consumed intent to prevent replay after Activity recreation. Binary attachments are never read as job text. If the share omits a usable description, the app explains why and offers to open the original listing or edit the missing details. The original URL is retained, and the app never fetches the job-board page.
 - When the shared payload contains a clearly labelled external Apply/Careers link, CareerPilot may suggest it as an unverified candidate. The app never fetches or follows it automatically; the user must inspect it and explicitly confirm that it is the official employer application page before it can be saved as the application route.
 - Optional Gmail notification-preview import for job-alert emails that visibly contain a supported LinkedIn or Naukri job URL.
 - Import a text-based PDF resume and extract its text locally with PDFBox.
@@ -35,6 +35,13 @@ The Android notification listener:
 - requires the user to grant Android Notification Access.
 
 For predictable intake, use Android Share → CareerPilot on the job listing itself.
+
+## Official public ATS job details
+
+After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API or Lever Postings API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. Returned Apply URLs remain unverified candidates, and Greenhouse question metadata is shown as a reminder to review employer-specific questions. CareerPilot does not invent answers or submit the form.
+
+- Greenhouse: [official Job Board API documentation](https://docs.greenhouse.io/job-board.html)
+- Lever: [official Postings API documentation](https://github.com/Lever/postings-api)
 
 ## AI backend setup
 
