@@ -943,6 +943,7 @@ public class MainActivity extends Activity {
         if(code==503)return "The backend access token is not configured on the server.";
         if(code==429)return "The job detail service is busy. Retry in a moment.";
         if(code==400)return "The backend rejected this URL. Share a direct LinkedIn or Naukri job listing.";
+        if(code==404)return "This backend version does not include public job resolution yet. Deploy the CareerPilot backend update, then retry.";
         if(code==502||code==504)return "The public job page could not be fetched right now. Retry later or share its visible text.";
         return "Job detail service returned HTTP "+code+".";
     }
