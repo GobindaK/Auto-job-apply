@@ -291,7 +291,7 @@ public class MainActivity extends Activity {
         head("Applications");
         int interviews=0,offers=0;
         for(JSONObject job:saved){if("Interview".equals(job.optString("status")))interviews++;if("Offer".equals(job.optString("status")))offers++;}
-        note("Applied today: "+appliedToday()+" / "+LIMIT+"   ·   Interviews: "+interviews+"   ·   Offers: "+offers);
+        note("Applied today: "+appliedToday()+" / "+LIMIT+"   ·   Interviews: "+interviews+"   ·   Offers: "+offers+"   ·   Drafts are not submitted automatically.");
         content.addView(primaryBtn("＋ Add a job",this::manual));
         if(saved.isEmpty())note("No applications yet. Save a role from Discover or add one manually.");
         for(JSONObject job:saved)jobCard(job,false);
@@ -750,7 +750,12 @@ public class MainActivity extends Activity {
         panel.addView(title);
     }
 
-    void loadImportedJobs(){try{JSONArray a=new JSONArray(prefs.getString("importedJobs","[]"));for(int i=0;i<a.length();i++){JSONObject job=a.getJSONObject(i);resetInterruptedExtraction(job);results.add(job);}}catch(Exception ignored){}}
+    void loadImportedJobs(){
+        boolean changed=false;
+        try{JSONArray a=new JSONArray(prefs.getString("importedJobs","[]"));for(int i=0;i<a.length();i++){JSONObject job=a.getJSONObject(i);changed|=resetInterruptedExtraction(job);results.add(job);}}
+        catch(Exception ignored){}
+        if(changed)persistImportedJobs();
+    }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIncomingShare(intent);}
     void handleIncomingShare(Intent intent){
         if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
@@ -1132,12 +1137,18 @@ public class MainActivity extends Activity {
             return "The matching backend could not complete this request. Check its health and server logs.";
         return "Matching backend returned HTTP "+code+". Check Profile settings and try again.";
     }
-    private void resetInterruptedExtraction(JSONObject job){
+    private boolean resetInterruptedExtraction(JSONObject job){
         if("fetching".equals(job.optString("extractionStatus",""))){
-            try{job.put("extractionStatus","unavailable");job.put("extractionMessage","The previous public detail fetch was interrupted. Retry to continue.");}catch(Exception ignored){}
+            try{job.put("extractionStatus","unavailable");job.put("extractionMessage","The previous public detail fetch was interrupted. Retry to continue.");return true;}catch(Exception ignored){}
         }
+        return false;
     }
-    void load(){try{JSONArray a=new JSONArray(prefs.getString("jobs","[]"));for(int i=0;i<a.length();i++){JSONObject job=a.getJSONObject(i);resetInterruptedExtraction(job);saved.add(job);}}catch(Exception e){}}
+    void load(){
+        boolean changed=false;
+        try{JSONArray a=new JSONArray(prefs.getString("jobs","[]"));for(int i=0;i<a.length();i++){JSONObject job=a.getJSONObject(i);changed|=resetInterruptedExtraction(job);saved.add(job);}}
+        catch(Exception e){}
+        if(changed)persist();
+    }
     void persist(){JSONArray a=new JSONArray();for(JSONObject j:saved)a.put(j);prefs.edit().putString("jobs",a.toString()).apply();}
     protected void onDestroy(){super.onDestroy();worker.shutdownNow();}
 }
