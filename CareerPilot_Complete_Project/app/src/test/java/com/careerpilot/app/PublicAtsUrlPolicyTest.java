@@ -1,0 +1,34 @@
+package com.careerpilot.app;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class PublicAtsUrlPolicyTest {
+    @Test public void acceptsPublishedGreenhouseJobBoardUrl() {
+        assertTrue(PublicAtsUrlPolicy.isSupported("https://boards.greenhouse.io/acme/jobs/123456?gh_src=share"));
+    }
+
+    @Test public void acceptsGlobalAndEuLeverPostingAndApplyUrls() {
+        assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/12345678-1234-1234-1234-123456789abc"));
+        assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.eu.lever.co/acme/12345678-1234-1234-1234-123456789abc/apply"));
+    }
+
+    @Test public void rejectsLinkedInNaukriAndUnknownHosts() {
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://www.linkedin.com/jobs/view/123"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://www.naukri.com/job-listings-test-123"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://example.com/acme/jobs/123"));
+    }
+
+    @Test public void rejectsUnsafeOrMalformedUrls() {
+        assertFalse(PublicAtsUrlPolicy.isSupported("http://boards.greenhouse.io/acme/jobs/123"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://user:pass@boards.greenhouse.io/acme/jobs/123"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://boards.greenhouse.io:8443/acme/jobs/123"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://boards.greenhouse.io/acme%2Fother/jobs/123"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://boards.greenhouse.io/acme/jobs/123#fragment"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/short"));
+    }
+
+    @Test public void rejectsOtherLeverPathSuffixes() {
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.lever.co/acme/12345678-1234-1234-1234-123456789abc/admin"));
+    }
+}
