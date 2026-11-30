@@ -70,7 +70,7 @@ class PublicAtsJobResolverTest {
               "title":"Senior Network Engineer",
               "company_name":"Acme Networks",
               "location":{"name":"Bengaluru, India"},
-              "content":"<p>Build reliable network services.</p><ul><li>C programming</li><li>Linux</li></ul>",
+              "content":"<p>Build reliable network services for large-scale distributed systems and production environments.</p><ul><li>C programming</li><li>Linux</li></ul>",
               "absolute_url":"https://boards.greenhouse.io/acme/jobs/123456",
               "questions":[
                 {"label":"First name","required":true,"fields":[{"name":"first_name","type":"input_text","values":[]}]},
@@ -156,6 +156,8 @@ class PublicAtsJobResolverTest {
         assertTrue(cleaned.contains("Linux"));
         assertFalse(cleaned.contains("alert"));
         assertTrue(cleaned.contains("\n"));
+        assertTrue(PublicAtsJobResolver.cleanHtml("&amp;lt;p&amp;gt;Double encoded description&amp;lt;/p&amp;gt;")
+            .contains("Double encoded description"));
     }
 
     private static HttpClient respondingClient(int status, String body) {
