@@ -65,4 +65,13 @@ public class ApplicationDraftBuilderTest {
         assertFalse(ApplicationDraftBuilder.mayAutoSubmit(true,80,95,false,true,fingerprint,fingerprint));
         assertTrue(ApplicationDraftBuilder.mayAutoSubmit(true,80,95,true,true,fingerprint,fingerprint));
     }
+    @Test
+    public void resumeContentFingerprintIsPartOfTheExactDraftSnapshot() {
+        Map<String,String> fields = new LinkedHashMap<>();
+        fields.put("resumeFingerprint","resume-v1");
+        String first = ApplicationDraftBuilder.fingerprint("job",fields,"Letter");
+        fields.put("resumeFingerprint","resume-v2");
+        assertNotEquals(first,ApplicationDraftBuilder.fingerprint("job",fields,"Letter"));
+    }
+
 }

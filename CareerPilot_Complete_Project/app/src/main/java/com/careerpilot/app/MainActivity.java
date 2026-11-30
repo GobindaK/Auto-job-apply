@@ -861,6 +861,7 @@ public class MainActivity extends Activity {
                 URL endpoint=new URL(base+"/api/v1/jobs/resolve");
                 conn=(HttpURLConnection)endpoint.openConnection();
                 conn.setRequestMethod("POST");
+                conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(10000);
                 conn.setReadTimeout(20000);
                 conn.setDoOutput(true);
@@ -894,8 +895,9 @@ public class MainActivity extends Activity {
                     job.put("description",description);
                     job.put("skills",description);
                 }
-                String extractionStatus=details.optString("status","unavailable");
-                if(!"complete".equals(extractionStatus)&&!"partial".equals(extractionStatus))extractionStatus="unavailable";
+                String extractionStatusValue=details.optString("status","unavailable");
+                if(!"complete".equals(extractionStatusValue)&&!"partial".equals(extractionStatusValue))extractionStatusValue="unavailable";
+                final String extractionStatus=extractionStatusValue;
                 job.put("extractionStatus",extractionStatus);
                 job.put("extractionMessage",details.optString("message","Public job details were checked."));
                 job.put("extractionSource",details.optString("source",job.optString("source","")));
@@ -944,6 +946,7 @@ public class MainActivity extends Activity {
         values.put("noticePeriod",prefs.getString("noticePeriod",""));
         values.put("skills",candidateSkillText());
         values.put("resumeName",resumePath.isEmpty()?"":resumeName);
+        values.put("resumeFingerprint",resumeText.isEmpty()?"":ApplicationDraftBuilder.fingerprint("resume-content",Collections.singletonMap("text",resumeText),""));
         return values;
     }
 

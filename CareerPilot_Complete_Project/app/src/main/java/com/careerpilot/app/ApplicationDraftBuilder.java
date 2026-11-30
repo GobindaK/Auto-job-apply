@@ -28,6 +28,7 @@ public final class ApplicationDraftBuilder {
         put(result,"noticePeriod",profile,"noticePeriod");
         put(result,"skills",profile,"skills");
         put(result,"resumeName",profile,"resumeName");
+        put(result,"resumeFingerprint",profile,"resumeFingerprint");
         return result;
     }
 
@@ -68,7 +69,8 @@ public final class ApplicationDraftBuilder {
         letter.append(".\n\n");
 
         List<String> facts = new ArrayList<>();
-        if (!experience.isEmpty()) facts.add("My profile lists " + experience + " years of experience");
+        String normalizedExperience = experience.replaceAll("(?i)\s*(?:years?|yrs?)\s*$","").trim();
+        if (!normalizedExperience.isEmpty()) facts.add("My profile lists " + normalizedExperience + " years of experience");
         if (!skills.isEmpty()) facts.add("my listed skills include " + skills);
         if (!facts.isEmpty()) letter.append(String.join(". ",facts)).append(".\n\n");
         if (hasResume) letter.append("I have a current resume available for your review.\n\n");
