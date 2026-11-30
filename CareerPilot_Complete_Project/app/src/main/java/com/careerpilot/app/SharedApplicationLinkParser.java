@@ -22,13 +22,13 @@ final class SharedApplicationLinkParser {
     private static final Pattern ANCHOR_PATTERN =
         Pattern.compile("(?is)<a\\b([^>]*)>(.*?)</a\\s*>");
     private static final Pattern LABELLED_URL_PATTERN =
-        Pattern.compile("(?im)\\b(apply(?:\\s+now|\\s+here|\\s+on\\s+(?:the\\s+)?company\\s+website)?|application\\s+link|company\\s+careers|careers\\s+page)\\s*[:\\-–>]*\\s*(https://[^\\s<>\\\"']+)");
+        Pattern.compile("(?im)\\b(apply(?:\\s+now|\\s+here|\\s+on\\s+(?:the\\s+)?company\\s+website)?|application\\s+link|company\\s+careers|careers\\s+page)\\s*[:\\-–>]*\\s*(https://[^\\s<>\"']+)");
     private static final Pattern HREF_PATTERN =
-        Pattern.compile("(?is)\\bhref\\s*=\\s*(?:\\\"([^\\\"]*)\\\"|'([^']*)'|([^\\s>]+))");
+        Pattern.compile("(?is)\\bhref\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))");
     private static final Pattern ARIA_PATTERN =
-        Pattern.compile("(?is)\\baria-label\\s*=\\s*(?:\\\"([^\\\"]*)\\\"|'([^']*)'|([^\\s>]+))");
+        Pattern.compile("(?is)\\baria-label\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))");
     private static final Pattern TITLE_PATTERN =
-        Pattern.compile("(?is)\\btitle\\s*=\\s*(?:\\\"([^\\\"]*)\\\"|'([^']*)'|([^\\s>]+))");
+        Pattern.compile("(?is)\\btitle\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))");
     private static final Set<String> SHORTENERS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "lnkd.in", "bit.ly", "t.co", "tinyurl.com", "tiny.cc", "is.gd",
         "cutt.ly", "shorturl.at", "ow.ly", "rebrand.ly", "goo.gl"
@@ -93,7 +93,9 @@ final class SharedApplicationLinkParser {
             URI uri = new URI(value.trim());
             String host = uri.getHost().toLowerCase(Locale.ROOT);
             if (host.contains("linkedin.com") || host.contains("naukri.com")) return false;
-            if (SHORTENERS.contains(host)) return false;
+            for (String shortener : SHORTENERS) {
+                if (host.equals(shortener) || host.endsWith("." + shortener)) return false;
+            }
             return !hasExternalRedirectParameter(uri);
         } catch (Exception ignored) {
             return false;
@@ -153,7 +155,7 @@ final class SharedApplicationLinkParser {
 
     private static int labelScore(String label) {
         String normalized = normalizeLabel(label).toLowerCase(Locale.ROOT);
-        if (normalized.contains("apply on company website")) return 120;
+        if (normalized.contains("apply on") && normalized.contains("company website")) return 120;
         if (normalized.equals("apply now") || normalized.startsWith("apply now ")) return 110;
         if (normalized.equals("apply here")) return 105;
         if (normalized.equals("apply")) return 100;
@@ -184,7 +186,7 @@ final class SharedApplicationLinkParser {
 
     private static String decodeEntities(String value) {
         return value.replaceAll("(?i)&amp;|&#0*38;|&#x0*26;", "&")
-            .replaceAll("(?i)&quot;|&#0*34;|&#x0*22;", "\\\"")
+            .replaceAll("(?i)&quot;|&#0*34;|&#x0*22;", "\"")
             .replaceAll("(?i)&apos;|&#0*39;|&#x0*27;", "'")
             .replaceAll("(?i)&nbsp;|&#0*160;", " ")
             .replaceAll("(?i)&lt;", "<")
