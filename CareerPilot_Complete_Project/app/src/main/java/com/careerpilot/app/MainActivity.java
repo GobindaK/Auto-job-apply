@@ -167,12 +167,12 @@ public class MainActivity extends Activity {
     void gap(){Space v=new Space(this);content.addView(v,new LinearLayout.LayoutParams(1,dp(8)));}
     void discover(){
         head("Discover jobs");
-        note("Search using your profile and resume skills. Open a listing on LinkedIn or Naukri, then use Android Share to import it.");
+        note("Search with your profile and resume skills. Share a LinkedIn or Naukri listing to import it.");
         if(hasGmailPreviewAccess()){
-            note("Gmail job-alert previews are enabled. Only visible Gmail notifications containing a LinkedIn or Naukri job URL are imported.");
+            note("Gmail alert previews are on. CareerPilot reads only the visible notification preview.");
             content.addView(btn("Refresh Gmail imports",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
         }else{
-            note("Optional: import job links from Gmail alerts when the listing URL appears in the notification preview.");
+            
             content.addView(primaryBtn("Enable Gmail alert previews",this::openNotificationAccessSettings));
         }
         long lastAlert=prefs.getLong("lastJobAlertAt",0L);
@@ -335,7 +335,7 @@ public class MainActivity extends Activity {
     String join(List<String> a){StringBuilder b=new StringBuilder();for(String x:a){if(b.length()>0)b.append(", ");b.append(x);}return b.toString();}
     void profile(){
         head("Your profile");
-        note("Manage your personal details, job preferences and AI connection in one place. Job-board shortcuts are available on Discover.");
+        note("Keep your contact details and job preferences up to date.");
         EditText name=field("Full name"),email=field("Email address"),phone=field("Mobile number");
         EditText role=field("Target role"),loc=field("Preferred location"),exp=field("Experience in years");
         EditText current=field("Current CTC (LPA)"),expected=field("Expected CTC (LPA)"),notice=field("Notice period (days)");
@@ -373,7 +373,6 @@ public class MainActivity extends Activity {
             .putString("aiBackendUrl",aiUrl.getText().toString().trim()).apply();
             toast("Profile and AI settings saved on this phone");
         }));
-        note("Your resume and job details are sent to the configured backend only after you confirm each match. The matching model runs on that backend; the original listing URL stays on this phone.");
     }
     void promptForBackendToken() {
         if (securePrefs == null) {
