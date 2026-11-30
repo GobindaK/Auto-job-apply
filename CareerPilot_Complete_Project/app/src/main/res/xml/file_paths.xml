@@ -1,1 +1,4 @@
-<paths xmlns:android="http://schemas.android.com/apk/res/android"><files-path name="resumes" path="resumes/"/></paths>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <files-path name="resumes" path="resumes/"/>
+    <cache-path name="shared_resumes" path="shared-resumes/"/>
+</paths>

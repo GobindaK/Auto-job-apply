@@ -44,7 +44,9 @@ GitHub Actions builds a debug APK on pushes to `main` that modify the Android pr
 
 ## Privacy and limitations
 
-- Profile, tracker data, imported job previews and resume text are stored locally using app-private storage and SharedPreferences. They are not encrypted by this app; use a trusted, locked device.
+- Profile, tracker data, imported job previews, extracted resume text and the backend token are stored in AndroidX EncryptedSharedPreferences. The original PDF is stored as an AES-256-GCM encrypted file in app-private storage.
+- To share the original PDF, CareerPilot decrypts a temporary copy into its private cache and grants read access only to the app selected in Android's share sheet. Temporary share copies are cleared on the next app launch.
+- On upgrade, CareerPilot migrates existing profile, tracker, imported-job and resume-text preferences into encrypted storage, then clears the old plaintext preferences. An existing plaintext PDF is encrypted on first launch; re-import it if that migration reports an error.
 - Resume text, selected job preferences and available job details are sent to the configured backend only after explicit confirmation for an AI match. The original application URL remains local and is not sent to the AI service.
 - No Gmail OAuth, inbox API access, cloud sync, OCR for scanned PDFs, direct LinkedIn/Naukri API connection, or automatic application submission is implemented.
 - The app cannot guarantee that a Gmail notification preview contains the job URL or full description.

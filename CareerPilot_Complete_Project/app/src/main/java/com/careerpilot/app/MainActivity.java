@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     String resumePath="", resumeText="", resumeName="", aiToken="";
     TextView status;
     boolean busy=false;
+    boolean resumeMigrationBusy=false;
 
     static final int INK=0xff17243b, MUTED=0xff64748b, BRAND=0xff3157d5, BG=0xfff4f6fb, SURFACE=0xffffffff, BORDER=0xffe2e8f0;
     int dp(int x){return (int)(x*getResources().getDisplayMetrics().density);}
@@ -67,6 +68,12 @@ public class MainActivity extends Activity {
     }
     String today(){return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    void setStatus(String message,int color){
+        if(status==null)return;
+        status.setText(message);
+        status.setTextColor(color);
+        status.setVisibility(android.view.View.VISIBLE);
+    }
     boolean hasGmailPreviewAccess(){
         String enabled=android.provider.Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
         if(enabled==null||enabled.isEmpty())return false;
@@ -83,25 +90,25 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
         PDFBoxResourceLoader.init(getApplicationContext());
-        prefs=getSharedPreferences("careerpilot",0);
-        // Keep the backend token encrypted at rest and reuse it for every job.
         try {
-            MasterKey masterKey = new MasterKey.Builder(this)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
-            securePrefs = EncryptedSharedPreferences.create(
-                this, "careerpilot_secure", masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+            // One encrypted store protects the backend token, profile, tracker, imported jobs and resume text.
+            prefs = CareerPilotStorage.openPreferences(this);
+            securePrefs = prefs;
             aiToken = securePrefs.getString("backendAccessToken", "");
         } catch (Exception securityError) {
-            // Never fall back to storing the access token in plaintext preferences.
-            securePrefs = null;
-            aiToken = "";
+            // Fail closed: do not silently reopen the legacy plaintext store.
+            new AlertDialog.Builder(this)
+                .setTitle("Secure storage unavailable")
+                .setMessage("CareerPilot could not open encrypted local storage. Your saved information has not been sent. Close the app and try again; if this continues, reinstall only after backing up information you still need.")
+                .setCancelable(false)
+                .setPositiveButton("Close", (dialog, which) -> finish())
+                .show();
+            return;
         }
         resumePath=prefs.getString("resumePath","");
         resumeText=prefs.getString("resumeText","");
         resumeName=prefs.getString("resumeName",resumePath.isEmpty()?"":new File(resumePath).getName());
-        load();loadImportedJobs();render();handleIncomingShare(getIntent());
+        load();loadImportedJobs();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();handleIncomingShare(getIntent());
     }
     void render(){
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(SURFACE);
@@ -112,10 +119,9 @@ public class MainActivity extends Activity {
         });
         ScrollView sc=new ScrollView(this);scroller=sc;sc.setFillViewport(true);sc.setBackgroundColor(BG);
         LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(18),dp(18),dp(18),dp(28));sc.addView(page);
-        LinearLayout brand=new LinearLayout(this);brand.setOrientation(1);brand.setPadding(dp(18),dp(16),dp(18),dp(16));brand.setBackground(shape(SURFACE,18));
-        TextView title=txt("CareerPilot",25,true);title.setTextColor(BRAND);brand.addView(title);
-        brand.addView(txt("A clearer path to your next opportunity.",13,false));page.addView(brand);
-        status=txt("Ready to discover roles",12,false);status.setPadding(dp(12),dp(10),dp(12),dp(10));status.setGravity(android.view.Gravity.CENTER_VERTICAL);status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);status.setBackground(shape(0xffeaf0ff,12));
+        LinearLayout brand=new LinearLayout(this);brand.setOrientation(0);brand.setGravity(android.view.Gravity.CENTER_VERTICAL);brand.setPadding(dp(16),dp(11),dp(16),dp(11));brand.setBackground(shape(SURFACE,16));
+        TextView title=txt("CareerPilot",22,true);title.setTextColor(BRAND);brand.addView(title);page.addView(brand);
+        status=txt("",12,false);status.setPadding(dp(12),dp(10),dp(12),dp(10));status.setGravity(android.view.Gravity.CENTER_VERTICAL);status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);status.setBackground(shape(0xffeaf0ff,12));status.setVisibility(android.view.View.GONE);
         LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(10);page.addView(status,sp);
         content=new LinearLayout(this);content.setOrientation(1);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(4);page.addView(content,cp);
         root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
@@ -156,12 +162,12 @@ public class MainActivity extends Activity {
         }
     }
     void show(String tab){currentTab=tab;content.removeAllViews();if(tab.equals("Discover"))discover();else if(tab.equals("Applications"))applications();else if(tab.equals("Resume"))resume();else profile();updateNavigation();if(scroller!=null)scroller.post(()->scroller.scrollTo(0,0));}
-    void head(String s){TextView h=txt(s,19,true);h.setPadding(0,dp(18),0,dp(9));content.addView(h);}
+    void head(String s){TextView h=txt(s,19,true);h.setPadding(0,dp(18),0,dp(9));if(Build.VERSION.SDK_INT>=28)h.setAccessibilityHeading(true);content.addView(h);}
     void note(String s){TextView t=txt(s,13,false);t.setPadding(dp(14),dp(13),dp(14),dp(13));t.setBackground(shape(SURFACE,14));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);content.addView(t,p);}
     void gap(){Space v=new Space(this);content.addView(v,new LinearLayout.LayoutParams(1,dp(8)));}
     void discover(){
         head("Discover jobs");
-        note("Open a prefilled search on LinkedIn or Naukri. CareerPilot uses your target role and skills from your profile and resume; import a listing with Android Share.");
+        note("Search using your profile and resume skills. Open a listing on LinkedIn or Naukri, then use Android Share to import it.");
         if(hasGmailPreviewAccess()){
             note("Gmail job-alert previews are enabled. Only visible Gmail notifications containing a LinkedIn or Naukri job URL are imported.");
             content.addView(btn("Refresh Gmail imports",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
@@ -183,7 +189,6 @@ public class MainActivity extends Activity {
         searchRow.addView(btn("LinkedIn",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","")))),linkedinParams);
         searchRow.addView(btn("Naukri",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","")))),naukriParams);
         content.addView(searchRow);
-        note("Gmail import reads visible notification previews only. It does not open your inbox or sign in to job sites.");
         head("AI-reviewed shortlist · "+results.size());
         if(results.isEmpty()){
             note("No imported jobs yet. Open a LinkedIn or Naukri listing, tap Share, and choose CareerPilot.");
@@ -392,44 +397,142 @@ public class MainActivity extends Activity {
         catch(Exception e){return false;}
     }
     void open(String u){try{if(validHttpUrl(u))startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));else toast("No valid URL");}catch(Exception e){toast("Cannot open link");}}
-    void share(){if(resumePath.isEmpty()){toast("Import resume first");return;}try{Uri u=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",new File(resumePath));Intent i=new Intent(Intent.ACTION_SEND);i.setType("application/pdf");i.putExtra(Intent.EXTRA_STREAM,u);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivity(Intent.createChooser(i,"Share resume"));}catch(Exception e){toast("Share failed");}}
+    void share(){
+        if(resumePath.isEmpty()){toast("Import resume first");return;}
+        if(resumeMigrationBusy){toast("Securing your existing resume. Try again shortly.");return;}
+        File source=new File(resumePath);
+        if(!source.isFile()){toast("Original PDF is unavailable. Import your resume again.");return;}
+        if(!source.getName().toLowerCase(Locale.ROOT).endsWith(".enc")){
+            migrateLegacyResumeFile();
+            toast("Securing your existing resume before sharing. Try again shortly.");
+            return;
+        }
+        toast("Preparing your encrypted resume…");
+        worker.execute(()->{
+            File shareDirectory=new File(getCacheDir(),"shared-resumes");
+            if(!shareDirectory.exists()&&!shareDirectory.mkdirs()){
+                runOnUiThread(()->toast("Could not prepare the resume for sharing."));
+                return;
+            }
+            File shareFile=new File(shareDirectory,"CareerPilot-resume.pdf");
+            try(InputStream input=CareerPilotStorage.encryptedFile(this,source).openFileInput();
+                OutputStream output=new FileOutputStream(shareFile)){
+                CareerPilotStorage.copy(input,output);
+                runOnUiThread(()->launchResumeShare(shareFile));
+            }catch(Exception error){
+                shareFile.delete();
+                runOnUiThread(()->toast("Could not decrypt the saved resume for sharing. Re-import the PDF if the problem continues."));
+            }
+        });
+    }
+    void launchResumeShare(File file){
+        try{
+            Uri uri=FileProvider.getUriForFile(this,getPackageName()+".fileprovider",file);
+            Intent intent=new Intent(Intent.ACTION_SEND);
+            intent.setType("application/pdf");
+            intent.putExtra(Intent.EXTRA_STREAM,uri);
+            intent.setClipData(ClipData.newRawUri("Resume",uri));
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(intent,"Share resume"));
+        }catch(Exception error){toast("Share failed");}
+    }
+    void clearTemporaryResumeShares(){
+        File directory=new File(getCacheDir(),"shared-resumes");
+        File[] files=directory.listFiles();
+        if(files!=null)for(File file:files)file.delete();
+    }
+    void cleanupResumeImportTemps(){
+        File directory=new File(getFilesDir(),"resumes");
+        File[] files=directory.listFiles();
+        if(files!=null)for(File file:files){
+            String name=file.getName();
+            if(name.startsWith("resume-import-")&&(name.endsWith(".pdf")||name.endsWith(".enc")))file.delete();
+        }
+    }
+    void migrateLegacyResumeFile(){
+        if(resumePath.isEmpty()||resumePath.toLowerCase(Locale.ROOT).endsWith(".enc")||resumeMigrationBusy)return;
+        File legacy=new File(resumePath);
+        if(!legacy.isFile())return;
+        resumeMigrationBusy=true;
+        worker.execute(()->{
+            File encryptedTarget=null;
+            try{
+                File directory=legacy.getParentFile();
+                if(directory==null||(!directory.exists()&&!directory.mkdirs()))throw new IOException("Could not create secure resume storage");
+                encryptedTarget=new File(directory,"resume-"+UUID.randomUUID()+".enc");
+                try(InputStream input=new FileInputStream(legacy);
+                    OutputStream output=CareerPilotStorage.encryptedFile(this,encryptedTarget).openFileOutput()){
+                    CareerPilotStorage.copy(input,output);
+                }
+                String encryptedPath=encryptedTarget.getAbsolutePath();
+                if(!prefs.edit().putString("resumePath",encryptedPath).commit())throw new IOException("Could not save the encrypted resume path");
+                legacy.delete();
+                runOnUiThread(()->{resumePath=encryptedPath;resumeMigrationBusy=false;});
+            }catch(Exception error){
+                if(encryptedTarget!=null)encryptedTarget.delete();
+                runOnUiThread(()->{resumeMigrationBusy=false;toast("Could not secure the existing PDF. Re-import the resume to encrypt it.");});
+            }
+        });
+    }
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode!=PICK_PDF||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
-        final Uri selectedUri=data.getData();final String returnTab=currentTab;
-        if(status!=null){status.setText("Importing PDF resume…");status.setTextColor(BRAND);}
+        final Uri selectedUri=data.getData();
+        final String returnTab=currentTab;
+        setStatus("Importing and encrypting PDF resume…",BRAND);
         show("Resume");
         worker.execute(()->{
-            File temporaryFile=null;
+            File temporaryPlain=null;
+            File encryptedTarget=null;
             try{
                 String displayName="resume.pdf";
                 try(android.database.Cursor cursor=getContentResolver().query(selectedUri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
-                    if(cursor!=null&&cursor.moveToFirst()){String found=cursor.getString(0);if(found!=null&&!found.trim().isEmpty())displayName=found;}
+                    if(cursor!=null&&cursor.moveToFirst()){
+                        String found=cursor.getString(0);
+                        if(found!=null&&!found.trim().isEmpty())displayName=found;
+                    }
                 }
-                File directory=new File(getFilesDir(),"resumes");if(!directory.exists()&&!directory.mkdirs())throw new IOException("Could not create resume storage");
-                temporaryFile=new File(directory,"resume_import.tmp.pdf");
-                File file=new File(directory,"original_resume.pdf");
-                try(InputStream input=getContentResolver().openInputStream(selectedUri);OutputStream output=new FileOutputStream(temporaryFile)){
+                File directory=new File(getFilesDir(),"resumes");
+                if(!directory.exists()&&!directory.mkdirs())throw new IOException("Could not create resume storage");
+                temporaryPlain=File.createTempFile("resume-import-",".pdf",directory);
+                try(InputStream input=getContentResolver().openInputStream(selectedUri);
+                    OutputStream output=new FileOutputStream(temporaryPlain)){
                     if(input==null)throw new IOException("Could not open selected PDF");
-                    byte[] buffer=new byte[8192];int count;while((count=input.read(buffer))>0)output.write(buffer,0,count);
+                    CareerPilotStorage.copy(input,output);
                 }
                 String extracted;
-                try(PDDocument document=PDDocument.load(temporaryFile)){extracted=new PDFTextStripper().getText(document);}
-                if(extracted==null||extracted.trim().isEmpty())throw new IOException("This PDF has no selectable text. Scanned PDFs need OCR; your previous resume was kept.");
-                java.nio.file.Files.move(temporaryFile.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                final String finalName=displayName,finalText=extracted,finalPath=file.getAbsolutePath();
-                prefs.edit().putString("resumePath",finalPath).putString("resumeText",finalText).putString("resumeName",finalName).apply();
+                try(PDDocument document=PDDocument.load(temporaryPlain)){
+                    extracted=new PDFTextStripper().getText(document);
+                }
+                if(extracted==null||extracted.trim().isEmpty())
+                    throw new IOException("This PDF has no selectable text. Scanned PDFs need OCR; your previous resume was kept.");
+                encryptedTarget=new File(directory,"resume-"+UUID.randomUUID()+".enc");
+                try(InputStream input=new FileInputStream(temporaryPlain);
+                    OutputStream output=CareerPilotStorage.encryptedFile(this,encryptedTarget).openFileOutput()){
+                    CareerPilotStorage.copy(input,output);
+                }
+                String encryptedPath=encryptedTarget.getAbsolutePath();
+                String previousPath=resumePath;
+                boolean saved=prefs.edit().putString("resumePath",encryptedPath)
+                    .putString("resumeText",extracted).putString("resumeName",displayName).commit();
+                if(!saved)throw new IOException("Could not save the encrypted resume details");
+                if(!previousPath.isEmpty()&&!previousPath.equals(encryptedPath))new File(previousPath).delete();
+                final String finalName=displayName,finalText=extracted,finalPath=encryptedPath;
                 runOnUiThread(()->{
                     resumePath=finalPath;resumeText=finalText;resumeName=finalName;
-                    if(status!=null){status.setText("Resume imported · "+finalText.length()+" characters");status.setTextColor(0xff18794e);}
-                    show(returnTab);toast("Imported "+finalName+" · "+finalText.length()+" characters extracted");
+                    setStatus("Resume secured · "+finalText.length()+" characters extracted",0xff18794e);
+                    show(returnTab);
+                    toast("Imported "+finalName+" · text extracted and encrypted on this phone");
                 });
             }catch(Exception error){
-                if(temporaryFile!=null&&temporaryFile.exists())temporaryFile.delete();
+                if(encryptedTarget!=null)encryptedTarget.delete();
                 runOnUiThread(()->{
-                    if(status!=null){status.setText("Resume import failed · choose another PDF");status.setTextColor(0xffb42318);}
-                    show(returnTab);toast("PDF import failed: "+error.getMessage());
+                    setStatus("Resume import failed · your previous resume was kept",0xffb42318);
+                    show(returnTab);
+                    toast("PDF import failed: "+error.getMessage());
                 });
+            }finally{
+                if(temporaryPlain!=null)temporaryPlain.delete();
             }
         });
     }
@@ -481,7 +584,7 @@ public class MainActivity extends Activity {
     }
     void runAiMatch(JSONObject job){
         if(busy)return;final String returnTab=currentTab;final boolean fromDiscover=results.contains(job);
-        busy=true;if(status!=null){status.setText("Matching in progress…");status.setTextColor(BRAND);}
+        busy=true;setStatus("Matching in progress…",BRAND);
         show(returnTab);
         worker.execute(()->{
             HttpURLConnection conn=null;
@@ -524,7 +627,7 @@ public class MainActivity extends Activity {
                 job.put("aiReasons",response.optJSONArray("reasons")==null?"[]":response.optJSONArray("reasons").toString());
                 job.put("aiResumeImprovements",response.optJSONArray("resumeImprovements")==null?"[]":response.optJSONArray("resumeImprovements").toString());
                 runOnUiThread(()->{
-                    busy=false;if(status!=null){status.setText("AI match complete · "+aiScore+"%");status.setTextColor(aiScore>=70&&job.optBoolean("aiRecommended",false)?0xff18794e: MUTED);}
+                    busy=false;setStatus("AI match complete · "+aiScore+"%",aiScore>=70&&job.optBoolean("aiRecommended",false)?0xff18794e:MUTED);
                     if(fromDiscover){
                         if(aiScore<70||!job.optBoolean("aiRecommended",false))results.remove(job);
                         persistImportedJobs();
@@ -535,7 +638,7 @@ public class MainActivity extends Activity {
             }catch(Exception e){runOnUiThread(()->{
                 busy=false;
                 String message=e.getMessage()==null||e.getMessage().trim().isEmpty()?"AI matching failed. Check your backend settings and try again.":e.getMessage();
-                if(status!=null){status.setText(message);status.setTextColor(0xffb42318);}
+                setStatus(message,0xffb42318);
                 toast(message);show(returnTab);
             });}
             finally{if(conn!=null)conn.disconnect();}
@@ -598,7 +701,7 @@ public class MainActivity extends Activity {
             for (int i = 0; i < items.length(); i++) {
                 String item = items.optString(i, "").trim();
                 if (!item.isEmpty()) {
-                    TextView bullet = txt("\\u2022  " + item, 14, false);
+                    TextView bullet = txt("•  " + item, 14, false);
                     bullet.setTextColor(INK);
                     bullet.setPadding(0, dp(3), 0, dp(5));
                     panel.addView(bullet);
