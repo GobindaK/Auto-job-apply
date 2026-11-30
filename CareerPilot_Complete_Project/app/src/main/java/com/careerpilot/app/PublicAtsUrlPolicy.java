@@ -12,6 +12,21 @@ public final class PublicAtsUrlPolicy {
 
     private PublicAtsUrlPolicy() { }
 
+    private static String[] pathSegments(String rawPath) {
+        if (rawPath == null || rawPath.isEmpty() || rawPath.indexOf('%') >= 0
+            || rawPath.indexOf('\\') >= 0) return null;
+        String path = rawPath;
+        if (path.endsWith("/") && !path.endsWith("//")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        String[] segments = path.split("/", -1);
+        if (segments.length < 2 || !segments[0].isEmpty()) return null;
+        for (int i = 1; i < segments.length; i++) {
+            if (segments[i].isEmpty()) return null;
+        }
+        return segments;
+    }
+
     public static boolean isSupported(String value) {
         if (value == null || value.trim().isEmpty() || value.length() > 2048) return false;
         try {
@@ -24,7 +39,8 @@ public final class PublicAtsUrlPolicy {
             String host = uri.getHost().toLowerCase(Locale.ROOT);
             String rawPath = uri.getRawPath();
             if (rawPath == null || rawPath.indexOf('%') >= 0 || rawPath.indexOf('\\') >= 0) return false;
-            String[] segments = rawPath.split("/");
+            String[] segments = pathSegments(rawPath);
+            if (segments == null) return false;
             if ("boards.greenhouse.io".equals(host)) {
                 return segments.length == 4
                     && BOARD.matcher(segments[1]).matches()
