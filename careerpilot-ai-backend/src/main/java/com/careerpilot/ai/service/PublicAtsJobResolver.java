@@ -28,7 +28,7 @@ public class PublicAtsJobResolver {
     private static final Pattern GREENHOUSE_TOKEN = Pattern.compile("[A-Za-z0-9_-]{1,80}");
     private static final Pattern GREENHOUSE_ID = Pattern.compile("[0-9]{1,20}");
     private static final Pattern LEVER_SITE = Pattern.compile("[A-Za-z0-9_-]{1,80}");
-    private static final Pattern LEVER_ID = Pattern.compile("[A-Za-z0-9_-]{8,128}");
+    private static final Pattern LEVER_ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
 
     private final ObjectMapper mapper;
     private final HttpClient client;
