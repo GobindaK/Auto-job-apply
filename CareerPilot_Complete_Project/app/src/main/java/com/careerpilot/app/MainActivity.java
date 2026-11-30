@@ -1804,20 +1804,29 @@ public class MainActivity extends Activity {
     /** Collect only text MIME streams granted by the share intent; never reads binary attachments. */
     private void collectSharedContent(Intent intent,List<String> parts){
         String intentMime=normalizedMime(intent.getType());
-        if(isSupportedTextMime(intentMime)){
+        if(SharedPayloadAssembler.isSupportedTextMime(intentMime)){
             try{
                 android.os.Parcelable single=intent.getParcelableExtra(Intent.EXTRA_STREAM);
                 if(single instanceof Uri){
-                    String value=readTextUri((Uri)single,intentMime);
-                    if(!value.isEmpty())parts.add(value);
+                    Uri uri=(Uri)single;
+                    String mime=normalizedMime(getContentResolver().getType(uri));
+                    if(mime.isEmpty())mime=intentMime;
+                    if(SharedPayloadAssembler.isSupportedTextMime(mime)){
+                        String value=readTextUri(uri,mime);
+                        if(!value.isEmpty())parts.add(value);
+                    }
                 }
             }catch(Exception ignored){}
             try{
                 ArrayList<Uri> streams=intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
                 if(streams!=null)for(Uri uri:streams){
                     if(uri==null)continue;
-                    String value=readTextUri(uri,intentMime);
-                    if(!value.isEmpty())parts.add(value);
+                    String mime=normalizedMime(getContentResolver().getType(uri));
+                    if(mime.isEmpty())mime=intentMime;
+                    if(SharedPayloadAssembler.isSupportedTextMime(mime)){
+                        String value=readTextUri(uri,mime);
+                        if(!value.isEmpty())parts.add(value);
+                    }
                 }
             }catch(Exception ignored){}
         }
@@ -1834,8 +1843,8 @@ public class MainActivity extends Activity {
             Uri uri=item.getUri();
             if(uri==null)continue;
             String mime=normalizedMime(getContentResolver().getType(uri));
-            if(!isSupportedTextMime(mime))mime=intentMime;
-            if(isSupportedTextMime(mime)){
+            if(mime.isEmpty())mime=intentMime;
+            if(SharedPayloadAssembler.isSupportedTextMime(mime)){
                 String value=readTextUri(uri,mime);
                 if(!value.isEmpty())parts.add(value);
             }
@@ -1848,12 +1857,8 @@ public class MainActivity extends Activity {
         return (separator<0?value:value.substring(0,separator)).trim().toLowerCase(Locale.ROOT);
     }
 
-    private boolean isSupportedTextMime(String mime){
-        return "text/plain".equals(mime)||"text/html".equals(mime)||"text/uri-list".equals(mime);
-    }
-
     private String readTextUri(Uri uri,String mime){
-        if(uri==null||!isSupportedTextMime(mime))return "";
+        if(uri==null||!SharedPayloadAssembler.isSupportedTextMime(mime))return "";
         try(InputStream input=getContentResolver().openInputStream(uri);
             ByteArrayOutputStream output=new ByteArrayOutputStream()){
             if(input==null)return "";
