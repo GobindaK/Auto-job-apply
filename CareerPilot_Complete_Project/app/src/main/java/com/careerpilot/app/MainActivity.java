@@ -242,6 +242,16 @@ public class MainActivity extends Activity {
         else card.addView(txt(description.length()>240?description.substring(0,240)+"…":description,12,false));
         Button match=primaryBtn(busy?"AI matching…":"Run AI match",()->requestAiMatch(j));
         match.setEnabled(!busy);card.addView(match);
+        String applicationStatus=j.optString("applicationStatus","");
+        if(!applicationStatus.isEmpty()){
+            TextView applicationState=txt("APPLICATION · "+applicationStatus.replace('_',' '),11,true);
+            applicationState.setTextColor("READY_FOR_REVIEW".equals(applicationStatus)?0xff18794e:MUTED);
+            card.addView(applicationState);
+        }
+        String applicationError=j.optString("applicationError","");
+        if(!applicationError.isEmpty())card.addView(txt("Route error · "+applicationError,11,false));
+        if(!canSave)
+            card.addView(btn(j.optJSONObject("applicationDraft")==null?"Prepare application draft":"Review application draft",()->prepareApplication(j)));
         LinearLayout row=new LinearLayout(this);row.setOrientation(0);
         LinearLayout.LayoutParams openParams=new LinearLayout.LayoutParams(0,-2,1);openParams.rightMargin=dp(4);
         LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(0,-2,1);actionParams.leftMargin=dp(4);actionParams.rightMargin=dp(4);
@@ -255,13 +265,31 @@ public class MainActivity extends Activity {
         TextView more=txt("More",12,true);more.setTextColor(BRAND);more.setGravity(android.view.Gravity.CENTER);
         more.setMinHeight(dp(48));more.setFocusable(true);more.setClickable(true);
         more.setContentDescription("More job actions");
-        more.setOnClickListener(v->new AlertDialog.Builder(this).setItems(
-            new String[]{"Edit details","Remove job"},
-            (dialog,which)->{if(which==0)editImportedJob(j);else confirmRemoveJob(j,canSave);}
-        ).show());
+        more.setOnClickListener(v->showJobActionsMenu(j,canSave));
         row.addView(more,moreParams);
         card.addView(row);
     }
+    private void showJobActionsMenu(JSONObject job, boolean fromDiscover) {
+        ArrayList<String> labels = new ArrayList<>();
+        ArrayList<Runnable> actions = new ArrayList<>();
+        labels.add("Edit details");
+        actions.add(() -> editImportedJob(job));
+        if (fromDiscover) {
+            labels.add(job.optJSONObject("applicationDraft") == null
+                ? "Prepare application draft" : "Review application draft");
+            actions.add(() -> prepareApplication(job));
+        }
+        if (job.optJSONObject("applicationDraft") != null) {
+            labels.add("Open application route");
+            actions.add(() -> openApplicationListing(job));
+        }
+        labels.add("Remove job");
+        actions.add(() -> confirmRemoveJob(job, fromDiscover));
+        new AlertDialog.Builder(this)
+            .setItems(labels.toArray(new String[0]), (dialog, which) -> actions.get(which).run())
+            .show();
+    }
+
     void confirmRemoveJob(JSONObject job,boolean fromDiscover){
         new AlertDialog.Builder(this).setTitle("Remove this job?")
             .setMessage(fromDiscover?"This removes the job from your imported Discover shortlist.":"This removes the job from your Applications list.")
@@ -287,7 +315,7 @@ public class MainActivity extends Activity {
         head("Applications");
         int interviews=0,offers=0;
         for(JSONObject job:saved){if("Interview".equals(job.optString("status")))interviews++;if("Offer".equals(job.optString("status")))offers++;}
-        note("Applied today: "+appliedToday()+" / "+LIMIT+"   ·   Interviews: "+interviews+"   ·   Offers: "+offers);
+        note("Applied today: "+appliedToday()+" / "+LIMIT+"   ·   Interviews: "+interviews+"   ·   Offers: "+offers+"   ·   Drafts are not submitted.");
         content.addView(primaryBtn("＋ Add a job",this::manual));
         if(saved.isEmpty())note("No applications yet. Save a role from Discover or add one manually.");
         for(JSONObject job:saved)jobCard(job,false);
@@ -326,7 +354,8 @@ public class MainActivity extends Activity {
             content.addView(btn("Update profile skills from resume",()->{
                 String detected=CandidateSearchProfile.skillsText("",resumeText);
                 prefs.edit().putString("skills",detected).apply();
-                toast(detected.isEmpty()?"No supported skills were detected. You can add skills in Profile.":"Profile skills updated from your resume");
+                invalidateAllApplicationDrafts();
+                toast(detected.isEmpty()?"No supported skills were detected. You can add skills in Profile.":"Profile skills updated from your resume. Existing drafts need review.");
                 show("Profile");
             }));
         }
@@ -371,7 +400,8 @@ public class MainActivity extends Activity {
             .putString("currentCtc",current.getText().toString()).putString("expectedCtc",expected.getText().toString())
             .putString("noticePeriod",notice.getText().toString()).putString("skills",skills.getText().toString())
             .putString("aiBackendUrl",aiUrl.getText().toString().trim()).apply();
-            toast("Profile and AI settings saved on this phone");
+            invalidateAllApplicationDrafts();
+            toast("Profile and AI settings saved on this phone. Existing drafts need review.");
         }));
     }
     void promptForBackendToken() {
@@ -530,6 +560,7 @@ public class MainActivity extends Activity {
                 final String finalName=displayName,finalText=extracted,finalPath=encryptedPath;
                 runOnUiThread(()->{
                     resumePath=finalPath;resumeText=finalText;resumeName=finalName;
+                    invalidateAllApplicationDrafts();
                     setStatus("Resume secured · "+finalText.length()+" characters extracted",0xff18794e);
                     show(returnTab);
                     toast("Imported "+finalName+" · text extracted and encrypted on this phone");
@@ -561,8 +592,319 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Edit imported job").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save details",(dialog,which)->{
             String desc=description.getText().toString().trim();
             if(desc.isEmpty()){toast("Paste the job description before matching.");return;}
-            try{job.put("title",title.getText().toString().trim().isEmpty()?"Job opening":title.getText().toString().trim());job.put("company",company.getText().toString().trim());job.put("location",location.getText().toString().trim());job.put("description",desc);job.put("skills",desc);if(results.contains(job))persistImportedJobs();else persist();show(currentTab);toast("Job details saved. You can run AI Match now.");}catch(Exception e){toast("Could not save job details.");}
+            try{
+                String previousKey=jobIdentityKey(job);
+                job.put("title",title.getText().toString().trim().isEmpty()?"Job opening":title.getText().toString().trim());
+                job.put("company",company.getText().toString().trim());
+                job.put("location",location.getText().toString().trim());
+                job.put("description",desc);
+                job.put("skills",desc);
+                invalidateApplicationDraft(job);
+                syncEditedJobCopies(job,previousKey);
+                persist();
+                persistImportedJobs();
+                show(currentTab);
+                toast("Job details saved. Matching saved copies and drafts were updated for review.");
+            }catch(Exception e){toast("Could not save job details.");}
         }).show();
+    }
+
+    private void syncEditedJobCopies(JSONObject source, String previousIdentityKey) {
+        if (source == null || previousIdentityKey == null || previousIdentityKey.isEmpty()) return;
+        syncEditedJobCopiesIn(saved, source, previousIdentityKey);
+        syncEditedJobCopiesIn(results, source, previousIdentityKey);
+    }
+
+    private void syncEditedJobCopiesIn(List<JSONObject> collection, JSONObject source,
+                                       String previousIdentityKey) {
+        for (JSONObject existing : collection) {
+            if (existing == source || !previousIdentityKey.equals(jobIdentityKey(existing))) continue;
+            try {
+                existing.put("title", source.optString("title", ""));
+                existing.put("company", source.optString("company", ""));
+                existing.put("location", source.optString("location", ""));
+                existing.put("description", source.optString("description", ""));
+                existing.put("skills", source.optString("skills", ""));
+                invalidateApplicationDraft(existing);
+            } catch (Exception ignored) { }
+        }
+    }
+
+    private boolean mergeSharedPreview(JSONObject existing, JobShareParser.ParsedJob parsed) {
+        boolean changed = false;
+        try {
+            String title = existing.optString("title", "").trim();
+            if ((title.isEmpty() || "Job opening".equalsIgnoreCase(title)) && !parsed.title.isEmpty()) {
+                existing.put("title", parsed.title);
+                changed = true;
+            }
+            if (existing.optString("company", "").trim().isEmpty() && !parsed.company.isEmpty()) {
+                existing.put("company", parsed.company);
+                changed = true;
+            }
+            if (existing.optString("location", "").trim().isEmpty() && !parsed.location.isEmpty()) {
+                existing.put("location", parsed.location);
+                changed = true;
+            }
+            String previousDescription = existing.optString("description", "");
+            if (parsed.description.length() > previousDescription.length()) {
+                existing.put("description", parsed.description);
+                existing.put("skills", parsed.description);
+                changed = true;
+            }
+            if (changed) invalidateApplicationDraft(existing);
+        } catch (Exception ignored) { }
+        return changed;
+    }
+
+    private Map<String,String> applicationProfile() {
+        LinkedHashMap<String,String> values = new LinkedHashMap<>();
+        values.put("fullName", prefs.getString("candidateName", ""));
+        values.put("email", prefs.getString("candidateEmail", ""));
+        values.put("phone", prefs.getString("candidatePhone", ""));
+        values.put("experience", prefs.getString("experience", ""));
+        values.put("preferredLocation", prefs.getString("location", ""));
+        values.put("currentCtc", prefs.getString("currentCtc", ""));
+        values.put("expectedCtc", prefs.getString("expectedCtc", ""));
+        values.put("noticePeriod", prefs.getString("noticePeriod", ""));
+        values.put("skills", prefs.getString("skills", ""));
+        values.put("resumeName", resumePath.isEmpty() ? "" : resumeName);
+        values.put("resumeFingerprint", resumeFileFingerprint());
+        return values;
+    }
+
+    private Map<String,String> applicationJob(JSONObject job) {
+        LinkedHashMap<String,String> values = new LinkedHashMap<>();
+        values.put("jobTitle", job.optString("title", ""));
+        values.put("company", job.optString("company", ""));
+        values.put("jobLocation", job.optString("location", ""));
+        String description = job.optString("description", job.optString("skills", ""));
+        values.put("jobDescriptionFingerprint", ApplicationDraftBuilder.fingerprint(
+            "job-description", Collections.singletonMap("description", description), ""));
+        String originalListingUrl = job.optString("url", "").trim();
+        values.put("originalListingUrl", validHttpsUrl(originalListingUrl) ? originalListingUrl : "");
+        values.put("applicationUrl", job.optString("applicationUrl", ""));
+        return values;
+    }
+
+    private String resumeFileFingerprint() {
+        if (resumePath == null || resumePath.trim().isEmpty()) return "";
+        File file = new File(resumePath);
+        if (!file.isFile()) return "";
+        try (InputStream input = new FileInputStream(file)) {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+            StringBuilder hex = new StringBuilder();
+            for (byte value : digest.digest()) hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+            return hex.toString();
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private void addDraftField(LinearLayout parent, Map<String,EditText> editors,
+                               Map<String,String> values, String key, String label, boolean multiline) {
+        EditText input = multiline ? multilineField(label, 3) : field(label);
+        input.setText(values.get(key) == null ? "" : values.get(key));
+        editors.put(key, input);
+        addDialogField(parent, label, input);
+    }
+
+    void prepareApplication(JSONObject job) {
+        Map<String,String> profile = applicationProfile();
+        Map<String,String> jobValues = applicationJob(job);
+        LinkedHashMap<String,String> fields = ApplicationDraftBuilder.build(profile, jobValues);
+        boolean hasResume = !resumePath.isEmpty() && new File(resumePath).isFile();
+        JSONObject previousDraft = job.optJSONObject("applicationDraft");
+        boolean reusePrevious = previousDraft != null
+            && !"REVIEW_REQUIRED".equals(job.optString("applicationStatus", ""));
+        if (reusePrevious) {
+            JSONObject previousFields = previousDraft.optJSONObject("fields");
+            if (previousFields != null) {
+                java.util.Iterator<String> keys = previousFields.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    fields.put(key, previousFields.optString(key, ""));
+                }
+            }
+        }
+
+        List<String> missing = ApplicationDraftBuilder.missingRequiredFields(fields, hasResume);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(1);
+        panel.setPadding(dp(18), dp(10), dp(18), dp(12));
+        scroll.addView(panel);
+        panel.addView(txt("Job · " + job.optString("title", "Job opening")
+            + " at " + job.optString("company", "Company not provided"), 14, true));
+        panel.addView(txt("Location · " + job.optString("location", "Not provided"), 12, false));
+        String route = fields.get("applicationUrl");
+        panel.addView(txt(route == null || route.trim().isEmpty()
+            ? "Route · original listing URL; employer application form is not verified"
+            : "Route · employer URL supplied by you; verify it is the official application form",
+            12, false));
+        panel.addView(txt(hasResume ? "Resume available · " + resumeName
+            : "Resume missing · import a PDF before applying", 12, hasResume));
+        if (!missing.isEmpty()) {
+            panel.addView(txt("Information to complete · " + join(missing), 12, false));
+        }
+
+        LinkedHashMap<String,EditText> editors = new LinkedHashMap<>();
+        addDraftField(panel, editors, fields, "fullName", "Full name", false);
+        addDraftField(panel, editors, fields, "email", "Email address", false);
+        addDraftField(panel, editors, fields, "phone", "Mobile number", false);
+        addDraftField(panel, editors, fields, "experience", "Experience (years)", false);
+        addDraftField(panel, editors, fields, "preferredLocation", "Preferred location", false);
+        addDraftField(panel, editors, fields, "currentCtc", "Current CTC (LPA)", false);
+        addDraftField(panel, editors, fields, "expectedCtc", "Expected CTC (LPA)", false);
+        addDraftField(panel, editors, fields, "noticePeriod", "Notice period (days)", false);
+        addDraftField(panel, editors, fields, "skills", "Skills", true);
+        addDraftField(panel, editors, fields, "applicationUrl",
+            "Employer application URL (optional; paste only after verifying it)", false);
+
+        EditText letter = multilineField("Cover letter", 5);
+        letter.setText(reusePrevious
+            ? previousDraft.optString("coverLetter", ApplicationDraftBuilder.coverLetter(fields, hasResume))
+            : ApplicationDraftBuilder.coverLetter(fields, hasResume));
+        addDialogField(panel, "Editable cover letter · based only on your saved profile", letter);
+        panel.addView(txt("This is a local draft. CareerPilot does not fill or submit website forms. Review the employer's form and submit directly on its official site. No passwords, cookies, CAPTCHA or OTP are collected.", 12, false));
+
+        new AlertDialog.Builder(this).setTitle("Review application draft").setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Save draft", (dialog, which) ->
+                saveApplicationDraft(job, fields, editors, letter, false, hasResume))
+            .setPositiveButton("Save & open route", (dialog, which) ->
+                saveApplicationDraft(job, fields, editors, letter, true, hasResume))
+            .show();
+    }
+
+    private void saveApplicationDraft(JSONObject job, Map<String,String> baseFields,
+                                      Map<String,EditText> editors, EditText letter,
+                                      boolean openAfter, boolean hasResume) {
+        try {
+            LinkedHashMap<String,String> finalFields = new LinkedHashMap<>(baseFields);
+            for (Map.Entry<String,EditText> entry : editors.entrySet()) {
+                finalFields.put(entry.getKey(), entry.getValue().getText().toString().trim());
+            }
+            String employerUrl = finalFields.get("applicationUrl") == null
+                ? "" : finalFields.get("applicationUrl").trim();
+            if (!employerUrl.isEmpty() && !validHttpsUrl(employerUrl)) {
+                toast("The employer application URL must be a valid HTTPS URL without embedded credentials.");
+                return;
+            }
+            job.put("applicationUrl", employerUrl);
+            job.put("applicationRouteSource", employerUrl.isEmpty()
+                ? "ORIGINAL_LISTING" : "USER_VERIFIED_EMPLOYER_URL");
+
+            String coverLetter = letter.getText().toString().trim();
+            String fingerprint = ApplicationDraftBuilder.fingerprint(jobIdentityKey(job), finalFields, coverLetter);
+            JSONObject serializedFields = new JSONObject();
+            for (Map.Entry<String,String> entry : finalFields.entrySet()) {
+                serializedFields.put(entry.getKey(), entry.getValue());
+            }
+            JSONObject draft = new JSONObject();
+            draft.put("fields", serializedFields);
+            draft.put("coverLetter", coverLetter);
+            draft.put("resumeName", hasResume ? resumeName : "");
+            draft.put("savedAt", System.currentTimeMillis());
+            draft.put("fingerprint", fingerprint);
+            draft.put("routeSource", job.optString("applicationRouteSource", "ORIGINAL_LISTING"));
+
+            job.put("applicationDraft", draft);
+            job.put("applicationFingerprint", fingerprint);
+            List<String> missing = ApplicationDraftBuilder.missingRequiredFields(finalFields, hasResume);
+            job.put("applicationStatus", missing.isEmpty() ? "READY_FOR_REVIEW" : "NEEDS_INFORMATION");
+            job.remove("applicationError");
+
+            JSONObject savedJob = null;
+            String key = jobIdentityKey(job);
+            for (JSONObject existing : saved) {
+                if (!key.isEmpty() && key.equals(jobIdentityKey(existing))) {
+                    savedJob = existing;
+                    break;
+                }
+            }
+            if (savedJob == null) {
+                savedJob = new JSONObject(job.toString());
+                savedJob.put("status", "Saved");
+                saved.add(0, savedJob);
+            } else if (savedJob != job) {
+                savedJob.put("applicationUrl", employerUrl);
+                savedJob.put("applicationRouteSource", job.optString("applicationRouteSource", "ORIGINAL_LISTING"));
+                savedJob.put("applicationDraft", new JSONObject(draft.toString()));
+                savedJob.put("applicationFingerprint", fingerprint);
+                savedJob.put("applicationStatus", missing.isEmpty() ? "READY_FOR_REVIEW" : "NEEDS_INFORMATION");
+                savedJob.remove("applicationError");
+            }
+
+            persist();
+            persistImportedJobs();
+            show("Applications");
+            toast(missing.isEmpty()
+                ? "Application draft saved for review. No application was submitted."
+                : "Draft saved. Complete these details before applying: " + join(missing));
+            if (openAfter) openApplicationListing(savedJob);
+        } catch (Exception error) {
+            toast("Could not save the application draft. Your existing job record was kept.");
+        }
+    }
+
+    private void openApplicationListing(JSONObject job) {
+        String employerUrl = job.optString("applicationUrl", "").trim();
+        String listingUrl = job.optString("url", "").trim();
+        String target = employerUrl.isEmpty() ? listingUrl : employerUrl;
+        if (!validHttpsUrl(target)) {
+            updateApplicationStatus(job, "OPEN_FAILED", "No valid HTTPS application route is saved.");
+            toast("No valid HTTPS application route is saved. Review the listing URL.");
+            return;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target)));
+            updateApplicationStatus(job, "ROUTE_OPENED", "");
+            toast("Application route opened. CareerPilot has not submitted an application.");
+        } catch (Exception error) {
+            updateApplicationStatus(job, "OPEN_FAILED", "No browser or app could open the saved HTTPS route.");
+            toast("Could not open the application route. You can retry from the job card.");
+        }
+    }
+
+    private void updateApplicationStatus(JSONObject job, String status, String error) {
+        String key = jobIdentityKey(job);
+        try {
+            job.put("applicationStatus", status);
+            job.put("applicationError", error == null ? "" : error);
+            for (JSONObject existing : saved) {
+                if (existing != job && !key.isEmpty() && key.equals(jobIdentityKey(existing))) {
+                    existing.put("applicationStatus", status);
+                    existing.put("applicationError", error == null ? "" : error);
+                }
+            }
+            for (JSONObject existing : results) {
+                if (existing != job && !key.isEmpty() && key.equals(jobIdentityKey(existing))) {
+                    existing.put("applicationStatus", status);
+                    existing.put("applicationError", error == null ? "" : error);
+                }
+            }
+        } catch (Exception ignored) { }
+        persist();
+        persistImportedJobs();
+    }
+
+    private void invalidateApplicationDraft(JSONObject job) {
+        if (job == null || job.optJSONObject("applicationDraft") == null) return;
+        try {
+            job.put("applicationStatus", "REVIEW_REQUIRED");
+            job.remove("applicationFingerprint");
+        } catch (Exception ignored) { }
+    }
+
+    private void invalidateAllApplicationDrafts() {
+        for (JSONObject job : saved) invalidateApplicationDraft(job);
+        for (JSONObject job : results) invalidateApplicationDraft(job);
+        persist();
+        persistImportedJobs();
     }
 
     void requestAiMatch(JSONObject job){
@@ -572,7 +914,7 @@ public class MainActivity extends Activity {
         if(!validHttpsUrl(base)){toast("Enter a valid HTTPS backend URL in Profile.");return;}
         if(resumeText.trim().isEmpty()){toast("Import a text-based PDF resume before AI matching.");show("Resume");return;}
         String availableDescription=job.optString("description",job.optString("skills","")).replaceAll("https?://[^\\s<>]+"," ").trim();
-        if(availableDescription.isEmpty()){toast("This shared listing contains only a link. Add the full job description first.");editImportedJob(job);return;}
+        if(availableDescription.length()<80){toast("Only a short job preview is available. Paste the full responsibilities and requirements before AI matching.");editImportedJob(job);return;}
         if(aiToken.isEmpty()){
             if (securePrefs == null) {
                 toast("Secure token storage is unavailable. Open Profile to check your device settings.");
@@ -779,7 +1121,7 @@ public class MainActivity extends Activity {
         if(html!=null&&!html.equals(plain))appendSharePart(sharedPayload,html);
         String streamed=readSharedStream(intent);
         if(!streamed.isEmpty()&&!streamed.equals(plain)&&!streamed.equals(html))appendSharePart(sharedPayload,streamed);
-        if(sharedPayload.length()==0)appendSharePart(sharedPayload,subject);
+        appendSharePart(sharedPayload,subject);
         String shared=sharedPayload.toString();
         if(shared.trim().isEmpty())return;
         JobShareParser.ParsedJob parsed=JobShareParser.parse(shared,subject);
@@ -787,13 +1129,27 @@ public class MainActivity extends Activity {
         String sharedJobKey=JobShareParser.identityKey(parsed.url,parsed.title,parsed.company);
         for(JSONObject existing:results){
             if(!sharedJobKey.isEmpty()&&sharedJobKey.equals(jobIdentityKey(existing))){
-                toast("This job is already in CareerPilot.");
+                boolean changed=mergeSharedPreview(existing,parsed);
+                for(JSONObject savedJob:saved){
+                    if(sharedJobKey.equals(jobIdentityKey(savedJob)))
+                        changed=mergeSharedPreview(savedJob,parsed)||changed;
+                }
+                persistImportedJobs();
+                persist();
+                toast(changed?"Updated the existing job with richer shared details.":"This job is already in CareerPilot.");
                 show("Discover");return;
             }
         }
         for(JSONObject existing:saved){
             if(!sharedJobKey.isEmpty()&&sharedJobKey.equals(jobIdentityKey(existing))){
-                toast("This job is already in Applications.");
+                boolean changed=mergeSharedPreview(existing,parsed);
+                for(JSONObject importedJob:results){
+                    if(sharedJobKey.equals(jobIdentityKey(importedJob)))
+                        changed=mergeSharedPreview(importedJob,parsed)||changed;
+                }
+                persist();
+                persistImportedJobs();
+                toast(changed?"Updated the existing application job with richer shared details.":"This job is already in Applications.");
                 show("Applications");return;
             }
         }
