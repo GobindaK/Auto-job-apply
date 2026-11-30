@@ -8,6 +8,7 @@ import java.util.Set;
 /** Bounded, deterministic assembly of text explicitly supplied through Android intents. */
 final class SharedPayloadAssembler {
     static final int MAX_CHARS = 131072;
+    static final int MAX_UTF8_BYTES = 131072;
     static final int MAX_PARTS = 64;
     static final int MAX_STREAMS = 8;
     static final int MAX_CLIP_ITEMS = 16;
@@ -66,17 +67,52 @@ final class SharedPayloadAssembler {
         String clean = value.trim();
         if (clean.isEmpty() || seen.contains(clean) || seen.size() >= MAX_PARTS
             || target.length() >= MAX_CHARS) return;
-        int separatorLength = target.length() == 0 ? 0 : 1;
-        int remaining = MAX_CHARS - target.length() - separatorLength;
-        if (remaining <= 0) return;
-        if (clean.length() > remaining) {
-            int end = remaining;
-            if (end > 0 && Character.isHighSurrogate(clean.charAt(end - 1))) end--;
-            clean = clean.substring(0, end);
-        }
+        int separatorBytes = target.length() == 0 ? 0 : 1;
+        int remainingBytes = MAX_UTF8_BYTES - utf8Length(target.toString()) - separatorBytes;
+        if (remainingBytes <= 0) return;
+        clean = prefixWithinUtf8Bytes(clean, remainingBytes);
         if (clean.isEmpty()) return;
         seen.add(clean);
-        if (separatorLength > 0) target.append('\n');
+        if (separatorBytes > 0) target.append('\n');
         target.append(clean);
+    }
+
+    /** Counts UTF-8 bytes conservatively; unpaired UTF-16 surrogates count as three bytes. */
+    static int utf8Length(String value) {
+        if (value == null || value.isEmpty()) return 0;
+        int bytes = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c <= 0x7f) bytes++;
+            else if (c <= 0x7ff) bytes += 2;
+            else if (Character.isHighSurrogate(c) && i + 1 < value.length()
+                && Character.isLowSurrogate(value.charAt(i + 1))) {
+                bytes += 4;
+                i++;
+            } else bytes += 3;
+        }
+        return bytes;
+    }
+
+    private static String prefixWithinUtf8Bytes(String value, int maxBytes) {
+        StringBuilder result = new StringBuilder(Math.min(value.length(), maxBytes));
+        int used = 0;
+        for (int i = 0; i < value.length();) {
+            char c = value.charAt(i);
+            int units = 1;
+            int bytes;
+            if (c <= 0x7f) bytes = 1;
+            else if (c <= 0x7ff) bytes = 2;
+            else if (Character.isHighSurrogate(c) && i + 1 < value.length()
+                && Character.isLowSurrogate(value.charAt(i + 1))) {
+                bytes = 4;
+                units = 2;
+            } else bytes = 3;
+            if (used + bytes > maxBytes) break;
+            result.append(value, i, i + units);
+            used += bytes;
+            i += units;
+        }
+        return result.toString();
     }
 }
