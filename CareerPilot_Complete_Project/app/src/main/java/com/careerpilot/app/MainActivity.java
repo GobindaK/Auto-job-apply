@@ -628,7 +628,8 @@ public class MainActivity extends Activity {
         String description = job.optString("description", job.optString("skills", ""));
         values.put("jobDescriptionFingerprint", ApplicationDraftBuilder.fingerprint(
             "job-description", Collections.singletonMap("description", description), ""));
-        values.put("originalListingUrl", job.optString("url", ""));
+        String originalListingUrl = job.optString("url", "").trim();
+        values.put("originalListingUrl", validHttpsUrl(originalListingUrl) ? originalListingUrl : "");
         values.put("applicationUrl", job.optString("applicationUrl", ""));
         return values;
     }
@@ -860,7 +861,7 @@ public class MainActivity extends Activity {
         if(!validHttpsUrl(base)){toast("Enter a valid HTTPS backend URL in Profile.");return;}
         if(resumeText.trim().isEmpty()){toast("Import a text-based PDF resume before AI matching.");show("Resume");return;}
         String availableDescription=job.optString("description",job.optString("skills","")).replaceAll("https?://[^\\s<>]+"," ").trim();
-        if(availableDescription.isEmpty()){toast("This shared listing contains only a link. Add the full job description first.");editImportedJob(job);return;}
+        if(availableDescription.length()<80){toast("Only a short job preview is available. Paste the full responsibilities and requirements before AI matching.");editImportedJob(job);return;}
         if(aiToken.isEmpty()){
             if (securePrefs == null) {
                 toast("Secure token storage is unavailable. Open Profile to check your device settings.");
