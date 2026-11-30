@@ -105,6 +105,35 @@ class PublicAtsJobResolverTest {
     }
 
     @Test
+    void capsTotalGreenhouseQuestionMetadataCharacterBudget() {
+        String repeated = "x".repeat(160);
+        StringBuilder json = new StringBuilder("{\"id\":123,\"title\":\"Engineer\",\"company_name\":\"Acme\","
+            + "\"content\":\"A sufficiently long public job description for the completeness threshold.\",\"questions\":[");
+        for (int q = 0; q < 80; q++) {
+            if (q > 0) json.append(',');
+            json.append("{\"label\":\"").append(repeated).append("\",\"required\":true,\"fields\":[")
+                .append("{\"name\":\"field\",\"type\":\"input_text\",\"values\":[");
+            for (int option = 0; option < 20; option++) {
+                if (option > 0) json.append(',');
+                json.append("{\"label\":\"").append(repeated).append("\"}");
+            }
+            json.append("]}]}");
+        }
+        json.append("]}");
+        JobResolveResponse result = new PublicAtsJobResolver(mapper,
+            respondingClient(200, json.toString())).resolve("https://boards.greenhouse.io/acme/jobs/123");
+        int totalChars = 0;
+        for (JobResolveResponse.JobQuestion question : result.questions()) {
+            totalChars += question.label().length();
+            for (JobResolveResponse.JobQuestionField field : question.fields()) {
+                totalChars += field.name().length() + field.type().length();
+                for (String option : field.options()) totalChars += option.length();
+            }
+        }
+        assertTrue(totalChars <= PublicAtsJobResolver.MAX_QUESTION_METADATA_CHARS);
+    }
+
+    @Test
     void rejectsInsecureCredentialedNonstandardAndMalformedAtsUrls() {
         assertNull(PublicAtsJobResolver.targetFor("http://boards.greenhouse.io/acme/jobs/123"));
         assertNull(PublicAtsJobResolver.targetFor("https://user:pass@boards.greenhouse.io/acme/jobs/123"));
