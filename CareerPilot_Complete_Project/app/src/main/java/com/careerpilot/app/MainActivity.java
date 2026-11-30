@@ -605,6 +605,15 @@ public class MainActivity extends Activity {
         EditText aiUrl=field("AI backend HTTPS URL");
         aiUrl.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         aiUrl.setText(prefs.getString("aiBackendUrl",""));
+        CheckBox autoApply = new CheckBox(this);
+        autoApply.setText("Opt in for eligible jobs when an approved employer integration is available");
+        autoApply.setTextColor(INK);
+        autoApply.setTextSize(14);
+        autoApply.setPadding(0, dp(6), 0, dp(6));
+        autoApply.setChecked(prefs.getBoolean("autoApplyEnabled", false));
+        EditText autoApplyMinScore = field("Minimum recommended match score (70–100)");
+        autoApplyMinScore.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        autoApplyMinScore.setText(String.valueOf(prefs.getInt("autoApplyMinScore", 85)));
         name.setText(prefs.getString("candidateName",""));email.setText(prefs.getString("candidateEmail",""));email.setInputType(33);phone.setText(prefs.getString("candidatePhone",""));phone.setInputType(3);
         role.setText(prefs.getString("role",""));loc.setText(prefs.getString("location",""));
         exp.setText(prefs.getString("experience",""));exp.setInputType(8194);current.setText(prefs.getString("currentCtc",""));current.setInputType(8194);expected.setText(prefs.getString("expectedCtc",""));expected.setInputType(8194);
@@ -619,6 +628,10 @@ public class MainActivity extends Activity {
         head("AI matching connection");
         note("Set the HTTPS backend URL and access token. The backend runs CareerPilot's local MiniLM matching model; no OpenAI API key is needed. Your token is encrypted on this phone.");
         addLabeledField("Backend HTTPS URL",aiUrl);
+        head("Automatic application preference");
+        note("This opt-in is a saved future policy only. No approved employer submission integration is connected, so CareerPilot will not submit applications automatically. A future submission must still be separately authorized for the exact job and exact application data.");
+        content.addView(autoApply);
+        addLabeledField("Minimum recommended match score", autoApplyMinScore);
         content.addView(btn(securePrefs != null && !aiToken.isEmpty() ? "Update backend access token" : "Set backend access token", this::promptForBackendToken));
         if (!aiToken.isEmpty()) content.addView(btn("Forget saved backend token", () -> {
             aiToken = "";
@@ -627,7 +640,15 @@ public class MainActivity extends Activity {
             show("Profile");
         }));
         content.addView(primaryBtn("Save profile",()->{
-            prefs.edit().putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
+            int minimumAutoApplyScore;
+            try { minimumAutoApplyScore = Integer.parseInt(autoApplyMinScore.getText().toString().trim()); }
+            catch (Exception invalidScore) { toast("Enter an auto-apply match threshold from 70 to 100."); return; }
+            if (minimumAutoApplyScore < 70 || minimumAutoApplyScore > 100) {
+                toast("Auto-apply match threshold must be between 70 and 100."); return;
+            }
+            prefs.edit().putBoolean("autoApplyEnabled", autoApply.isChecked())
+            .putInt("autoApplyMinScore", minimumAutoApplyScore)
+            .putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
             .putString("candidatePhone",phone.getText().toString()).putString("role",role.getText().toString())
             .putString("location",loc.getText().toString()).putString("experience",exp.getText().toString())
             .putString("currentCtc",current.getText().toString()).putString("expectedCtc",expected.getText().toString())
