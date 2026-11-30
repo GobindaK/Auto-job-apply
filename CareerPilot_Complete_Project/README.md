@@ -4,6 +4,8 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
+Current Android release: **2.1.5** (version code 18).
+
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
 - Import a job by using Android Share from a LinkedIn or Naukri listing. CareerPilot parses only text, HTML or URI-list content supplied by the share sheet, keeps the original URL, and never fetches the job-board page.
@@ -15,7 +17,7 @@ Native Android job-search companion built with Java.
 - Create a job-focused PDF copy locally: a first-page evidence index lists only recognized terms found in both the supplied job description and extracted resume text, plus short verbatim source excerpts. The original PDF pages are retained after the index, and the generated PDF is encrypted at rest. This is keyword overlap, not a proficiency claim or an AI fit score.
 - Application tracker with Saved, Reviewing, Applied, Interview, Rejected and Offer statuses; the 20-per-day applied limit is a tracker guard, not an automatic application feature.
 - Manual job entry and local persistence.
-- User-configurable future auto-apply opt-in and a 70–100 minimum recommended-match threshold. This saved preference stays inactive until an approved employer integration exists; a future submission must also pass verified-route, complete-draft and exact-application-fingerprint authorization checks.
+- Application drafts and browser handoff are user-controlled. CareerPilot does not expose an inactive auto-apply preference or submit external applications; the user reviews and submits on the employer site.
 
 ## Job-board integration boundaries
 
@@ -36,7 +38,7 @@ For predictable intake, use Android Share → CareerPilot on the job listing its
 
 ## AI backend setup
 
-The Android app requires a deployed HTTPS backend URL and a backend access token. The token is encrypted at rest on the phone with AndroidX Security Crypto and is not embedded in the APK. The backend uses a local MiniLM model and deterministic scoring, so no OpenAI API key or third-party inference credential is required. Configure the backend's `CAREERPILOT_APP_TOKEN` as a server-side secret.
+The Android app requires a deployed HTTPS backend URL and a backend access token. The token is encrypted at rest on the phone with AndroidX Security Crypto and is not embedded in the APK. The backend uses a local MiniLM model and deterministic scoring, so this version does not call OpenAI and does not require an OpenAI API key. Configure the backend's `CAREERPILOT_APP_TOKEN` as a server-side secret. If an OpenAI provider is introduced later, its API key must be configured only as a backend environment secret and must never be included in the Android app or APK.
 
 The app displays a confirmation before each matching request. The request includes extracted resume text, selected job preferences (target role, preferred location, experience and expected salary), and available job details. Matching runs on the configured backend; the original application URL stays on the phone and is never included in the request. A short preview is not a substitute for a complete job description, so open the original listing and verify requirements before applying.
 
