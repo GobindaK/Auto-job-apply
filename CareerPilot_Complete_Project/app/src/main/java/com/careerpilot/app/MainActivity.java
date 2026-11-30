@@ -236,12 +236,20 @@ public class MainActivity extends Activity {
         }else{
             TextView pending=txt("AI review pending",12,true);pending.setTextColor(MUTED);card.addView(pending);
         }
-        if(j.has("aiSummary"))card.addView(txt(j.optString("aiSummary"),13,false));
         String description=j.optString("description","").trim();
-        if(description.isEmpty())card.addView(txt("Add the job responsibilities and required skills before running AI Match.",12,false));
-        else card.addView(txt(description.length()>240?description.substring(0,240)+"…":description,12,false));
-        Button match=primaryBtn(busy?"AI matching…":"Run AI match",()->requestAiMatch(j));
-        match.setEnabled(!busy);card.addView(match);
+        if(description.isEmpty())description=j.optString("skills","").trim();
+        if(j.has("aiSummary"))card.addView(txt(j.optString("aiSummary"),13,false));
+        if(!MatchEligibility.hasSufficientJobDescription(description)){
+            card.addView(txt("Add the full responsibilities and required skills before matching.",12,false));
+            Button details=btn("Add job details",()->editImportedJob(j));
+            details.setContentDescription("Add the full job description before AI matching");
+            card.addView(details);
+        }else{
+            card.addView(txt(description.length()>240?description.substring(0,240)+"…":description,12,false));
+            String matchLabel=busy?"Matching…":j.has("aiScore")?"Refresh AI match":"Run AI match";
+            Button match=primaryBtn(matchLabel,()->requestAiMatch(j));
+            match.setEnabled(!busy);card.addView(match);
+        }
         String applicationStatus=j.optString("applicationStatus","");
         if(!applicationStatus.isEmpty()){
             TextView applicationState=txt("APPLICATION · "+applicationStatus.replace('_',' '),11,true);
@@ -453,7 +461,8 @@ public class MainActivity extends Activity {
                 String detected=CandidateSearchProfile.skillsText("",resumeText);
                 prefs.edit().putString("skills",detected).apply();
                 invalidateAllApplicationDrafts();
-                toast(detected.isEmpty()?"No supported skills were detected. You can add skills in Profile.":"Profile skills updated from your resume. Existing drafts need review.");
+                invalidateAllAiMatches();
+                toast(detected.isEmpty()?"No supported skills were detected. You can add skills in Profile.":"Profile skills updated from your resume. Existing drafts and AI matches need review.");
                 show("Profile");
             }));
         }
@@ -751,6 +760,12 @@ public class MainActivity extends Activity {
             if (minimumAutoApplyScore < 70 || minimumAutoApplyScore > 100) {
                 toast("Auto-apply match threshold must be between 70 and 100."); return;
             }
+            boolean matchingProfileChanged =
+                !prefs.getString("role","").equals(role.getText().toString().trim())
+                || !prefs.getString("location","").equals(loc.getText().toString().trim())
+                || !prefs.getString("experience","").equals(exp.getText().toString().trim())
+                || !prefs.getString("expectedCtc","").equals(expected.getText().toString().trim())
+                || !prefs.getString("skills","").equals(skills.getText().toString().trim());
             prefs.edit().putBoolean("autoApplyEnabled", autoApply.isChecked())
             .putInt("autoApplyMinScore", minimumAutoApplyScore)
             .putString("candidateName",name.getText().toString()).putString("candidateEmail",email.getText().toString())
@@ -760,7 +775,10 @@ public class MainActivity extends Activity {
             .putString("noticePeriod",notice.getText().toString()).putString("skills",skills.getText().toString())
             .putString("aiBackendUrl",aiUrl.getText().toString().trim()).apply();
             invalidateAllApplicationDrafts();
-            toast("Profile and AI settings saved on this phone. Existing drafts need review.");
+            if(matchingProfileChanged)invalidateAllAiMatches();
+            toast(matchingProfileChanged
+                ? "Profile saved. Existing drafts and AI matches need review."
+                : "Profile and AI settings saved on this phone. Existing drafts need review.");
         }));
     }
     void promptForBackendToken() {
@@ -932,6 +950,7 @@ public class MainActivity extends Activity {
                     resumePath=finalPath;resumeText=finalText;resumeName=finalName;
                     clearTailoredResumeArtifact();
                     invalidateAllApplicationDrafts();
+                    invalidateAllAiMatches();
                     setStatus("Resume secured · "+finalText.length()+" characters extracted",0xff18794e);
                     show(returnTab);
                     toast("Imported "+finalName+" · text extracted and encrypted on this phone");
@@ -971,6 +990,7 @@ public class MainActivity extends Activity {
                 job.put("description",desc);
                 job.put("skills",desc);
                 invalidateApplicationDraft(job);
+                invalidateAiMatch(job);
                 syncEditedJobCopies(job,previousKey);
                 persist();
                 persistImportedJobs();
@@ -997,6 +1017,7 @@ public class MainActivity extends Activity {
                 existing.put("description", source.optString("description", ""));
                 existing.put("skills", source.optString("skills", ""));
                 invalidateApplicationDraft(existing);
+                invalidateAiMatch(existing);
             } catch (Exception ignored) { }
         }
     }
@@ -1023,7 +1044,10 @@ public class MainActivity extends Activity {
                 existing.put("skills", parsed.description);
                 changed = true;
             }
-            if (changed) invalidateApplicationDraft(existing);
+            if (changed) {
+                invalidateApplicationDraft(existing);
+                invalidateAiMatch(existing);
+            }
         } catch (Exception ignored) { }
         return changed;
     }
@@ -1389,14 +1413,77 @@ public class MainActivity extends Activity {
         persistImportedJobs();
     }
 
+    private void invalidateAiMatch(JSONObject job) {
+        if (job == null) return;
+        job.remove("aiScore");
+        job.remove("aiRecommended");
+        job.remove("aiSummary");
+        job.remove("aiMatchedSkills");
+        job.remove("aiMissingSkills");
+        job.remove("aiReasons");
+        job.remove("aiResumeImprovements");
+    }
+
+    private void invalidateAllAiMatches() {
+        for (JSONObject job : saved) invalidateAiMatch(job);
+        for (JSONObject job : results) invalidateAiMatch(job);
+        persist();
+        persistImportedJobs();
+    }
+
+    private void applyAiMatchFields(JSONObject target, JSONObject response,
+                                    int score, boolean recommended) throws JSONException {
+        target.put("aiScore", score);
+        target.put("aiRecommended", recommended);
+        target.put("aiSummary", response.optString("summary", ""));
+        target.put("aiMatchedSkills", response.optJSONArray("matchedSkills") == null
+            ? "[]" : response.optJSONArray("matchedSkills").toString());
+        target.put("aiMissingSkills", response.optJSONArray("missingSkills") == null
+            ? "[]" : response.optJSONArray("missingSkills").toString());
+        target.put("aiReasons", response.optJSONArray("reasons") == null
+            ? "[]" : response.optJSONArray("reasons").toString());
+        target.put("aiResumeImprovements", response.optJSONArray("resumeImprovements") == null
+            ? "[]" : response.optJSONArray("resumeImprovements").toString());
+    }
+
+    private void syncAiMatchResultCopies(JSONObject source, JSONObject response,
+                                         int score, boolean recommended) {
+        String key = jobIdentityKey(source);
+        if (key.isEmpty()) return;
+        syncAiMatchResultCopiesIn(saved, source, key, response, score, recommended);
+        syncAiMatchResultCopiesIn(results, source, key, response, score, recommended);
+    }
+
+    private void syncAiMatchResultCopiesIn(List<JSONObject> collection, JSONObject source,
+                                           String key, JSONObject response,
+                                           int score, boolean recommended) {
+        for (JSONObject existing : collection) {
+            if (existing == source || !key.equals(jobIdentityKey(existing))) continue;
+            try {
+                applyAiMatchFields(existing, response, score, recommended);
+            } catch (Exception ignored) { }
+        }
+    }
+
+    private void removeNonRecommendedImportedCopies(JSONObject source) {
+        String key = jobIdentityKey(source);
+        Iterator<JSONObject> iterator = results.iterator();
+        while (iterator.hasNext()) {
+            JSONObject existing = iterator.next();
+            if (existing == source || (!key.isEmpty() && key.equals(jobIdentityKey(existing)))) {
+                iterator.remove();
+            }
+        }
+    }
+
     void requestAiMatch(JSONObject job){
         if(busy){toast("An AI match is already running.");return;}
         String base=prefs.getString("aiBackendUrl","").trim();
         if(base.isEmpty()){toast("Set your deployed AI backend URL in Profile first.");show("Profile");return;}
         if(!validHttpsUrl(base)){toast("Enter a valid HTTPS backend URL in Profile.");return;}
         if(resumeText.trim().isEmpty()){toast("Import a text-based PDF resume before AI matching.");show("Resume");return;}
-        String availableDescription=job.optString("description",job.optString("skills","")).replaceAll("https?://[^\\s<>]+"," ").trim();
-        if(availableDescription.length()<80){toast("Only a short job preview is available. Paste the full responsibilities and requirements before AI matching.");editImportedJob(job);return;}
+        String availableDescription=job.optString("description",job.optString("skills","")).trim();
+        if(!MatchEligibility.hasSufficientJobDescription(availableDescription)){toast("Only a short job preview is available. Paste the full responsibilities and requirements before AI matching.");editImportedJob(job);return;}
         if(aiToken.isEmpty()){
             if (securePrefs == null) {
                 toast("Secure token storage is unavailable. Open Profile to check your device settings.");
@@ -1419,7 +1506,6 @@ public class MainActivity extends Activity {
     void runAiMatch(JSONObject job){
         if(busy)return;
         final String returnTab=currentTab;
-        final boolean fromDiscover=results.contains(job);
 
         // Freeze the exact, user-approved request before leaving the UI thread. Changes
         // to the resume or profile while the network call runs cannot alter the payload.
@@ -1479,13 +1565,8 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     busy=false;
                     try{
-                        job.put("aiScore",aiScore);
-                        job.put("aiRecommended",recommended);
-                        job.put("aiSummary",response.optString("summary",""));
-                        job.put("aiMatchedSkills",response.optJSONArray("matchedSkills")==null?"[]":response.optJSONArray("matchedSkills").toString());
-                        job.put("aiMissingSkills",response.optJSONArray("missingSkills")==null?"[]":response.optJSONArray("missingSkills").toString());
-                        job.put("aiReasons",response.optJSONArray("reasons")==null?"[]":response.optJSONArray("reasons").toString());
-                        job.put("aiResumeImprovements",response.optJSONArray("resumeImprovements")==null?"[]":response.optJSONArray("resumeImprovements").toString());
+                        applyAiMatchFields(job,response,aiScore,recommended);
+                        syncAiMatchResultCopies(job,response,aiScore,recommended);
                     }catch(Exception saveError){
                         setStatus("Match completed, but the result could not be saved.",0xffb42318);
                         toast("Could not save the match result.");
@@ -1493,10 +1574,9 @@ public class MainActivity extends Activity {
                         return;
                     }
                     setStatus("AI match complete · "+aiScore+"%",recommended?0xff18794e:MUTED);
-                    if(fromDiscover){
-                        if(!recommended)results.remove(job);
-                        persistImportedJobs();
-                    }else persist();
+                    if(!recommended)removeNonRecommendedImportedCopies(job);
+                    persist();
+                    persistImportedJobs();
                     show(returnTab);
                     showAiMatchResult(job,aiScore);
                 });
