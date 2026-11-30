@@ -61,6 +61,13 @@ public class SharedPayloadAssemblerTest {
         assertEquals(SharedPayloadAssembler.MAX_CHARS, payload.length());
     }
 
+    @Test public void binaryAndUnknownMimeTypesAreRejected() {
+        assertFalse(SharedPayloadAssembler.isSupportedTextMime("application/pdf"));
+        assertFalse(SharedPayloadAssembler.isSupportedTextMime("image/png"));
+        assertFalse(SharedPayloadAssembler.isSupportedTextMime(null));
+        assertTrue(SharedPayloadAssembler.isSupportedTextMime("text/plain; charset=UTF-8"));
+    }
+
     @Test public void viewIntentDoesNotImportUnrelatedSharedExtras() {
         String payload = SharedPayloadAssembler.assemble(VIEW, "", "", "share subject",
             "https://www.linkedin.com/jobs/view/321", "", null);
