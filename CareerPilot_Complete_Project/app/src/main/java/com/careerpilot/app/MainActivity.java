@@ -1525,9 +1525,11 @@ public class MainActivity extends Activity {
         return payload;
     }
 
-    private String aiMatchRequestFingerprint(JSONObject payload) {
-        return ApplicationDraftBuilder.fingerprint(
-            "ai-match-request",Collections.singletonMap("payload",payload.toString()),"");
+    private String aiMatchRequestFingerprint(JSONObject payload, String backendUrl) {
+        LinkedHashMap<String,String> inputs=new LinkedHashMap<>();
+        inputs.put("backendUrl",backendUrl==null?"":backendUrl.trim());
+        inputs.put("payload",payload.toString());
+        return ApplicationDraftBuilder.fingerprint("ai-match-request",inputs,"");
     }
 
     void runAiMatch(JSONObject job){
@@ -1542,7 +1544,7 @@ public class MainActivity extends Activity {
         final String approvedFingerprint;
         try{
             requestPayload=buildAiMatchRequestPayload(job);
-            approvedFingerprint=aiMatchRequestFingerprint(requestPayload);
+            approvedFingerprint=aiMatchRequestFingerprint(requestPayload,base);
         }catch(Exception error){
             toast("Could not prepare the approved matching request. Review the resume and job details, then try again.");
             return;
@@ -1580,7 +1582,9 @@ public class MainActivity extends Activity {
                     busy=false;
                     try{
                         JSONObject currentPayload=buildAiMatchRequestPayload(job);
-                        if(!approvedFingerprint.equals(aiMatchRequestFingerprint(currentPayload))){
+                        String currentBase=prefs.getString("aiBackendUrl","").trim().replaceAll("/+$","");
+                        if(!accessToken.equals(aiToken)
+                            ||!approvedFingerprint.equals(aiMatchRequestFingerprint(currentPayload,currentBase))){
                             setStatus("Your resume, profile or job details changed during matching. Run the match again.",0xffb45309);
                             toast("The result was not saved because the approved matching inputs changed.");
                             show(currentTab);
