@@ -315,9 +315,22 @@ public class MainActivity extends Activity {
         return false;
     }
     void save(JSONObject job){
-        if(containsJob(saved,job)){toast("Already in Applications.");return;}
-        try{JSONObject copy=new JSONObject(job.toString());copy.put("status","Saved");copy.put("appliedDate","");saved.add(0,copy);persist();toast("Job saved to Applications.");}
-        catch(Exception e){toast("Could not save this job.");}
+        if(containsJob(saved,job)){
+            show(currentTab);
+            toast("Already in Applications.");
+            return;
+        }
+        try{
+            JSONObject copy=new JSONObject(job.toString());
+            copy.put("status","Saved");
+            copy.put("appliedDate","");
+            saved.add(0,copy);
+            persist();
+            show(currentTab);
+            toast("Job saved to Applications.");
+        }catch(Exception e){
+            toast("Could not save this job.");
+        }
     }
     int appliedToday(){int n=0;for(JSONObject j:saved)if(j.optString("status").equals("Applied")&&j.optString("appliedDate").equals(today()))n++;return n;}
     void applications(){
