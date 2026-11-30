@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
         resumePath=prefs.getString("resumePath","");
         resumeText=prefs.getString("resumeText","");
         resumeName=prefs.getString("resumeName",resumePath.isEmpty()?"":new File(resumePath).getName());
-        load();loadImportedJobs();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();handleIncomingShare(getIntent());
+        load();loadImportedJobs();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();consumeIncomingShare(getIntent());
     }
     void render(){
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(SURFACE);
@@ -1709,21 +1709,42 @@ public class MainActivity extends Activity {
     }
 
     void loadImportedJobs(){try{JSONArray a=new JSONArray(prefs.getString("importedJobs","[]"));for(int i=0;i<a.length();i++)results.add(a.getJSONObject(i));}catch(Exception ignored){}}
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleIncomingShare(intent);}
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        consumeIncomingShare(intent);
+    }
+
+    /**
+     * Consume external share intents once. Keeping the original ACTION_SEND intent on the
+     * Activity after processing can replay the same import when Android recreates it.
+     */
+    private void consumeIncomingShare(Intent intent){
+        if(intent==null||!SharedPayloadAssembler.supportsAction(intent.getAction()))return;
+        handleIncomingShare(intent);
+        Intent neutral=new Intent(this,MainActivity.class);
+        neutral.setAction(Intent.ACTION_MAIN);
+        setIntent(neutral);
+    }
+
     void handleIncomingShare(Intent intent){
-        if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction()))return;
-        StringBuilder sharedPayload=new StringBuilder();
+        if(intent==null||!SharedPayloadAssembler.supportsAction(intent.getAction()))return;
+        String action=intent.getAction();
         CharSequence plainValue=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
         String plain=plainValue==null?"":plainValue.toString();
         String html=intent.getStringExtra(Intent.EXTRA_HTML_TEXT);
         String subject=intent.getStringExtra(Intent.EXTRA_SUBJECT);
-        appendSharePart(sharedPayload,plain);
-        if(html!=null&&!html.equals(plain))appendSharePart(sharedPayload,html);
-        String streamed=readSharedStream(intent);
-        if(!streamed.isEmpty()&&!streamed.equals(plain)&&!streamed.equals(html))appendSharePart(sharedPayload,streamed);
-        appendSharePart(sharedPayload,subject);
-        String shared=sharedPayload.toString();
+        String viewUrl=Intent.ACTION_VIEW.equals(action)&&intent.getData()!=null
+            ?intent.getData().toString():"";
+        CharSequence processValue=intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
+        String processText=processValue==null?"":processValue.toString();
+
+        ArrayList<String> additionalParts=new ArrayList<>();
+        collectSharedContent(intent,additionalParts);
+        String shared=SharedPayloadAssembler.assemble(
+            action,plain,html,subject,viewUrl,processText,additionalParts);
         if(shared.trim().isEmpty())return;
+
         JobShareParser.ParsedJob parsed=JobShareParser.parse(shared,subject);
         if(parsed==null){toast("Share a direct HTTPS LinkedIn or Naukri job listing.");return;}
         SharedApplicationLinkParser.Result candidateLink =
@@ -1780,19 +1801,60 @@ public class MainActivity extends Activity {
         }catch(Exception e){toast("Could not import this job.");}
     }
 
-    private void appendSharePart(StringBuilder target,String value){
-        if(value==null||value.trim().isEmpty())return;
-        if(target.length()>0)target.append('\n');
-        target.append(value.trim());
+    /** Collect only text MIME streams granted by the share intent; never reads binary attachments. */
+    private void collectSharedContent(Intent intent,List<String> parts){
+        String intentMime=normalizedMime(intent.getType());
+        if(isSupportedTextMime(intentMime)){
+            try{
+                android.os.Parcelable single=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                if(single instanceof Uri){
+                    String value=readTextUri((Uri)single,intentMime);
+                    if(!value.isEmpty())parts.add(value);
+                }
+            }catch(Exception ignored){}
+            try{
+                ArrayList<Uri> streams=intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if(streams!=null)for(Uri uri:streams){
+                    if(uri==null)continue;
+                    String value=readTextUri(uri,intentMime);
+                    if(!value.isEmpty())parts.add(value);
+                }
+            }catch(Exception ignored){}
+        }
+
+        ClipData clip=intent.getClipData();
+        if(clip==null)return;
+        for(int i=0;i<clip.getItemCount();i++){
+            ClipData.Item item=clip.getItemAt(i);
+            if(item==null)continue;
+            CharSequence text=item.getText();
+            if(text!=null&&!text.toString().trim().isEmpty())parts.add(text.toString());
+            String html=item.getHtmlText();
+            if(html!=null&&!html.trim().isEmpty())parts.add(html);
+            Uri uri=item.getUri();
+            if(uri==null)continue;
+            String mime=normalizedMime(getContentResolver().getType(uri));
+            if(!isSupportedTextMime(mime))mime=intentMime;
+            if(isSupportedTextMime(mime)){
+                String value=readTextUri(uri,mime);
+                if(!value.isEmpty())parts.add(value);
+            }
+        }
     }
 
-    private String readSharedStream(Intent intent){
-        String type=intent.getType();
-        if(type==null||!(type.equalsIgnoreCase("text/plain")
-            ||type.equalsIgnoreCase("text/html")||type.equalsIgnoreCase("text/uri-list")))return "";
-        android.os.Parcelable stream=intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        if(!(stream instanceof Uri))return "";
-        try(InputStream input=getContentResolver().openInputStream((Uri)stream);
+    private String normalizedMime(String value){
+        if(value==null)return "";
+        int separator=value.indexOf(';');
+        return (separator<0?value:value.substring(0,separator)).trim().toLowerCase(Locale.ROOT);
+    }
+
+    private boolean isSupportedTextMime(String mime){
+        return "text/plain".equals(mime)||"text/html".equals(mime)||"text/uri-list".equals(mime);
+    }
+
+    private String readTextUri(Uri uri,String mime){
+        if(uri==null||!isSupportedTextMime(mime))return "";
+        try(InputStream input=getContentResolver().openInputStream(uri);
             ByteArrayOutputStream output=new ByteArrayOutputStream()){
             if(input==null)return "";
             byte[] buffer=new byte[4096];int count;
@@ -1806,7 +1868,7 @@ public class MainActivity extends Activity {
             return output.toString("UTF-8");
         }catch(Exception ignored){return "";}
     }
-    String bounded(String value,int max){if(value==null)return "";String clean=value.trim();return clean.length()>max?clean.substring(0,max):clean;}
+
     String friendlyAiError(int code,String body){
         String detail=body==null?"":body.toLowerCase(Locale.ROOT);
         if(code==401||detail.contains("invalid application token"))
