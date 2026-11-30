@@ -62,8 +62,8 @@ final class CareerPilotStorage {
 
     static EncryptedFile encryptedFile(Context context, File file) throws GeneralSecurityException, IOException {
         return new EncryptedFile.Builder(
-            file,
             context.getApplicationContext(),
+            file,
             masterKey(context),
             EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB
         ).build();
