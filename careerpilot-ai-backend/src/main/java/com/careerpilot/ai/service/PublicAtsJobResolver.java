@@ -212,8 +212,8 @@ public class PublicAtsJobResolver {
     static String cleanHtml(String html) {
         if (html == null || html.isBlank()) return "";
         String safe = html.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ");
-        safe = safe.replaceAll("(?i)<br\\s*/?>", "\\n")
-            .replaceAll("(?i)</(p|li|div|h[1-6])\\s*>", "\\n")
+        safe = safe.replaceAll("(?i)<br\\s*/?>", "\n")
+            .replaceAll("(?i)</(p|li|div|h[1-6])\\s*>", "\n")
             .replaceAll("(?s)<[^>]*>", " ");
         return cleanText(HtmlUtils.htmlUnescape(safe));
     }
@@ -222,7 +222,7 @@ public class PublicAtsJobResolver {
         if (value == null) return "";
         String cleaned = value.replace('\u00a0', ' ')
             .replaceAll("[\\t\\x0B\\f\\r ]+", " ")
-            .replaceAll(" *\\n *", "\\n")
+            .replaceAll(" *\\n *", "\n")
             .trim();
         if (cleaned.length() > MAX_DESCRIPTION_CHARS) {
             int end = MAX_DESCRIPTION_CHARS;
