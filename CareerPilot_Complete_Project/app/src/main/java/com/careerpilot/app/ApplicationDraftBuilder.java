@@ -17,7 +17,7 @@ public final class ApplicationDraftBuilder {
         put(result,"jobTitle",job,"jobTitle");
         put(result,"company",job,"company");
         put(result,"jobLocation",job,"jobLocation");
-        put(result,"jobDescription",job,"jobDescription");
+        put(result,"jobDescriptionFingerprint",job,"jobDescriptionFingerprint");
         put(result,"originalListingUrl",job,"originalListingUrl");
         put(result,"fullName",profile,"fullName");
         put(result,"email",profile,"email");

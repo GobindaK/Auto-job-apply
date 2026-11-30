@@ -48,12 +48,12 @@ public class ApplicationDraftBuilderTest {
     public void fingerprintChangesForDifferentJobOrAnyEditedField() {
         Map<String,String> fields = new LinkedHashMap<>();
         fields.put("email","candidate@example.com");
-        fields.put("jobDescription","Original requirements: C, Linux, TCP/IP");
+        fields.put("jobDescriptionFingerprint","job-description-v1");
         String first = ApplicationDraftBuilder.fingerprint("url:linkedin/123",fields,"Hello");
         assertEquals(first,ApplicationDraftBuilder.fingerprint("url:linkedin/123",fields,"Hello"));
-        fields.put("jobDescription","Updated requirements: C, Linux, TCP/IP, DPDK");
+        fields.put("jobDescriptionFingerprint","job-description-v2");
         assertNotEquals(first,ApplicationDraftBuilder.fingerprint("url:linkedin/123",fields,"Hello"));
-        fields.put("jobDescription","Original requirements: C, Linux, TCP/IP");
+        fields.put("jobDescriptionFingerprint","job-description-v1");
         fields.put("email","other@example.com");
         assertNotEquals(first,ApplicationDraftBuilder.fingerprint("url:linkedin/123",fields,"Hello"));
         assertNotEquals(first,ApplicationDraftBuilder.fingerprint("url:linkedin/456",fields,"Hello"));

@@ -1008,7 +1008,7 @@ public class MainActivity extends Activity {
         values.put("jobTitle",job.optString("title",""));
         values.put("company",job.optString("company",""));
         values.put("jobLocation",job.optString("location",""));
-        values.put("jobDescription",job.optString("description",""));
+        values.put("jobDescriptionFingerprint",ApplicationDraftBuilder.fingerprint("job-description",Collections.singletonMap("description",job.optString("description","")),""));
         values.put("originalListingUrl",job.optString("url",""));
         return values;
     }
