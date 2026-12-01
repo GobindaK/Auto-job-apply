@@ -12,6 +12,15 @@ public class AutoApplyPolicyTest {
     }
 
     @Test
+    public void validatesConfigurableMinimumScoreRange() {
+        assertFalse(AutoApplyPolicy.isValidMinimumScore(69));
+        assertTrue(AutoApplyPolicy.isValidMinimumScore(70));
+        assertTrue(AutoApplyPolicy.isValidMinimumScore(85));
+        assertTrue(AutoApplyPolicy.isValidMinimumScore(100));
+        assertFalse(AutoApplyPolicy.isValidMinimumScore(101));
+    }
+
+    @Test
     public void requiresExplicitOptInAndAnApprovedIntegration() {
         assertFalse(evaluate(false, true, true, true, true, 95, 85, "same", "same"));
         assertFalse(evaluate(true, false, true, true, true, 95, 85, "same", "same"));

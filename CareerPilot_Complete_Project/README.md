@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current Android release: **2.2.2** (version code 25; Android and backend GitHub Actions verification passed).
+Current Android release: **2.2.3** (version code 26; Android and backend GitHub Actions verification passed).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
@@ -45,6 +45,12 @@ For predictable intake, use Android Share → CareerPilot on the job listing its
 - Discover, Applications and Resume empty states now use centered icon, heading, concise guidance and a clear next action.
 - Bottom-navigation labels use a more readable 12sp size while preserving the four accessible tab destinations.
 - Ashby posting IDs are validated against RFC UUID version and variant bits before the public board feed is requested.
+
+## 2.2.3 user-configurable future auto-apply preference
+
+- The Profile screen records an explicit auto-apply opt-in (off by default) and a minimum AI match score from 70 to 100 (default 85).
+- This preference is not an active submission switch: no approved employer submission integration is currently connected, so every application still requires user review and direct submission on the employer site.
+- The existing fail-closed AutoApplyPolicy also requires a verified employer route, complete draft, recommended match and exact per-application authorization fingerprint before any future approved adapter could submit.
 
 ## 2.2.2 structured employer-question drafts
 

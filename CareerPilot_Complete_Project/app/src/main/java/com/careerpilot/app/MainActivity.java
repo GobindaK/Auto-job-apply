@@ -805,8 +805,21 @@ public class MainActivity extends Activity {
         head("Matching backend");
         note("Connect your deployed HTTPS backend. It currently runs CareerPilot's local MiniLM model; no OpenAI key is used by this version. The access token is encrypted on this phone.");
         addLabeledField("Backend HTTPS URL",aiUrl);
+        head("Automatic submission preference");
+        note("No approved employer submission integration is connected. This opt-in records your future preference only; it cannot submit applications in this build. Any future submission must still match the exact job and application data you approve.");
+        CheckBox autoApplyOptIn = new CheckBox(this);
+        autoApplyOptIn.setText("Opt in to automatic submission only when an approved employer integration is available");
+        autoApplyOptIn.setTextSize(13);
+        autoApplyOptIn.setTextColor(INK);
+        autoApplyOptIn.setChecked(prefs.getBoolean("autoApplyOptIn", false));
+        content.addView(autoApplyOptIn);
+        EditText autoApplyMinimumScoreField = field("Minimum AI match score (70–100)");
+        autoApplyMinimumScoreField.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        autoApplyMinimumScoreField.setText(String.valueOf(prefs.getInt(
+            "autoApplyMinimumScore", AutoApplyPolicy.DEFAULT_MINIMUM_SCORE)));
+        addLabeledField("Minimum AI match score", autoApplyMinimumScoreField);
         head("Application handoff");
-        note("CareerPilot prepares editable drafts and opens the original listing or an employer route you verify. You review and submit on the employer site; automatic submission is not available.");
+        note("CareerPilot prepares editable drafts and opens the original listing or an employer route you verify. In this build you still review and submit every application directly on the employer site.");
         content.addView(btn(securePrefs != null && !aiToken.isEmpty() ? "Update backend access token" : "Set backend access token", this::promptForBackendToken));
         if (!aiToken.isEmpty()) content.addView(btn("Forget saved backend token", () -> {
             aiToken = "";
@@ -856,6 +869,28 @@ public class MainActivity extends Activity {
                 toast("Check your notice period before saving.");
                 return;
             }
+            String minimumScoreText = autoApplyMinimumScoreField.getText().toString().trim();
+            if (minimumScoreText.isEmpty() || !ProfileInputPolicy.isOptionalNonNegativeInteger(minimumScoreText)) {
+                autoApplyMinimumScoreField.setError("Enter a whole number from 70 to 100");
+                autoApplyMinimumScoreField.requestFocus();
+                toast("Set a valid minimum match score before saving.");
+                return;
+            }
+            int autoApplyThreshold;
+            try {
+                autoApplyThreshold = Integer.parseInt(minimumScoreText);
+            } catch (NumberFormatException invalidScore) {
+                autoApplyMinimumScoreField.setError("Enter a whole number from 70 to 100");
+                autoApplyMinimumScoreField.requestFocus();
+                toast("Set a valid minimum match score before saving.");
+                return;
+            }
+            if (!AutoApplyPolicy.isValidMinimumScore(autoApplyThreshold)) {
+                autoApplyMinimumScoreField.setError("Minimum match score must be between 70 and 100");
+                autoApplyMinimumScoreField.requestFocus();
+                toast("Set a minimum match score between 70 and 100.");
+                return;
+            }
             String backendUrl=ApplicationRoutePolicy.normalizeBackendBaseUrl(aiUrl.getText().toString());
             if(!backendUrl.isEmpty()&&!ApplicationRoutePolicy.isSafeBackendBaseUrl(backendUrl)){
                 toast("Use a public HTTPS backend URL without credentials, query parameters or a fragment.");
@@ -891,7 +926,9 @@ public class MainActivity extends Activity {
             .putString("expectedCtc",expected.getText().toString().trim())
             .putString("noticePeriod",notice.getText().toString().trim())
             .putString("skills",skills.getText().toString().trim())
-            .putString("aiBackendUrl",backendUrl).apply();
+            .putString("aiBackendUrl",backendUrl)
+            .putBoolean("autoApplyOptIn", autoApplyOptIn.isChecked())
+            .putInt("autoApplyMinimumScore", autoApplyThreshold).apply();
             if(draftProfileChanged)invalidateAllApplicationDrafts();
             if(matchingProfileChanged)invalidateAllAiMatches();
             toast(draftProfileChanged||matchingProfileChanged
