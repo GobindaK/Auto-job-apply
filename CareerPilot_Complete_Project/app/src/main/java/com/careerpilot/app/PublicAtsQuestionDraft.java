@@ -40,11 +40,19 @@ final class PublicAtsQuestionDraft {
 
         String key = normalize(fieldName);
         String profileKey;
-        if ("full_name".equals(key)) profileKey = "fullName";
-        else if ("email".equals(key) || "email_address".equals(key)) profileKey = "email";
-        else if ("phone".equals(key) || "phone_number".equals(key)) profileKey = "phone";
-        else if ("notice_period".equals(key)) profileKey = "noticePeriod";
-        else return "";
+        if ("full_name".equals(key)) {
+            if (!isTextType(normalizedType)) return "";
+            profileKey = "fullName";
+        } else if ("email".equals(key) || "email_address".equals(key)) {
+            if (!("input_text".equals(normalizedType) || "input_email".equals(normalizedType))) return "";
+            profileKey = "email";
+        } else if ("phone".equals(key) || "phone_number".equals(key)) {
+            if (!("input_text".equals(normalizedType) || "input_phone".equals(normalizedType))) return "";
+            profileKey = "phone";
+        } else if ("notice_period".equals(key)) {
+            if (!isTextType(normalizedType)) return "";
+            profileKey = "noticePeriod";
+        } else return "";
 
         String value = profile.get(profileKey);
         if (value == null) return "";
