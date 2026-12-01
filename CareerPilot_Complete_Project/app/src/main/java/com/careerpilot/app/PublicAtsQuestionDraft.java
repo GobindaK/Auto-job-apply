@@ -1,5 +1,7 @@
 package com.careerpilot.app;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -140,6 +142,79 @@ final class PublicAtsQuestionDraft {
         if (value == null) return "";
         String clean = value.trim();
         if (clean.length() > 2000) clean = clean.substring(0, 2000);
+        return clean;
+    }
+
+    /**
+     * Semantic schema digest for invalidating saved answers when an employer form changes.
+     * JSON object-property order and cosmetic whitespace do not matter; question/field order,
+     * required flags, field names/types and the allowed option set do.
+     */
+    static String schemaFingerprint(List<PublicAtsQuestionPreview.Question> questions) {
+        StringBuilder canonical = new StringBuilder();
+        int questionCount = questions == null ? 0
+            : Math.min(questions.size(), PublicAtsQuestionPreview.MAX_QUESTIONS);
+        appendSchemaToken(canonical, Integer.toString(questionCount));
+        for (int i = 0; i < questionCount; i++) {
+            PublicAtsQuestionPreview.Question question = questions.get(i);
+            if (question == null) {
+                appendSchemaToken(canonical, "null-question");
+                continue;
+            }
+            appendSchemaToken(canonical, schemaText(question.label, 300));
+            appendSchemaToken(canonical, question.required ? "required" : "optional");
+            int fieldCount = question.fields == null ? 0
+                : Math.min(question.fields.size(), PublicAtsQuestionPreview.MAX_FIELDS_PER_QUESTION);
+            appendSchemaToken(canonical, Integer.toString(fieldCount));
+            for (int j = 0; j < fieldCount; j++) {
+                PublicAtsQuestionPreview.Field field = question.fields.get(j);
+                if (field == null) {
+                    appendSchemaToken(canonical, "null-field");
+                    continue;
+                }
+                appendSchemaToken(canonical, schemaText(field.name, 120));
+                appendSchemaToken(canonical, normalize(field.type));
+                List<String> options = cleanOptions(field.options);
+                List<String> canonicalOptions = new ArrayList<>();
+                for (String option : options) {
+                    canonicalOptions.add(schemaText(option, MAX_OPTION_CHARS));
+                }
+                // Provider option order is presentational; the allowed value set is semantic.
+                canonicalOptions.sort(String::compareTo);
+                appendSchemaToken(canonical, Integer.toString(canonicalOptions.size()));
+                for (String option : canonicalOptions) appendSchemaToken(canonical, option);
+            }
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte value : digest) {
+                int unsigned = value & 0xff;
+                if (unsigned < 16) hex.append('0');
+                hex.append(Integer.toHexString(unsigned));
+            }
+            return hex.toString();
+        } catch (Exception unavailable) {
+            throw new IllegalStateException("SHA-256 is unavailable", unavailable);
+        }
+    }
+
+    private static void appendSchemaToken(StringBuilder target, String value) {
+        String safe = value == null ? "" : value;
+        target.append(safe.length()).append(':').append(safe).append(';');
+    }
+
+    private static String schemaText(String value, int maxChars) {
+        String clean = value == null ? "" : value
+            .replaceAll("[\\p{Cntrl}]", " ")
+            .replaceAll("\\s+", " ").trim()
+            .toLowerCase(Locale.ROOT);
+        if (clean.length() > maxChars) {
+            int end = maxChars;
+            if (end > 0 && Character.isHighSurrogate(clean.charAt(end - 1))) end--;
+            clean = clean.substring(0, end);
+        }
         return clean;
     }
 
