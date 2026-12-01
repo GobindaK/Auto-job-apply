@@ -4,18 +4,15 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 /**
- * Central fail-closed gate for a future approved employer submission adapter.
- * A stored preference is not authorization: every submission must match the
- * exact job/application fingerprint explicitly approved for that submission.
+ * Fail-closed guard for a future approved employer submission adapter.
+ * This class is intentionally not wired to a Profile toggle while no approved
+ * submission adapter exists. A real integration must add an explicit opt-in
+ * and per-job authorization UX at the same time it adds the adapter.
  */
 public final class AutoApplyPolicy {
-    public static final int DEFAULT_MINIMUM_SCORE = 85;
+    public static final int MINIMUM_RECOMMENDED_SCORE = 70;
 
     private AutoApplyPolicy() { }
-
-    public static boolean isValidMinimumScore(int score) {
-        return score >= 70 && score <= 100;
-    }
 
     public static boolean maySubmit(boolean userOptedIn,
                                     boolean officialIntegrationAvailable,
@@ -23,12 +20,11 @@ public final class AutoApplyPolicy {
                                     boolean completeDraft,
                                     boolean recommended,
                                     int score,
-                                    int minimumScore,
                                     String approvedFingerprint,
                                     String currentFingerprint) {
         if (!userOptedIn || !officialIntegrationAvailable || !verifiedEmployerRoute
             || !completeDraft || !recommended) return false;
-        if (!isValidMinimumScore(minimumScore) || score < minimumScore || score > 100) return false;
+        if (score < MINIMUM_RECOMMENDED_SCORE || score > 100) return false;
         if (approvedFingerprint == null || currentFingerprint == null
             || approvedFingerprint.isEmpty() || currentFingerprint.isEmpty()) return false;
         return MessageDigest.isEqual(

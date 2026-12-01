@@ -283,10 +283,11 @@ public class MainActivity extends Activity {
         if(location.isEmpty())location="Location not provided";
         card.addView(txt(company+" · "+location,12,false));
         String source=j.optString("source","Job board");
-        TextView sourceChip=txt(source,11,true);sourceChip.setTextColor(MUTED);
+        TextView sourceChip=txt(source,11,true);sourceChip.setContentDescription("Job source: "+source);sourceChip.setTextColor(MUTED);
         sourceChip.setPadding(dp(9),dp(5),dp(9),dp(5));sourceChip.setBackground(shape(0xfff1f5f9,10));card.addView(sourceChip);
         if(!canSave){
             TextView state=txt("STATUS · "+j.optString("status","Saved").toUpperCase(Locale.ROOT),11,true);
+            state.setContentDescription("Application status: "+j.optString("status","Saved"));
             state.setTextColor(BRAND);state.setPadding(dp(9),dp(5),dp(9),dp(5));
             state.setBackground(shape(0xffeef2ff,10));card.addView(state);
         }
@@ -295,7 +296,7 @@ public class MainActivity extends Activity {
             boolean recommended=MatchEligibility.isRecommended(scoreValue,j.optBoolean("aiRecommended"));
             String verdict=recommended?"Recommended":scoreValue>=70?"Not recommended":"Below 70%";
             String scoreLabel="AI match · "+scoreValue+"% · "+verdict;
-            TextView score=txt(scoreLabel,12,true);score.setTextColor(recommended?0xff18794e:0xffb42318);
+            TextView score=txt(scoreLabel,12,true);score.setContentDescription("AI match score "+scoreValue+" percent. "+verdict);score.setTextColor(recommended?0xff18794e:0xffb42318);
             score.setPadding(dp(10),dp(7),dp(10),dp(7));
             score.setBackground(shape(recommended?0xffeaf7ef:0xfffff1f0,11));card.addView(score);
         }else{
@@ -344,10 +345,8 @@ public class MainActivity extends Activity {
             actionButton.setContentDescription("Update application status");
         }
         row.addView(actionButton,actionParams);
-        TextView more=txt("More",12,true);more.setTextColor(BRAND);more.setGravity(android.view.Gravity.CENTER);
-        more.setMinHeight(dp(48));more.setFocusable(true);more.setClickable(true);
-        more.setContentDescription("More job actions");
-        more.setOnClickListener(v->showJobActionsMenu(j,canSave));
+        Button more=btn("More",()->showJobActionsMenu(j,canSave));
+        more.setContentDescription("More job actions for "+j.optString("title","this job"));
         row.addView(more,moreParams);
         card.addView(row);
     }
@@ -805,21 +804,8 @@ public class MainActivity extends Activity {
         head("Matching backend");
         note("Connect your deployed HTTPS backend. It currently runs CareerPilot's local MiniLM model; no OpenAI key is used by this version. The access token is encrypted on this phone.");
         addLabeledField("Backend HTTPS URL",aiUrl);
-        head("Automatic submission preference");
-        note("No approved employer submission integration is connected. This opt-in records your future preference only; it cannot submit applications in this build. Any future submission must still match the exact job and application data you approve.");
-        CheckBox autoApplyOptIn = new CheckBox(this);
-        autoApplyOptIn.setText("Opt in to automatic submission only when an approved employer integration is available");
-        autoApplyOptIn.setTextSize(13);
-        autoApplyOptIn.setTextColor(INK);
-        autoApplyOptIn.setChecked(prefs.getBoolean("autoApplyOptIn", false));
-        content.addView(autoApplyOptIn);
-        EditText autoApplyMinimumScoreField = field("Minimum AI match score (70–100)");
-        autoApplyMinimumScoreField.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        autoApplyMinimumScoreField.setText(String.valueOf(prefs.getInt(
-            "autoApplyMinimumScore", AutoApplyPolicy.DEFAULT_MINIMUM_SCORE)));
-        addLabeledField("Minimum AI match score", autoApplyMinimumScoreField);
         head("Application handoff");
-        note("CareerPilot prepares editable drafts and opens the original listing or an employer route you verify. In this build you still review and submit every application directly on the employer site.");
+        note("CareerPilot prepares editable drafts and opens the original listing or an employer route you verify. Automatic submission is not available, so you review and submit every application directly on the employer site. A real opt-in will be added only alongside an approved employer integration and exact per-job authorization.");
         content.addView(btn(securePrefs != null && !aiToken.isEmpty() ? "Update backend access token" : "Set backend access token", this::promptForBackendToken));
         if (!aiToken.isEmpty()) content.addView(btn("Forget saved backend token", () -> {
             aiToken = "";
@@ -830,7 +816,7 @@ public class MainActivity extends Activity {
         }));
         content.addView(primaryBtn("Save profile",()->{
             email.setError(null);phone.setError(null);exp.setError(null);
-            current.setError(null);expected.setError(null);notice.setError(null);autoApplyMinimumScoreField.setError(null);
+            current.setError(null);expected.setError(null);notice.setError(null);
             String emailValue=email.getText().toString().trim();
             if(!ProfileInputPolicy.isOptionalEmailValid(emailValue)){
                 email.setError("Enter a valid email address");
@@ -869,28 +855,6 @@ public class MainActivity extends Activity {
                 toast("Check your notice period before saving.");
                 return;
             }
-            String minimumScoreText = autoApplyMinimumScoreField.getText().toString().trim();
-            if (minimumScoreText.isEmpty() || !ProfileInputPolicy.isOptionalNonNegativeInteger(minimumScoreText)) {
-                autoApplyMinimumScoreField.setError("Enter a whole number from 70 to 100");
-                autoApplyMinimumScoreField.requestFocus();
-                toast("Set a valid minimum match score before saving.");
-                return;
-            }
-            int autoApplyThreshold;
-            try {
-                autoApplyThreshold = Integer.parseInt(minimumScoreText);
-            } catch (NumberFormatException invalidScore) {
-                autoApplyMinimumScoreField.setError("Enter a whole number from 70 to 100");
-                autoApplyMinimumScoreField.requestFocus();
-                toast("Set a valid minimum match score before saving.");
-                return;
-            }
-            if (!AutoApplyPolicy.isValidMinimumScore(autoApplyThreshold)) {
-                autoApplyMinimumScoreField.setError("Minimum match score must be between 70 and 100");
-                autoApplyMinimumScoreField.requestFocus();
-                toast("Set a minimum match score between 70 and 100.");
-                return;
-            }
             String backendUrl=ApplicationRoutePolicy.normalizeBackendBaseUrl(aiUrl.getText().toString());
             if(!backendUrl.isEmpty()&&!ApplicationRoutePolicy.isSafeBackendBaseUrl(backendUrl)){
                 toast("Use a public HTTPS backend URL without credentials, query parameters or a fragment.");
@@ -927,8 +891,8 @@ public class MainActivity extends Activity {
             .putString("noticePeriod",notice.getText().toString().trim())
             .putString("skills",skills.getText().toString().trim())
             .putString("aiBackendUrl",backendUrl)
-            .putBoolean("autoApplyOptIn", autoApplyOptIn.isChecked())
-            .putInt("autoApplyMinimumScore", autoApplyThreshold).apply();
+            .remove("autoApplyOptIn")
+            .remove("autoApplyMinimumScore").apply();
             if(draftProfileChanged)invalidateAllApplicationDrafts();
             if(matchingProfileChanged)invalidateAllAiMatches();
             toast(draftProfileChanged||matchingProfileChanged

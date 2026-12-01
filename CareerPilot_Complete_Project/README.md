@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current Android release: **2.2.3** (version code 26; Android and backend GitHub Actions verification passed).
+Current Android release: **2.2.4** (version code 27; Android and backend GitHub Actions verification passed).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
@@ -46,11 +46,12 @@ For predictable intake, use Android Share → CareerPilot on the job listing its
 - Bottom-navigation labels use a more readable 12sp size while preserving the four accessible tab destinations.
 - Ashby posting IDs are validated against RFC UUID version and variant bits before the public board feed is requested.
 
-## 2.2.3 user-configurable future auto-apply preference
+## 2.2.4 submission safety
 
-- The Profile screen records an explicit auto-apply opt-in (off by default) and a minimum AI match score from 70 to 100 (default 85).
-- This preference is not an active submission switch: no approved employer submission integration is currently connected, so every application still requires user review and direct submission on the employer site.
-- The existing fail-closed AutoApplyPolicy also requires a verified employer route, complete draft, recommended match and exact per-application authorization fingerprint before any future approved adapter could submit.
+- This release does not show or persist an automatic-submission preference because no approved employer submission adapter is connected. CareerPilot will introduce a real opt-in only alongside an integration that is authorized to submit and a clear per-job, exact-data authorization flow.
+- The existing recommendation threshold remains fixed at 70%; there is no separate user-configurable match-score threshold.
+- The dormant fail-closed policy helper is not wired to the UI or any network action. A future adapter must require explicit opt-in, an approved integration, a verified employer route, a complete recommended application, a score of at least 70%, and an exact match with the application data the user authorized.
+- In the current build, CareerPilot prepares local drafts and the student reviews and submits directly on the employer's website.
 
 ## 2.2.2 structured employer-question drafts
 
