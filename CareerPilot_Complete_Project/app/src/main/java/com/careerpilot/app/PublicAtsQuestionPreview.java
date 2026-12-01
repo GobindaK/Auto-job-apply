@@ -87,10 +87,16 @@ final class PublicAtsQuestionPreview {
     }
 
     static final class Field {
+        final String name;
         final String type;
         final List<String> options;
 
         Field(String type, List<String> options) {
+            this("", type, options);
+        }
+
+        Field(String name, String type, List<String> options) {
+            this.name = name == null ? "" : name;
             this.type = type == null ? "" : type;
             this.options = options == null ? Collections.emptyList() : new ArrayList<>(options);
         }

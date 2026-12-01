@@ -11,6 +11,13 @@ This checklist separates automated CI evidence from checks that require a real A
 - [ ] Confirm the package is `com.careerpilot.app`; record whether the APK is debug- or release-signed.
 - [ ] Confirm the backend deployment commit separately. A Docker build is not a deployment.
 
+## 2.1.10 UI-feedback verification
+
+- [ ] Verify tonal and primary buttons show a pressed ripple without reducing the 48dp minimum touch target.
+- [ ] Verify the four bottom-navigation items announce their tab label and selected state with TalkBack and keyboard focus.
+- [ ] Verify success, warning, error and informational status banners use matching low-contrast surfaces and remain announced as live status updates.
+- [ ] Verify the disabled “Saved” action is visually distinct and cannot be activated.
+
 ## Install, upgrade and encrypted storage
 
 - [ ] Install on a clean Android 8.0+ device/emulator.
@@ -54,6 +61,7 @@ Test from the official LinkedIn and Naukri Android apps where available. Do not 
 - [ ] Change job/profile/resume/question-schema data and verify affected drafts become REVIEW_REQUIRED.
 - [ ] Verify required supported Greenhouse text/contact/choice answers remain NEEDS_INFORMATION until the student supplies them.
 - [ ] Verify choice answers are restricted to the current provider option list and are included in the draft fingerprint.
+- [ ] Re-fetch an equivalent question schema with reordered JSON properties or choice options and confirm the saved draft remains valid; change required state, question/field order, field name/type or allowed options and confirm it is invalidated.
 - [ ] Verify unsupported, hidden and file-upload questions remain for completion on the employer website.
 - [ ] Verify the original listing URL remains unchanged when a separate employer route is entered.
 - [ ] Verify an employer route is not used until the student explicitly confirms it.
@@ -106,10 +114,3 @@ For each provider, use a current public posting URL that the user has independen
 For each manual test, record device model, Android version, app version/commit, test date, result and a short redacted note. Do not attach resumes, access tokens, OTPs, cookies, private job-board content or unredacted personal data to CI logs or issue comments.
 
 A release is not fully validated until the live public ATS smoke tests and physical-device Share → Discover → match consent → draft → employer-site handoff tests are complete.
-
-## 2.1.10 UI-feedback verification
-
-- [ ] Verify tonal and primary buttons show a pressed ripple without reducing the 48dp minimum touch target.
-- [ ] Verify the four bottom-navigation items announce their tab label and selected state with TalkBack and keyboard focus.
-- [ ] Verify success, warning, error and informational status banners use matching low-contrast surfaces and remain announced as live status updates.
-- [ ] Verify the disabled “Saved” action is visually distinct and cannot be activated.
