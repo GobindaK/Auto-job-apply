@@ -822,11 +822,11 @@ public class MainActivity extends Activity {
         EditText name=field("Full name"),email=field("Email address"),phone=field("Mobile number");
         EditText role=field("Target role"),loc=field("Preferred location"),exp=field("Experience in years");
         EditText current=field("Current CTC (LPA)"),expected=field("Expected CTC (LPA)"),notice=field("Notice period (days)");
-        EditText skills=new EditText(this);skills.setHint("Skills separated by commas");skills.setTextSize(15);skills.setTextColor(INK);skills.setHintTextColor(MUTED);skills.setPadding(dp(14),dp(12),dp(14),dp(12));skills.setMinLines(3);skills.setBackground(shape(SURFACE,12));
+        EditText skills=multilineField("Skills separated by commas",3);
         EditText aiUrl=field("AI backend HTTPS URL");
         aiUrl.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         aiUrl.setText(prefs.getString("aiBackendUrl",""));
-        name.setText(prefs.getString("candidateName",""));email.setText(prefs.getString("candidateEmail",""));email.setInputType(33);phone.setText(prefs.getString("candidatePhone",""));phone.setInputType(3);
+        name.setText(prefs.getString("candidateName",""));name.setAutofillHints(android.view.View.AUTOFILL_HINT_NAME);name.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS|android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);name.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);email.setText(prefs.getString("candidateEmail",""));email.setInputType(33);email.setAutofillHints(android.view.View.AUTOFILL_HINT_EMAIL_ADDRESS);email.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);phone.setText(prefs.getString("candidatePhone",""));phone.setInputType(3);phone.setAutofillHints(android.view.View.AUTOFILL_HINT_PHONE);phone.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
         role.setText(prefs.getString("role",""));loc.setText(prefs.getString("location",""));
         exp.setText(prefs.getString("experience",""));exp.setInputType(8194);current.setText(prefs.getString("currentCtc",""));current.setInputType(8194);expected.setText(prefs.getString("expectedCtc",""));expected.setInputType(8194);
         notice.setText(prefs.getString("noticePeriod",""));notice.setInputType(2);
