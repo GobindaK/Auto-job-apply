@@ -28,12 +28,27 @@ public class JobShareParserTest {
         assertEquals("Network Engineer", job.title);
     }
 
+    @Test public void unwrapsLinkedInSafetyRedirectToJob() {
+        String target = "https%3A%2F%2Fwww.linkedin.com%2Fjobs%2Fview%2F123456789%2F";
+        JobShareParser.ParsedJob job = JobShareParser.parse(
+            "https://www.linkedin.com/safety/go?url=" + target, "Share");
+        assertNotNull(job);
+        assertEquals("https://www.linkedin.com/jobs/view/123456789/", job.url);
+    }
+
+    @Test public void convertsLinkedInSelectedJobSearchShareToCanonicalJobUrl() {
+        JobShareParser.ParsedJob job = JobShareParser.parse(
+            "https://www.linkedin.com/jobs/search/?currentJobId=123456789&f_TPR=r604800", "");
+        assertNotNull(job);
+        assertEquals("https://www.linkedin.com/jobs/view/123456789/", job.url);
+    }
+
     @Test public void rejectsLookalikeDomains() {
         assertNull(JobShareParser.parse(
             "Senior Engineer\nhttps://linkedin.com.evil.example/jobs/view/123", ""));
     }
 
-    @Test public void rejectsSearchPagesAndNonHttpsLinks() {
+    @Test public void rejectsSearchPagesWithoutSelectedJobAndNonHttpsLinks() {
         assertNull(JobShareParser.parse("https://www.linkedin.com/jobs/search/?keywords=C", ""));
         assertNull(JobShareParser.parse("http://www.linkedin.com/jobs/view/123", ""));
     }
