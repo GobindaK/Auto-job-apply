@@ -5,7 +5,7 @@ import static org.junit.Assert.*;
 
 public class ApplicationHandoffPolicyTest {
     @Test public void onlyExplicitlyVerifiedEmployerRouteIsSelected() {
-        String employer = "https://careers.acme.example/jobs/123";
+        String employer = "https://careers.acme.com/jobs/123";
         String listing = "https://www.linkedin.com/jobs/view/123456789";
         assertEquals(employer, ApplicationHandoffPolicy.target(employer, listing, true));
         assertEquals(listing, ApplicationHandoffPolicy.target(employer, listing, false));
@@ -14,12 +14,12 @@ public class ApplicationHandoffPolicyTest {
     @Test public void unsafeOrUnverifiedEmployerRouteFallsBackToOriginalListing() {
         String listing = "https://www.naukri.com/job-listings-network-engineer-123";
         assertEquals(listing, ApplicationHandoffPolicy.target("https://evil.example/apply", listing, false));
-        assertEquals(listing, ApplicationHandoffPolicy.target("http://careers.acme.example/apply", listing, true));
+        assertEquals(listing, ApplicationHandoffPolicy.target("http://careers.acme.com/apply", listing, true));
     }
 
     @Test public void missingOrUnsafeRoutesProduceNoHandoffTarget() {
         assertEquals("", ApplicationHandoffPolicy.target("", "", false));
-        assertEquals("", ApplicationHandoffPolicy.target("https://careers.acme.example/apply", "http://localhost/apply", false));
+        assertEquals("", ApplicationHandoffPolicy.target("https://careers.acme.com/apply", "http://localhost/apply", false));
     }
 
     @Test public void openedRouteIsExplicitlyNotAnApplicationSubmission() {
