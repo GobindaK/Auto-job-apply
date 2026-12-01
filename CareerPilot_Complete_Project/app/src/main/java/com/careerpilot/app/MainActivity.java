@@ -830,7 +830,7 @@ public class MainActivity extends Activity {
         }));
         content.addView(primaryBtn("Save profile",()->{
             email.setError(null);phone.setError(null);exp.setError(null);
-            current.setError(null);expected.setError(null);notice.setError(null);
+            current.setError(null);expected.setError(null);notice.setError(null);autoApplyMinimumScoreField.setError(null);
             String emailValue=email.getText().toString().trim();
             if(!ProfileInputPolicy.isOptionalEmailValid(emailValue)){
                 email.setError("Enter a valid email address");

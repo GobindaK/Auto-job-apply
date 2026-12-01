@@ -13,6 +13,7 @@ public class AutoApplyPolicyTest {
 
     @Test
     public void validatesConfigurableMinimumScoreRange() {
+        assertEquals(85, AutoApplyPolicy.DEFAULT_MINIMUM_SCORE);
         assertFalse(AutoApplyPolicy.isValidMinimumScore(69));
         assertTrue(AutoApplyPolicy.isValidMinimumScore(70));
         assertTrue(AutoApplyPolicy.isValidMinimumScore(85));
