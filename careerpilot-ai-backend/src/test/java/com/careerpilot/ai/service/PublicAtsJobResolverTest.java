@@ -68,6 +68,12 @@ class PublicAtsJobResolverTest {
         assertEquals("api.smartrecruiters.com", jobs.apiUri().getHost());
         assertEquals("/v1/companies/acme/postings/12345678", jobs.apiUri().getPath());
         assertEquals(PublicAtsJobResolver.Provider.SMARTRECRUITERS, careers.provider());
+        PublicAtsJobResolver.Target uuid = PublicAtsJobResolver.targetFor(
+            "https://jobs.smartrecruiters.com/acme/12345678-1234-4234-9234-123456789abc-network-engineer");
+        assertNotNull(uuid);
+        assertEquals("12345678-1234-4234-9234-123456789abc", uuid.jobId());
+        assertEquals("/v1/companies/acme/postings/12345678-1234-4234-9234-123456789abc",
+            uuid.apiUri().getPath());
     }
 
     @Test
@@ -99,6 +105,27 @@ class PublicAtsJobResolverTest {
         assertTrue(result.description().contains("Qualifications"));
         assertTrue(result.applyUrlCandidate().contains("oga=true"));
         assertTrue(result.questions().isEmpty());
+    }
+
+    @Test
+    void acceptsUuidLookupWhenOfficialResponseAlsoSuppliesNumericPostingUrl() {
+        String uuid = "12345678-1234-4234-9234-123456789abc";
+        String json = """
+            {
+              "id":"12345678",
+              "uuid":"12345678-1234-4234-9234-123456789abc",
+              "name":"Senior Network Engineer",
+              "company":{"identifier":"acme","name":"Acme Networks"},
+              "postingUrl":"https://jobs.smartrecruiters.com/acme/12345678-network-engineer",
+              "applyUrl":"https://jobs.smartrecruiters.com/acme/12345678-network-engineer?apply=true",
+              "active":true,
+              "jobAd":{"sections":{"jobDescription":{"text":"Build and maintain network services for Linux systems with TCP/IP and C++."}}}
+            }
+            """;
+        JobResolveResponse result = new PublicAtsJobResolver(mapper, respondingClient(200, json))
+            .resolve("https://jobs.smartrecruiters.com/acme/" + uuid + "-network-engineer");
+        assertEquals("complete", result.status());
+        assertTrue(result.applyUrlCandidate().contains("apply=true"));
     }
 
     @Test
