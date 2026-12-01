@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current Android candidate: **2.2.6** (version code 29; includes mainline UI feedback/accessibility improvements and semantic ATS question-schema invalidation; CI pending on the merged candidate commit).
+Current Android candidate: **2.2.6** (version code 29; includes mainline UI feedback/accessibility improvements and semantic ATS question-schema invalidation; Android CI run #263 and backend CI run #118 passed on source commit `705d5cc`). The APK is debug-signed.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
