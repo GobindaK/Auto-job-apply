@@ -216,4 +216,12 @@ public class PublicAtsQuestionDraftTest {
         assertNotEquals(ordered, reversed);
     }
 
+
+    @Test public void schemaFingerprintIsStableSha256ForEmptySchemas() {
+        String empty = PublicAtsQuestionDraft.schemaFingerprint(Collections.emptyList());
+        assertEquals(empty, PublicAtsQuestionDraft.schemaFingerprint(null));
+        assertEquals(64, empty.length());
+        assertTrue(empty.matches("[0-9a-f]{64}"));
+    }
+
 }
