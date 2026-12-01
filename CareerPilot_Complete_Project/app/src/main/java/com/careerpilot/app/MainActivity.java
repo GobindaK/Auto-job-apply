@@ -1706,9 +1706,9 @@ public class MainActivity extends Activity {
                 if (question != null) questionSnapshot.put(question);
             }
         }
-        String oldQuestionSnapshot = job.optJSONArray("atsQuestions") == null
-            ? "[]" : job.optJSONArray("atsQuestions").toString();
-        boolean questionSchemaChanged = !oldQuestionSnapshot.equals(questionSnapshot.toString());
+        String oldQuestionSnapshot = publicAtsQuestionSchemaFingerprint(job.optJSONArray("atsQuestions"));
+        boolean questionSchemaChanged = !oldQuestionSnapshot.equals(
+            publicAtsQuestionSchemaFingerprint(questionSnapshot));
         job.put("atsQuestions", questionSnapshot);
         job.put("atsQuestionCount", questionSnapshot.length());
         job.put("jobResolutionStatus", resolutionStatus);
@@ -1930,7 +1930,11 @@ public class MainActivity extends Activity {
 
     private String publicAtsQuestionSnapshot(JSONObject job) {
         JSONArray questions = job == null ? null : job.optJSONArray("atsQuestions");
-        return questions == null ? "[]" : questions.toString();
+        return publicAtsQuestionSchemaFingerprint(questions);
+    }
+
+    private String publicAtsQuestionSchemaFingerprint(JSONArray questions) {
+        return PublicAtsQuestionDraft.schemaFingerprint(parsePublicAtsQuestions(questions));
     }
 
     private void copyPublicAtsMetadata(JSONObject source, JSONObject target) {
