@@ -453,4 +453,22 @@ class PublicAtsJobResolverTest {
         }
         return client;
     }
+
+    @Test
+    void rejectsSmartRecruitersResponsesWithoutAnExplicitBooleanActiveFlag() {
+        String missingActive = """
+            {"id":"12345678","name":"Network Engineer",
+             "company":{"identifier":"acme","name":"Acme Networks"}}
+            """;
+        String stringActive = """
+            {"id":"12345678","name":"Network Engineer",
+             "company":{"identifier":"acme","name":"Acme Networks"},"active":"true"}
+            """;
+        String url = "https://jobs.smartrecruiters.com/acme/12345678-network-engineer";
+        assertEquals("unavailable",
+            new PublicAtsJobResolver(mapper, respondingClient(200, missingActive)).resolve(url).status());
+        assertEquals("unavailable",
+            new PublicAtsJobResolver(mapper, respondingClient(200, stringActive)).resolve(url).status());
+    }
+
 }
