@@ -167,4 +167,53 @@ public class PublicAtsQuestionDraftTest {
         profile.put("email", "x".repeat(2500));
         assertEquals(2000, PublicAtsQuestionDraft.suggestedAnswer("email", "input_text", profile).length());
     }
+
+    @Test public void schemaFingerprintIgnoresCosmeticWhitespaceAndProviderOptionOrder() {
+        List<PublicAtsQuestionPreview.Question> first = Collections.singletonList(
+            new PublicAtsQuestionPreview.Question(" Work authorization ", true, Collections.singletonList(
+                new PublicAtsQuestionPreview.Field("work_authorization", "multi_value_single_select",
+                    Arrays.asList("Yes", "No")))));
+        List<PublicAtsQuestionPreview.Question> equivalent = Collections.singletonList(
+            new PublicAtsQuestionPreview.Question("work   authorization", true, Collections.singletonList(
+                new PublicAtsQuestionPreview.Field("WORK_AUTHORIZATION", "MULTI_VALUE_SINGLE_SELECT",
+                    Arrays.asList("No", "Yes", "yes")))));
+        assertEquals(PublicAtsQuestionDraft.schemaFingerprint(first),
+            PublicAtsQuestionDraft.schemaFingerprint(equivalent));
+    }
+
+    @Test public void schemaFingerprintChangesWhenQuestionSemanticsChange() {
+        List<PublicAtsQuestionPreview.Question> baseline = Collections.singletonList(
+            new PublicAtsQuestionPreview.Question("Work authorization", true, Collections.singletonList(
+                new PublicAtsQuestionPreview.Field("work_authorization", "multi_value_single_select",
+                    Arrays.asList("Yes", "No")))));
+        List<PublicAtsQuestionPreview.Question> optional = Collections.singletonList(
+            new PublicAtsQuestionPreview.Question("Work authorization", false, Collections.singletonList(
+                new PublicAtsQuestionPreview.Field("work_authorization", "multi_value_single_select",
+                    Arrays.asList("Yes", "No")))));
+        List<PublicAtsQuestionPreview.Question> changedOptions = Collections.singletonList(
+            new PublicAtsQuestionPreview.Question("Work authorization", true, Collections.singletonList(
+                new PublicAtsQuestionPreview.Field("work_authorization", "multi_value_single_select",
+                    Arrays.asList("Yes", "No", "Need sponsorship")))));
+        List<PublicAtsQuestionPreview.Question> changedType = Collections.singletonList(
+            new PublicAtsQuestionPreview.Question("Work authorization", true, Collections.singletonList(
+                new PublicAtsQuestionPreview.Field("work_authorization", "input_text",
+                    Arrays.asList("Yes", "No")))));
+        String fingerprint = PublicAtsQuestionDraft.schemaFingerprint(baseline);
+        assertNotEquals(fingerprint, PublicAtsQuestionDraft.schemaFingerprint(optional));
+        assertNotEquals(fingerprint, PublicAtsQuestionDraft.schemaFingerprint(changedOptions));
+        assertNotEquals(fingerprint, PublicAtsQuestionDraft.schemaFingerprint(changedType));
+    }
+
+    @Test public void schemaFingerprintPreservesQuestionAndFieldOrder() {
+        PublicAtsQuestionPreview.Question first = new PublicAtsQuestionPreview.Question(
+            "First", true, Collections.singletonList(
+                new PublicAtsQuestionPreview.Field("first_name", "input_text", Collections.emptyList())));
+        PublicAtsQuestionPreview.Question second = new PublicAtsQuestionPreview.Question(
+            "Second", false, Collections.singletonList(
+                new PublicAtsQuestionPreview.Field("email", "input_email", Collections.emptyList())));
+        String ordered = PublicAtsQuestionDraft.schemaFingerprint(Arrays.asList(first, second));
+        String reversed = PublicAtsQuestionDraft.schemaFingerprint(Arrays.asList(second, first));
+        assertNotEquals(ordered, reversed);
+    }
+
 }
