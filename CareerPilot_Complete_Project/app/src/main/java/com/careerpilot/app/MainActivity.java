@@ -283,10 +283,11 @@ public class MainActivity extends Activity {
         if(location.isEmpty())location="Location not provided";
         card.addView(txt(company+" · "+location,12,false));
         String source=j.optString("source","Job board");
-        TextView sourceChip=txt(source,11,true);sourceChip.setTextColor(MUTED);
+        TextView sourceChip=txt(source,11,true);sourceChip.setContentDescription("Job source: "+source);sourceChip.setTextColor(MUTED);
         sourceChip.setPadding(dp(9),dp(5),dp(9),dp(5));sourceChip.setBackground(shape(0xfff1f5f9,10));card.addView(sourceChip);
         if(!canSave){
             TextView state=txt("STATUS · "+j.optString("status","Saved").toUpperCase(Locale.ROOT),11,true);
+            state.setContentDescription("Application status: "+j.optString("status","Saved"));
             state.setTextColor(BRAND);state.setPadding(dp(9),dp(5),dp(9),dp(5));
             state.setBackground(shape(0xffeef2ff,10));card.addView(state);
         }
@@ -295,7 +296,7 @@ public class MainActivity extends Activity {
             boolean recommended=MatchEligibility.isRecommended(scoreValue,j.optBoolean("aiRecommended"));
             String verdict=recommended?"Recommended":scoreValue>=70?"Not recommended":"Below 70%";
             String scoreLabel="AI match · "+scoreValue+"% · "+verdict;
-            TextView score=txt(scoreLabel,12,true);score.setTextColor(recommended?0xff18794e:0xffb42318);
+            TextView score=txt(scoreLabel,12,true);score.setContentDescription("AI match score "+scoreValue+" percent. "+verdict);score.setTextColor(recommended?0xff18794e:0xffb42318);
             score.setPadding(dp(10),dp(7),dp(10),dp(7));
             score.setBackground(shape(recommended?0xffeaf7ef:0xfffff1f0,11));card.addView(score);
         }else{
@@ -344,10 +345,8 @@ public class MainActivity extends Activity {
             actionButton.setContentDescription("Update application status");
         }
         row.addView(actionButton,actionParams);
-        TextView more=txt("More",12,true);more.setTextColor(BRAND);more.setGravity(android.view.Gravity.CENTER);
-        more.setMinHeight(dp(48));more.setFocusable(true);more.setClickable(true);
-        more.setContentDescription("More job actions");
-        more.setOnClickListener(v->showJobActionsMenu(j,canSave));
+        Button more=btn("More",()->showJobActionsMenu(j,canSave));
+        more.setContentDescription("More job actions for "+j.optString("title","this job"));
         row.addView(more,moreParams);
         card.addView(row);
     }
