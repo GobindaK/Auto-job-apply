@@ -22,4 +22,16 @@ public final class CareerPilotUiPolicy {
     public static int rippleColorFor(boolean primary) {
         return primary ? 0x33ffffff : 0x223157d5;
     }
+    /** Use a two-row tab layout when system text scaling would crowd four equal-width tabs. */
+    public static boolean usesExpandedNavigation(float fontScale) {
+        return !Float.isNaN(fontScale) && !Float.isInfinite(fontScale) && fontScale >= 1.3f;
+    }
+
+    /** Row height keeps two-line tab labels readable at large accessibility font scales. */
+    public static int navigationRowHeightDp(float fontScale) {
+        float safeScale = Float.isNaN(fontScale) || Float.isInfinite(fontScale)
+            ? 1f : Math.max(1f, Math.min(fontScale, 4f));
+        return Math.max(56, (int) Math.ceil(24f * safeScale + 12f));
+    }
 }
+

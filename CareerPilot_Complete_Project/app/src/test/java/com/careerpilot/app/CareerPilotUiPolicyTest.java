@@ -34,4 +34,30 @@ public class CareerPilotUiPolicyTest {
         assertEquals(0x33ffffff, CareerPilotUiPolicy.rippleColorFor(true));
         assertEquals(0x223157d5, CareerPilotUiPolicy.rippleColorFor(false));
     }
+    @Test
+    public void defaultFontScaleKeepsSingleRowNavigation() {
+        assertEquals(false, CareerPilotUiPolicy.usesExpandedNavigation(1.0f));
+        assertEquals(false, CareerPilotUiPolicy.usesExpandedNavigation(1.29f));
+    }
+
+    @Test
+    public void largeFontScaleUsesTwoRowsWithoutRemovingTabs() {
+        assertEquals(true, CareerPilotUiPolicy.usesExpandedNavigation(1.3f));
+        assertEquals(true, CareerPilotUiPolicy.usesExpandedNavigation(2.0f));
+    }
+
+    @Test
+    public void expandedNavigationRowHeightGrowsForLargeFonts() {
+        assertEquals(56, CareerPilotUiPolicy.navigationRowHeightDp(1.3f));
+        assertEquals(60, CareerPilotUiPolicy.navigationRowHeightDp(2.0f));
+        assertEquals(84, CareerPilotUiPolicy.navigationRowHeightDp(3.0f));
+    }
+
+    @Test
+    public void invalidFontScaleFallsBackToSafeNavigationHeight() {
+        assertEquals(false, CareerPilotUiPolicy.usesExpandedNavigation(Float.NaN));
+        assertEquals(56, CareerPilotUiPolicy.navigationRowHeightDp(Float.NaN));
+        assertEquals(56, CareerPilotUiPolicy.navigationRowHeightDp(Float.POSITIVE_INFINITY));
+    }
 }
+

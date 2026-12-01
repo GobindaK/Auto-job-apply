@@ -97,6 +97,7 @@ For each provider, use a current public posting URL that the user has independen
 
 - [ ] Navigate all four tabs with TalkBack; verify selected tab, headings, job title, source, match score, status and More action are announced meaningfully.
 - [ ] Test Android font/display scaling at default, 1.3x and 2.0x; confirm empty-state copy, cards and form labels are not clipped.
+- [ ] At font scale 1.3x and above, verify bottom navigation switches to two rows, all four destinations remain visible, and the selected tab is announced; test 2.0x and 3.0x.
 - [ ] Verify all interactive controls have at least 48dp touch targets and visible focus/pressed/disabled states.
 - [ ] Verify text/background contrast in light mode and any supported dark mode.
 - [ ] Test Discover, Applications and Resume empty states.

@@ -29,6 +29,8 @@ public class MainActivity extends Activity {
     static final int PICK_PDF=41, LIMIT=20;
     SharedPreferences prefs, securePrefs;
     LinearLayout content, navigation;
+    final ArrayList<TextView> navigationItems = new ArrayList<>();
+    boolean expandedNavigation = false;
     ScrollView scroller;
     String currentTab="Discover";
     ArrayList<JSONObject> saved=new ArrayList<>(), results=new ArrayList<>();
@@ -154,22 +156,49 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(10);page.addView(status,sp);
         content=new LinearLayout(this);content.setOrientation(1);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(4);page.addView(content,cp);
         root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
-        navigation=new LinearLayout(this);navigation.setOrientation(0);navigation.setGravity(android.view.Gravity.CENTER);navigation.setPadding(dp(8),dp(6),dp(8),dp(6));navigation.setBackgroundColor(SURFACE);navigation.setElevation(dp(10));
+        navigation=new LinearLayout(this);
+        navigation.setOrientation(LinearLayout.HORIZONTAL);
+        navigation.setGravity(android.view.Gravity.CENTER);
+        float fontScale=getResources().getConfiguration().fontScale;
+        expandedNavigation=CareerPilotUiPolicy.usesExpandedNavigation(fontScale);
+        int navigationRowHeight=expandedNavigation
+            ? CareerPilotUiPolicy.navigationRowHeightDp(fontScale) : 60;
+        navigation.setPadding(dp(8),dp(expandedNavigation?4:6),dp(8),dp(expandedNavigation?4:6));
+        navigation.setBackgroundColor(SURFACE);
+        navigation.setElevation(dp(10));
         String[] labels={"Discover","Applications","Resume","Profile"};
         String[] targets={"Discover","Applications","Resume","Profile"};
         int[] icons={R.drawable.ic_nav_discover,R.drawable.ic_nav_applications,R.drawable.ic_nav_resume,R.drawable.ic_nav_profile};
+        navigationItems.clear();
+        LinearLayout expandedRow=null;
         for(int i=0;i<labels.length;i++){
+            if(expandedNavigation && i%2==0){
+                expandedRow=new LinearLayout(this);
+                expandedRow.setOrientation(LinearLayout.HORIZONTAL);
+                expandedRow.setGravity(android.view.Gravity.CENTER);
+                navigation.addView(expandedRow,new LinearLayout.LayoutParams(-1,dp(navigationRowHeight)));
+            }
             final String target=targets[i];
             TextView item=txt(labels[i],12,true);
             item.setGravity(android.view.Gravity.CENTER);
             item.setTextAlignment(android.view.View.TEXT_ALIGNMENT_CENTER);
-            item.setMinHeight(dp(60));item.setMinWidth(dp(64));
+            item.setMinHeight(dp(navigationRowHeight));
+            item.setMinWidth(dp(expandedNavigation?0:64));
+            item.setMaxLines(expandedNavigation?2:1);
+            item.setEllipsize(android.text.TextUtils.TruncateAt.END);
             item.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            item.setFocusable(true);item.setClickable(true);item.setTag(target);
-            item.setPadding(0,dp(3),0,dp(3));
-            item.setCompoundDrawablePadding(dp(3));
+            item.setFocusable(true);
+            item.setClickable(true);
+            item.setTag(target);
+            item.setPadding(dp(expandedNavigation?6:0),dp(3),dp(expandedNavigation?6:0),dp(3));
+            item.setCompoundDrawablePadding(dp(expandedNavigation?6:3));
             android.graphics.drawable.Drawable icon=getDrawable(icons[i]);
-            if(icon!=null){icon=icon.mutate();icon.setTint(MUTED);item.setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);}
+            if(icon!=null){
+                icon=icon.mutate();
+                icon.setTint(MUTED);
+                if(expandedNavigation)item.setCompoundDrawablesWithIntrinsicBounds(icon,null,null,null);
+                else item.setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);
+            }
             item.setContentDescription(targetName(target)+" tab");
             item.setBackground(rippleBackground(SURFACE,13,false));
             item.setAccessibilityDelegate(new android.view.View.AccessibilityDelegate(){
@@ -181,23 +210,28 @@ public class MainActivity extends Activity {
                 }
             });
             item.setOnClickListener(v->show(target));
-            navigation.addView(item,new LinearLayout.LayoutParams(0,dp(60),1));
+            navigationItems.add(item);
+            LinearLayout parent=expandedNavigation?expandedRow:navigation;
+            parent.addView(item,new LinearLayout.LayoutParams(0,dp(navigationRowHeight),1));
         }
-        root.addView(navigation,new LinearLayout.LayoutParams(-1,dp(72)));
+        int navigationHeight=expandedNavigation?navigationRowHeight*2+8:72;
+        root.addView(navigation,new LinearLayout.LayoutParams(-1,dp(navigationHeight)));
         setContentView(root);ViewCompat.requestApplyInsets(root);show("Discover");
     }
     String targetName(String target){return target.equals("Applications")?"Applications":target;}
     void updateNavigation(){
         if(navigation==null)return;
-        for(int i=0;i<navigation.getChildCount();i++){
-            TextView item=(TextView)navigation.getChildAt(i);String target=(String)item.getTag();boolean selected=target.equals(currentTab);
+        for(TextView item:navigationItems){
+            String target=(String)item.getTag();
+            boolean selected=target.equals(currentTab);
             item.setTextColor(selected?BRAND:MUTED);
             item.setTypeface(Typeface.create("sans-serif-medium",selected?Typeface.BOLD:Typeface.NORMAL));
             item.setBackground(rippleBackground(selected?0xffeaf0ff:SURFACE,13,false));
             item.setSelected(selected);
             item.setContentDescription(targetName(target)+" tab"+(selected?", selected":""));
             if(Build.VERSION.SDK_INT>=30)item.setStateDescription(selected?"Selected":"");
-            android.graphics.drawable.Drawable icon=item.getCompoundDrawables()[1];
+            android.graphics.drawable.Drawable[] drawables=item.getCompoundDrawables();
+            android.graphics.drawable.Drawable icon=expandedNavigation?drawables[0]:drawables[1];
             if(icon!=null)icon.setTint(selected?BRAND:MUTED);
         }
     }
