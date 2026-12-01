@@ -1343,7 +1343,7 @@ public class MainActivity extends Activity {
             11, false));
         panel.addView(publicAtsLookupConsent);
         JSONArray atsQuestions = job.optJSONArray("atsQuestions");
-        addPublicAtsQuestionPreview(panel, atsQuestions);
+        addPublicAtsQuestionDraftEditor(panel, atsQuestions, fields, editors);
         int atsQuestionCount = job.optInt("atsQuestionCount", 0);
         if ((atsQuestions == null || atsQuestions.length() == 0) && atsQuestionCount > 0) {
             panel.addView(txt("The Greenhouse public API lists " + atsQuestionCount
@@ -1685,6 +1685,86 @@ public class MainActivity extends Activity {
         show(currentTab);
         } catch (Exception saveError) {
             toast("Public ATS details could not be saved. The original job data was preserved.");
+        }
+    }
+
+
+    private void addPublicAtsQuestionDraftEditor(LinearLayout panel, JSONArray questions,
+                                                  Map<String,String> profileFields,
+                                                  Map<String,EditText> editors) {
+        if (panel == null || questions == null || questions.length() == 0) return;
+        panel.addView(txt("Employer screening questions · local answer draft", 12, true));
+        panel.addView(txt("CareerPilot can prefill only exact standard fields from your saved profile. Custom eligibility questions stay blank. Review every answer; nothing is sent to the employer by CareerPilot.", 11, false));
+        int questionLimit = Math.min(questions.length(), 12);
+        for (int i = 0; i < questionLimit; i++) {
+            JSONObject question = questions.optJSONObject(i);
+            if (question == null) continue;
+            String label = question.optString("label", "").trim();
+            if (label.isEmpty()) continue;
+            boolean required = question.optBoolean("required", false);
+            panel.addView(txt(label + (required ? " · Required" : " · Optional"), 13, true));
+            JSONArray fields = question.optJSONArray("fields");
+            if (fields == null || fields.length() == 0) {
+                panel.addView(txt("No public field schema is available. Complete this question directly on the employer site.", 11, false));
+                continue;
+            }
+            int fieldLimit = Math.min(fields.length(), 4);
+            for (int j = 0; j < fieldLimit; j++) {
+                JSONObject field = fields.optJSONObject(j);
+                if (field == null) continue;
+                String type = field.optString("type", "").trim();
+                String fieldName = field.optString("name", "").trim();
+                if (!PublicAtsQuestionDraft.supportsEditableAnswer(type)) {
+                    panel.addView(txt((fieldName.isEmpty() ? "This field" : fieldName)
+                        + " · Complete directly on the employer site (unsupported field type).", 11, false));
+                    continue;
+                }
+                String key = PublicAtsQuestionDraft.answerKey(i, j);
+                String savedAnswer = profileFields == null ? "" : profileFields.get(key);
+                String suggested = PublicAtsQuestionDraft.suggestedAnswer(fieldName, type, profileFields);
+                String initial = savedAnswer == null || savedAnswer.trim().isEmpty() ? suggested : savedAnswer;
+                JSONArray optionArray = field.optJSONArray("options");
+                List<String> options = new ArrayList<>();
+                if (optionArray != null) {
+                    for (int k = 0; k < Math.min(optionArray.length(), 12); k++) {
+                        String option = optionArray.optString(k, "").trim();
+                        if (!option.isEmpty()) options.add(option);
+                    }
+                }
+                String safeFieldName = fieldName.isEmpty() ? "Answer " + (j + 1)
+                    : fieldName.replace('_', ' ');
+                if (safeFieldName.length() > 100) safeFieldName = safeFieldName.substring(0, 100);
+                boolean multiline = "input_textarea".equalsIgnoreCase(type)
+                    || "textarea".equalsIgnoreCase(type)
+                    || "multi_value_multi_select".equalsIgnoreCase(type)
+                    || "multi_select".equalsIgnoreCase(type);
+                EditText answer = multilineField(options.isEmpty()
+                    ? "Enter your answer" : "Enter exact choice(s) shown below",
+                    multiline ? 3 : 1);
+                answer.setText(initial == null ? "" : initial);
+                editors.put(key, answer);
+                addDialogField(panel, safeFieldName + " · " + type, answer);
+                if (!suggested.isEmpty() && (savedAnswer == null || savedAnswer.trim().isEmpty())) {
+                    panel.addView(txt("Prefilled from your saved profile · verify and edit before use", 10, false));
+                }
+                if (!options.isEmpty()) {
+                    StringBuilder choices = new StringBuilder("Available choices · ");
+                    for (int k = 0; k < options.size(); k++) {
+                        if (k > 0) choices.append(" / ");
+                        String option = options.get(k);
+                        if (choices.length() + option.length() > 900) break;
+                        choices.append(option);
+                    }
+                    panel.addView(txt(choices.toString(), 11, false));
+                }
+            }
+            if (fields.length() > fieldLimit) {
+                panel.addView(txt("Additional fields are available on the employer site and are not copied into this draft.", 11, false));
+            }
+        }
+        if (questions.length() > questionLimit) {
+            panel.addView(txt((questions.length() - questionLimit)
+                + " additional employer questions are not shown here. Complete them on the employer site.", 11, false));
         }
     }
 
