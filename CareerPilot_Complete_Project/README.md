@@ -4,11 +4,11 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch build: **2.1.13** (version code 26; adaptive bottom navigation for enlarged system fonts). Verify the exact commit's Android CI before distributing; the APK is debug-signed.
+Current Android candidate: **2.2.9** (version code 32; includes adaptive navigation for enlarged system fonts and explicit, retryable employer-route handoff status). The APK is debug-signed; see the current pull request checks for commit-specific CI.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
-- Native controls use consistent pressed-state ripple feedback; status banners use semantic success, warning, error and neutral surfaces, and bottom tabs expose selected state to accessibility services.
-- Profile name, email and phone fields expose Android Autofill hints and a predictable Next-keyboard flow; the skills editor uses the same accessible multiline field component as other long-form inputs.
+- Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
+- Profile name, email and phone fields expose Android Autofill hints and a predictable Next-keyboard flow; the Skills editor uses the shared multiline input component for consistent accessible editing.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
 - Import a job by using Android Share from a LinkedIn or Naukri listing. CareerPilot accepts Android `SEND`, `SEND_MULTIPLE` and selected-text `PROCESS_TEXT` payloads, plus explicitly delivered `VIEW` URLs. It combines shared plain text, HTML, subject, ClipData and bounded text streams (text/plain, text/html or text/uri-list only), deduplicates repeated fragments, caps the assembled payload at 128 KiB, and clears the consumed intent to prevent replay after Activity recreation. LinkedIn safety/share wrappers and selected-job `currentJobId` links are interpreted locally with strict HTTPS/domain/path checks; the exact shared URL is retained for opening while a separate normalized identity is used only for duplicate detection. Binary attachments are never read as job text. If the share omits a usable description, the app explains why and offers to open the original listing or edit the missing details. The original URL is retained, and the app never fetches the job-board page.
 - When the shared payload contains a clearly labelled external Apply/Careers link, CareerPilot may suggest it as an unverified candidate. The app never fetches or follows it automatically; the user must inspect it and explicitly confirm that it is the official employer application page before it can be saved as the application route.
@@ -20,6 +20,32 @@ Current main-branch build: **2.1.13** (version code 26; adaptive bottom navigati
 - Application tracker with Saved, Reviewing, Applied, Interview, Rejected and Offer statuses; the 20-per-day applied limit is a tracker guard, not an automatic application feature.
 - Manual job entry and local persistence.
 - Application drafts and browser handoff are user-controlled. CareerPilot does not expose an inactive auto-apply preference or submit external applications; the user reviews and submits on the employer site.
+
+## 2.2.9 accessible navigation and handoff clarity
+
+- Integrates the mainline 2.1.13 adaptive bottom navigation: normal font scales retain one row; font scale 1.3x and above uses two rows with larger row heights.
+- Computes the font-scale policy before setting the navigation orientation, avoiding a stale-state layout on first render.
+- Application-route handoff now uses a small, tested policy: an employer URL is selected only after explicit user verification; otherwise the original listing URL is used when safe.
+- The tracker labels a successfully opened browser route as **ROUTE OPENED · NOT SUBMITTED**. A failed route displays **ROUTE NOT OPENED · RETRY AVAILABLE** and exposes a retry action in the job menu.
+- Opening a browser never marks a job Applied and never claims that an employer received an application.
+
+## 2.2.8 share URL and profile-input hardening
+
+- Rejects percent-encoded path separators, backslashes, repeated slash segments and dot-segment paths before decoding shared LinkedIn/Naukri job URLs. Encoded query values remain supported.
+- Preserves local-only LinkedIn wrapper parsing and exact original listing URL storage; no job-board page fetch or redirect following is introduced.
+- Merges mainline Skills multiline-field styling and Autofill/keyboard hints for name, email and phone.
+- SmartRecruiters public resolution now fails closed unless the response includes an explicit boolean active status; missing or incorrectly typed status is reported as unverifiable.
+
+## 2.2.7 LinkedIn identity continuity
+
+- Uses the latest mainline local-only LinkedIn share parser, including validated `/safety/go` and `/redir/redirect` wrappers and selected-job `currentJobId` URLs.
+- Keeps the exact shared URL for opening and stores a separate validated normalized identity only for duplicate detection.
+- On upgrade, backfills normalized identities for existing saved and imported supported job URLs. Re-sharing the direct LinkedIn job after an earlier wrapper import now updates the existing record rather than creating a duplicate.
+- The migration never fetches or follows a URL and never changes the original listing URL.
+
+## 2.2.5 application-draft stability
+
+- Public ATS question schemas are fingerprinted semantically rather than by raw JSON serialization. Cosmetic whitespace, JSON object-property ordering and provider option ordering do not invalidate a saved draft. Question/field order, required state, field names/types or the allowed option set do invalidate it, because those changes can alter the meaning or validity of a saved answer.
 
 ## Job-board integration boundaries
 
@@ -38,14 +64,6 @@ The Android notification listener:
 
 For predictable intake, use Android Share → CareerPilot on the job listing itself.
 
-## 2.1.13 accessible navigation at enlarged font scales
-
-- Keeps the familiar four-tab single-row navigation at normal system font sizes.
-- At font scale 1.3x and above, switches to a two-row, two-column icon-and-label layout so Discover, Applications, Resume and Profile remain readable and tappable.
-- Grows row height for larger font settings and preserves selected-tab announcements, focus, ripple feedback and all four destinations.
-- Adds unit coverage for the layout threshold, row sizing and invalid font-scale fallback.
-- This is a focused accessibility improvement, not a full Material 3 redesign.
-
 ## 2.1.11 LinkedIn share-link reliability
 
 - Recognize only the known LinkedIn safety/share wrapper paths and selected-job `currentJobId` URLs using local parsing. Nested targets must resolve to a validated HTTPS LinkedIn job path; lookalike domains, unknown wrappers and excessive nesting are rejected.
@@ -62,13 +80,30 @@ For predictable intake, use Android Share → CareerPilot on the job listing its
 - Bottom-navigation labels use a more readable 12sp size while preserving the four accessible tab destinations.
 - Ashby posting IDs are validated against RFC UUID version and variant bits before the public board feed is requested.
 
+## 2.2.4 submission safety
+
+- This release does not show or persist an automatic-submission preference because no approved employer submission adapter is connected. CareerPilot will introduce a real opt-in only alongside an integration that is authorized to submit and a clear per-job, exact-data authorization flow.
+- The existing recommendation threshold remains fixed at 70%; there is no separate user-configurable match-score threshold.
+- The dormant fail-closed policy helper is not wired to the UI or any network action. A future adapter must require explicit opt-in, an approved integration, a verified employer route, a complete recommended application, a score of at least 70%, and an exact match with the application data the user authorized.
+- In the current build, CareerPilot prepares local drafts and the student reviews and submits directly on the employer's website.
+
+## 2.2.2 structured employer-question drafts
+
+- Greenhouse public question metadata can be prepared locally for text, email, phone, single-choice and multi-choice fields. Choice widgets render the provider's bounded option labels as radio buttons or checkboxes; the student must select every answer.
+- Choice selections are validated against the current option list, stored in an unambiguous local representation and included in the exact application-draft fingerprint. If the question schema changes, the existing draft is invalidated.
+- Required questions with supported local fields and no answer keep the application draft in NEEDS_INFORMATION. Unsupported, hidden and file-upload fields remain for completion directly on the employer site.
+- Profile prefill remains restricted to exact full-name, email and phone fields with compatible text widgets. It never guesses work authorization, sponsorship, demographic, eligibility, experience or notice-period answers.
+- CareerPilot only prepares and saves local answers. It does not POST answers to an ATS, fill the employer's live form or submit an application.
+
 ## Official public ATS job details
 
-After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API, Lever Postings API or Ashby's public Job Postings API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever/Ashby job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. A safe Apply link found in the shared payload is prefilled into the editable application-route field only as an unverified suggestion; the user must inspect and explicitly confirm it. Bounded Greenhouse question labels, field types and public choices are retained in the application draft as a preview only, with a server-side character budget; CareerPilot never generates answers or submits the form. Provider responses are checked against the requested posting ID, and ambiguous repeated path separators are rejected.
+After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API, Lever Postings API, Ashby's public Job Postings API or SmartRecruiters' public Posting API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever/Ashby/SmartRecruiters job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. A safe Apply link found in the shared payload is prefilled into the editable application-route field only as an unverified suggestion; the user must inspect and explicitly confirm it. Bounded Greenhouse question labels, field types and public choices are retained as a preview plus a local editable answer draft, with a server-side character budget; exact standard profile fields may be prefilled only for compatible text inputs, custom eligibility questions remain blank, and answer edits are included in the application-draft fingerprint. CareerPilot never submits the form. For Greenhouse question metadata, the application draft can locally prefill only exact standard profile fields (such as full name, email and phone); custom eligibility questions remain blank, and every answer is editable and included in the local draft fingerprint. Provider responses are checked against the requested posting ID, and ambiguous repeated path separators are rejected.
 
 - Greenhouse: [official Job Board API documentation](https://docs.greenhouse.io/job-board.html)
 - Lever: [official Postings API documentation](https://github.com/Lever/postings-api)
 - Ashby: [official public Job Postings API documentation](https://developers.ashbyhq.com/docs/public-job-posting-api). Ashby's endpoint returns a board-level list; CareerPilot uses it only after per-job user consent, matches the exact shared posting ID, bounds the response, and does not enumerate or import other roles. The public feed does not expose application-question schemas.
+
+- SmartRecruiters: [official Posting API overview](https://developers.smartrecruiters.com/docs/posting-api), [endpoints](https://developers.smartrecruiters.com/docs/endpoints) and [posting objects](https://developers.smartrecruiters.com/docs/objects). CareerPilot accepts only direct `jobs.smartrecruiters.com` or `careers.smartrecruiters.com` URLs containing a company identifier and numeric posting ID, then calls the fixed public `api.smartrecruiters.com/v1/companies/{company}/postings/{id}` endpoint without credentials. Only published public postings are requested; no API key or OAuth token is supplied, so internal postings are not requested. The response must match both the exact posting ID and company identifier. Only job-description, qualifications and additional-information sections are mapped. The public Posting API does not provide the employer's application screening-question schema; application submission remains user-directed.
 
 ## AI backend setup
 
