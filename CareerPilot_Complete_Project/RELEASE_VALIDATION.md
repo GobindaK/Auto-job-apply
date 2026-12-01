@@ -54,6 +54,7 @@ Test from the official LinkedIn and Naukri Android apps where available. Do not 
 - [ ] Change job/profile/resume/question-schema data and verify affected drafts become REVIEW_REQUIRED.
 - [ ] Verify required supported Greenhouse text/contact/choice answers remain NEEDS_INFORMATION until the student supplies them.
 - [ ] Verify choice answers are restricted to the current provider option list and are included in the draft fingerprint.
+- [ ] Re-fetch an equivalent question schema with reordered JSON properties or choice options and confirm the saved draft remains valid; change required state, question/field order, field name/type or allowed options and confirm it is invalidated.
 - [ ] Verify unsupported, hidden and file-upload questions remain for completion on the employer website.
 - [ ] Verify the original listing URL remains unchanged when a separate employer route is entered.
 - [ ] Verify an employer route is not used until the student explicitly confirms it.
