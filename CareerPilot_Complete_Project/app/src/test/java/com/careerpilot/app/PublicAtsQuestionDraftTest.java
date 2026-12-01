@@ -134,6 +134,14 @@ public class PublicAtsQuestionDraftTest {
         assertFalse(PublicAtsQuestionDraft.hasAnswer("multi_value_multi_select", "", Arrays.asList("A", "B")));
     }
 
+    @Test public void requiredChoiceWithoutUsableOptionsRemainsForEmployerSite() {
+        List<PublicAtsQuestionPreview.Field> fields = Collections.singletonList(
+            new PublicAtsQuestionPreview.Field("multi_value_single_select", Collections.emptyList()));
+        List<PublicAtsQuestionPreview.Question> questions = Collections.singletonList(
+            new PublicAtsQuestionPreview.Question("Work authorization", true, fields));
+        assertTrue(PublicAtsQuestionDraft.missingRequiredAnswers(questions, Collections.emptyMap()).isEmpty());
+    }
+
     @Test public void editedChoiceAnswersChangeTheExactApplicationFingerprint() {
         Map<String,String> fields = new LinkedHashMap<>();
         fields.put("fullName", "Gobinda Karmakar");
