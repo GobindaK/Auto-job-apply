@@ -157,7 +157,7 @@ public class MainActivity extends Activity {
         content=new LinearLayout(this);content.setOrientation(1);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(4);page.addView(content,cp);
         root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         navigation=new LinearLayout(this);
-        navigation.setOrientation(LinearLayout.HORIZONTAL);
+        navigation.setOrientation(expandedNavigation?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         navigation.setGravity(android.view.Gravity.CENTER);
         float fontScale=getResources().getConfiguration().fontScale;
         expandedNavigation=CareerPilotUiPolicy.usesExpandedNavigation(fontScale);
