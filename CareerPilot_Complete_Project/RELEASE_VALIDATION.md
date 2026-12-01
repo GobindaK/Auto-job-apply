@@ -37,6 +37,7 @@ Test from the official LinkedIn and Naukri Android apps where available. Do not 
 - [ ] Share a LinkedIn `/safety/go` URL whose `url` parameter points to a valid LinkedIn job; confirm parsing is local-only, the wrapper URL remains stored, and the normalized identity is separate.
 - [ ] Share a LinkedIn `/jobs/search/?currentJobId=...` URL; confirm the selected job is recognized while the exact shared search URL remains stored.
 - [ ] Share an unknown wrapper or a LinkedIn safety URL pointing to a lookalike domain; confirm it is rejected without a network request.
+- [ ] Share LinkedIn/Naukri URLs with percent-encoded path separators, backslashes, repeated slashes or dot segments; confirm they are rejected locally while valid percent-encoded query values remain accepted.
 - [ ] Upgrade from a build with an existing LinkedIn wrapper job; confirm the identity migration leaves the original URL unchanged and re-sharing the direct job updates the existing record without creating a duplicate.
 - [ ] Test `SEND_MULTIPLE`, repeated ClipData items, HTML and text URI streams.
 - [ ] Share an unknown/binary content URI while the outer intent claims text; confirm the provider content is not opened as job text.
@@ -82,6 +83,7 @@ Test from the official LinkedIn and Naukri Android apps where available. Do not 
 
 ## Profile
 
+- [ ] Verify full-name, email and phone Autofill hints and Next-keyboard traversal; verify Skills uses the shared multiline input component at default and enlarged font scales.
 - [ ] Save with optional fields blank.
 - [ ] Test valid and invalid email, international phone, non-negative experience/CTC and whole-day notice period values.
 - [ ] Verify correcting a field clears its prior validation error on the next save attempt.
