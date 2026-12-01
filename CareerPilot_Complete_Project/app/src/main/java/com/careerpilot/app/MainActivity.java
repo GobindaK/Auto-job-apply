@@ -397,7 +397,7 @@ public class MainActivity extends Activity {
                 toast("Job removed from list");
             }).show();
     }
-    String jobIdentityKey(JSONObject job){return JobShareParser.identityKey(job.optString("url",""),job.optString("title",""),job.optString("company",""));}
+    String jobIdentityKey(JSONObject job){return JobShareParser.identityKey(job.optString("url",""),job.optString("identityUrl",""),job.optString("title",""),job.optString("company",""));}
     boolean containsJob(List<JSONObject> collection,JSONObject candidate){
         String key=jobIdentityKey(candidate);if(key.isEmpty())return false;
         for(JSONObject existing:collection)if(key.equals(jobIdentityKey(existing)))return true;
@@ -2259,7 +2259,7 @@ public class MainActivity extends Activity {
         if(parsed==null){toast("Share a direct HTTPS LinkedIn or Naukri job listing.");return;}
         SharedApplicationLinkParser.Result candidateLink =
             SharedApplicationLinkParser.findCandidate(shared, parsed.url);
-        String sharedJobKey=JobShareParser.identityKey(parsed.url,parsed.title,parsed.company);
+        String sharedJobKey=JobShareParser.identityKey(parsed.url,parsed.identityUrl,parsed.title,parsed.company);
         for(JSONObject existing:results){
             if(!sharedJobKey.isEmpty()&&sharedJobKey.equals(jobIdentityKey(existing))){
                 boolean changed=mergeSharedPreview(existing,parsed);
@@ -2297,6 +2297,7 @@ public class MainActivity extends Activity {
             job.put("title",parsed.title);
             job.put("company",parsed.company);
             job.put("url",parsed.url);
+            job.put("identityUrl",parsed.identityUrl);
             job.put("location",parsed.location.isEmpty()?prefs.getString("location",""):parsed.location);
             job.put("description",parsed.description);
             job.put("skills",parsed.description);
