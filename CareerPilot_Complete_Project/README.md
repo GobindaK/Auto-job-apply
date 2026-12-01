@@ -4,10 +4,11 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current Android candidate: **2.2.7** (version code 30; combines SmartRecruiters public posting resolution and local employer-question drafts with mainline LinkedIn share-wrapper normalization and legacy identity migration). The APK is debug-signed; see PR #25 checks for commit-specific CI.
+Current Android candidate: **2.2.8** (version code 31; merges mainline profile Autofill/keyboard improvements and hardens raw-path validation for shared job URLs). The APK is debug-signed; see PR #25 checks for commit-specific CI.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
+- Profile name, email and phone fields expose Android Autofill hints and a predictable Next-keyboard flow; the Skills editor uses the shared multiline input component for consistent accessible editing.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
 - Import a job by using Android Share from a LinkedIn or Naukri listing. CareerPilot accepts Android `SEND`, `SEND_MULTIPLE` and selected-text `PROCESS_TEXT` payloads, plus explicitly delivered `VIEW` URLs. It combines shared plain text, HTML, subject, ClipData and bounded text streams (text/plain, text/html or text/uri-list only), deduplicates repeated fragments, caps the assembled payload at 128 KiB, and clears the consumed intent to prevent replay after Activity recreation. LinkedIn safety/share wrappers and selected-job `currentJobId` links are interpreted locally with strict HTTPS/domain/path checks; the exact shared URL is retained for opening while a separate normalized identity is used only for duplicate detection. Binary attachments are never read as job text. If the share omits a usable description, the app explains why and offers to open the original listing or edit the missing details. The original URL is retained, and the app never fetches the job-board page.
 - When the shared payload contains a clearly labelled external Apply/Careers link, CareerPilot may suggest it as an unverified candidate. The app never fetches or follows it automatically; the user must inspect it and explicitly confirm that it is the official employer application page before it can be saved as the application route.
@@ -19,6 +20,13 @@ Current Android candidate: **2.2.7** (version code 30; combines SmartRecruiters 
 - Application tracker with Saved, Reviewing, Applied, Interview, Rejected and Offer statuses; the 20-per-day applied limit is a tracker guard, not an automatic application feature.
 - Manual job entry and local persistence.
 - Application drafts and browser handoff are user-controlled. CareerPilot does not expose an inactive auto-apply preference or submit external applications; the user reviews and submits on the employer site.
+
+## 2.2.8 share URL and profile-input hardening
+
+- Rejects percent-encoded path separators, backslashes, repeated slash segments and dot-segment paths before decoding shared LinkedIn/Naukri job URLs. Encoded query values remain supported.
+- Preserves local-only LinkedIn wrapper parsing and exact original listing URL storage; no job-board page fetch or redirect following is introduced.
+- Merges mainline Skills multiline-field styling and Autofill/keyboard hints for name, email and phone.
+- SmartRecruiters public resolution now fails closed unless the response includes an explicit boolean active status; missing or incorrectly typed status is reported as unverifiable.
 
 ## 2.2.7 LinkedIn identity continuity
 
