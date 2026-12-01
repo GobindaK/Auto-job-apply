@@ -31,7 +31,7 @@ public final class CareerPilotUiPolicy {
     public static int navigationRowHeightDp(float fontScale) {
         float safeScale = Float.isNaN(fontScale) || Float.isInfinite(fontScale)
             ? 1f : Math.max(1f, Math.min(fontScale, 4f));
-        return Math.max(56, (int) Math.ceil(24f * safeScale + 12f));
+        return Math.max(56, (int) Math.ceil(30f * safeScale + 12f));
     }
 }
 

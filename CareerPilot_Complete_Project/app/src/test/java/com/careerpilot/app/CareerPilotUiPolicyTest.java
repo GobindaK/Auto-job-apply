@@ -49,8 +49,8 @@ public class CareerPilotUiPolicyTest {
     @Test
     public void expandedNavigationRowHeightGrowsForLargeFonts() {
         assertEquals(56, CareerPilotUiPolicy.navigationRowHeightDp(1.3f));
-        assertEquals(60, CareerPilotUiPolicy.navigationRowHeightDp(2.0f));
-        assertEquals(84, CareerPilotUiPolicy.navigationRowHeightDp(3.0f));
+        assertEquals(72, CareerPilotUiPolicy.navigationRowHeightDp(2.0f));
+        assertEquals(102, CareerPilotUiPolicy.navigationRowHeightDp(3.0f));
     }
 
     @Test
