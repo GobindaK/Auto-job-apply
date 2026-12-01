@@ -276,7 +276,12 @@ public class PublicAtsJobResolver {
         if (!target.boardOrSite().equalsIgnoreCase(companyIdentifier)) {
             return unavailable(target, "unavailable", "The SmartRecruiters response did not match the requested company.");
         }
-        if (root.has("active") && !root.path("active").asBoolean(false)) {
+        JsonNode active = root.path("active");
+        if (!root.hasNonNull("active") || !active.isBoolean()) {
+            return unavailable(target, "unavailable",
+                "The SmartRecruiters response did not include a verifiable posting status.");
+        }
+        if (!active.asBoolean()) {
             return unavailable(target, "not_found", "This SmartRecruiters posting is no longer active.");
         }
 
