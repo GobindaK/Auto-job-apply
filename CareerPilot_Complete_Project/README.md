@@ -22,7 +22,7 @@ Current main-branch build: **2.1.11** (version code 24; local share-URL parsing 
 
 ## Job-board integration boundaries
 
-CareerPilot does **not** log in to LinkedIn or Naukri, scrape private pages, bypass CAPTCHAs/OTPs, use session cookies, crawl job-board pages, auto-fill third-party application forms, or submit applications automatically. Apply-link suggestions are derived only from the exact user-shared text/HTML payload. Non-HTTPS links, credentials, local/IP hosts, non-standard ports, known shorteners, redirect wrappers and LinkedIn/Naukri destinations are rejected. Every remaining candidate is labelled unverified and requires an explicit user confirmation before it becomes an employer route. A user may enter an employer application URL after independently verifying it; otherwise CareerPilot opens the original listing for a user-directed browser handoff.
+CareerPilot does **not** log in to LinkedIn or Naukri, scrape private pages, bypass CAPTCHAs/OTPs, use session cookies, crawl job-board pages, auto-fill third-party application forms, or submit applications automatically. Apply-link suggestions are derived only from the exact user-shared text/HTML payload. Non-HTTPS links, credentials, local/IP hosts, non-standard ports, known shorteners, unknown redirect wrappers and LinkedIn/Naukri destinations used as employer Apply links are rejected. The only redirect-like exception is a recognized LinkedIn `/safety/go` or `/redir/redirect` share wrapper whose decoded destination is itself a validated HTTPS LinkedIn job URL; parsing is local-only, the original wrapper is retained, and no network request is made. Every remaining candidate is labelled unverified and requires an explicit user confirmation before it becomes an employer route. A user may enter an employer application URL after independently verifying it; otherwise CareerPilot opens the original listing for a user-directed browser handoff.
 
 LinkedIn's User Agreement prohibits scraping and unauthorized automated access. Its API uses OAuth 2.0; the open permissions available to all developers cover basic member profile, email and member sharing, not general job-search listing discovery. Talent integrations such as Recruiter System Connect, Apply Connect and Apply with LinkedIn are partner programs that require approval. See [LinkedIn's API access and partner-program guide](https://learn.microsoft.com/en-us/linkedin/shared/authentication/getting-access), [LinkedIn User Agreement](https://www.linkedin.com/legal/user-agreement) and [LinkedIn API Terms](https://developer.linkedin.com/legal).
 
@@ -36,6 +36,12 @@ The Android notification listener:
 - requires the user to grant Android Notification Access.
 
 For predictable intake, use Android Share → CareerPilot on the job listing itself.
+
+## 2.1.11 LinkedIn share-link reliability
+
+- Recognize only the known LinkedIn safety/share wrapper paths and selected-job `currentJobId` URLs using local parsing. Nested targets must resolve to a validated HTTPS LinkedIn job path; lookalike domains, unknown wrappers and excessive nesting are rejected.
+- Preserve the exact user-shared URL for opening. Store a separate normalized job URL only for duplicate identity, so a wrapper or selected-job search link is not silently replaced in the user's record.
+- No LinkedIn/Naukri job page is fetched by this feature; job details still come only from user-shared text/HTML or visible Gmail notification previews.
 
 ## 2.1.9 reliability and security updates
 
