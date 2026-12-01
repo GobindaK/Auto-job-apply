@@ -43,7 +43,7 @@ public class PublicAtsJobResolver {
         "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
     private static final Pattern SMARTRECRUITERS_COMPANY = Pattern.compile("[A-Za-z0-9_-]{1,80}");
     private static final Pattern SMARTRECRUITERS_POSTING = Pattern.compile(
-        "([0-9]{1,20})(?:-[A-Za-z0-9][A-Za-z0-9-]{0,120})?");
+        "(?i)((?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9]{1,20}))(?:-[A-Za-z0-9][A-Za-z0-9-]{0,120})?");
 
     private final ObjectMapper mapper;
     private final HttpClient client;
@@ -267,7 +267,9 @@ public class PublicAtsJobResolver {
     }
 
     private JobResolveResponse mapSmartRecruiters(Target target, JsonNode root) {
-        if (!target.jobId().equals(text(root, "id"))) {
+        String responseId = text(root, "id");
+        String responseUuid = text(root, "uuid");
+        if (!target.jobId().equals(responseId) && !target.jobId().equalsIgnoreCase(responseUuid)) {
             return unavailable(target, "unavailable", "The SmartRecruiters response did not match the requested posting.");
         }
         String companyIdentifier = text(root.path("company"), "identifier");
@@ -298,8 +300,10 @@ public class PublicAtsJobResolver {
 
         String postingValue = text(root, "postingUrl");
         String applyValue = text(root, "applyUrl");
-        String hosted = matchingProviderUrl(postingValue, target) ? postingValue : target.originalUrl();
-        String applyCandidate = matchingProviderUrl(applyValue, target) ? applyValue : "";
+        String hosted = matchingSmartRecruitersUrl(postingValue, target, responseId, responseUuid)
+            ? postingValue : target.originalUrl();
+        String applyCandidate = matchingSmartRecruitersUrl(applyValue, target, responseId, responseUuid)
+            ? applyValue : "";
         String status = description.length() >= 80 ? "complete" : "partial";
         String message = "Retrieved published job details from the SmartRecruiters Posting API. Its public feed does not expose application screening questions; review the employer form yourself.";
         if ("partial".equals(status)) {
@@ -307,6 +311,15 @@ public class PublicAtsJobResolver {
         }
         return response(status, "SMARTRECRUITERS", title, company, location, description,
             target.originalUrl(), hosted, applyCandidate, message, List.of());
+    }
+
+    private boolean matchingSmartRecruitersUrl(String candidate, Target target,
+                                                String responseId, String responseUuid) {
+        Target parsed = targetFor(candidate);
+        if (parsed == null || parsed.provider() != Provider.SMARTRECRUITERS
+            || !parsed.boardOrSite().equalsIgnoreCase(target.boardOrSite())) return false;
+        return parsed.jobId().equals(responseId)
+            || (!responseUuid.isBlank() && parsed.jobId().equalsIgnoreCase(responseUuid));
     }
 
     private void appendSmartRecruitersSection(StringBuilder target, JsonNode section, String fallbackTitle) {
