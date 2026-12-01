@@ -46,7 +46,7 @@ public class JobShareParserTest {
 
     @Test public void unwrapsLinkedInSafetyShareLocallyAndPreservesOriginalUrl() {
         String original = "https://www.linkedin.com/safety/go?url=https%3A%2F%2Fwww.linkedin.com%2Fjobs%2Fview%2F123456789%3FtrackingId%3Dabc";
-        JobShareParser.ParsedJob job = JobShareParser.parse("Senior Engineer\\n" + original, "");
+        JobShareParser.ParsedJob job = JobShareParser.parse("Senior Engineer\n" + original, "");
         assertNotNull(job);
         assertEquals(original, job.url);
         assertEquals("https://www.linkedin.com/jobs/view/123456789?trackingId=abc", job.identityUrl);
@@ -56,7 +56,7 @@ public class JobShareParserTest {
 
     @Test public void normalizesLinkedInCurrentJobIdButKeepsSharedSearchUrl() {
         String original = "https://www.linkedin.com/jobs/search/?currentJobId=123456789&keywords=Java";
-        JobShareParser.ParsedJob job = JobShareParser.parse("Java Engineer\\n" + original, "");
+        JobShareParser.ParsedJob job = JobShareParser.parse("Java Engineer\n" + original, "");
         assertNotNull(job);
         assertEquals(original, job.url);
         assertEquals("https://www.linkedin.com/jobs/view/123456789/", job.identityUrl);
