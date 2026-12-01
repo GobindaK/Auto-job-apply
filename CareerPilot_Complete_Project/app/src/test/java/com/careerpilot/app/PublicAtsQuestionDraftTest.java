@@ -33,8 +33,7 @@ public class PublicAtsQuestionDraftTest {
             PublicAtsQuestionDraft.suggestedAnswer("email", "input_email", profile));
         assertEquals("+91 90000 00000",
             PublicAtsQuestionDraft.suggestedAnswer("phone_number", "input_phone", profile));
-        assertEquals("60 days",
-            PublicAtsQuestionDraft.suggestedAnswer("notice_period", "input_text", profile));
+        assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("notice_period", "input_text", profile));
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("experience", "input_text", profile));
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("skills", "input_text", profile));
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("full_name", "input_email", profile));
