@@ -64,6 +64,15 @@ public class PublicAtsQuestionDraftTest {
         assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("unknown_widget"));
     }
 
+    @Test public void editedScreeningAnswersChangeTheExactApplicationFingerprint() {
+        Map<String,String> fields = new LinkedHashMap<>();
+        fields.put("fullName", "Gobinda Karmakar");
+        String before = ApplicationDraftBuilder.fingerprint("job-123", fields, "Cover letter");
+        fields.put(PublicAtsQuestionDraft.answerKey(1, 0), "Yes");
+        String after = ApplicationDraftBuilder.fingerprint("job-123", fields, "Cover letter");
+        assertNotEquals(before, after);
+    }
+
     @Test public void missingAndOverlongProfileValuesAreHandledSafely() {
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("email", "input_text", null));
         Map<String,String> profile = new LinkedHashMap<>();
