@@ -1693,21 +1693,52 @@ public class MainActivity extends Activity {
                                                   Map<String,String> profileFields,
                                                   Map<String,EditText> editors) {
         if (panel == null || questions == null || questions.length() == 0) return;
-        panel.addView(txt("Employer screening questions · local answer draft", 12, true));
-        panel.addView(txt("CareerPilot can prefill only exact standard fields from your saved profile. Custom eligibility questions stay blank. Review every answer; nothing is sent to the employer by CareerPilot.", 11, false));
+
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(1);
+        section.setPadding(dp(14), dp(14), dp(14), dp(10));
+        section.setBackground(shape(SURFACE, 16));
+        section.setElevation(dp(1));
+        LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(-1, -2);
+        sectionParams.topMargin = dp(8);
+        sectionParams.bottomMargin = dp(10);
+        panel.addView(section, sectionParams);
+
+        TextView sectionTitle = txt("Employer questions · local draft", 14, true);
+        if (Build.VERSION.SDK_INT >= 28) sectionTitle.setAccessibilityHeading(true);
+        section.addView(sectionTitle);
+        section.addView(txt(
+            "Only exact contact fields can be suggested from your profile. Context-specific, choice and file questions stay for the employer site. Nothing is sent to the employer by CareerPilot.",
+            11, false));
+
         int questionLimit = Math.min(questions.length(), 12);
         for (int i = 0; i < questionLimit; i++) {
             JSONObject question = questions.optJSONObject(i);
             if (question == null) continue;
             String label = question.optString("label", "").trim();
             if (label.isEmpty()) continue;
-            boolean required = question.optBoolean("required", false);
-            panel.addView(txt(label + (required ? " · Required" : " · Optional"), 13, true));
+
+            LinearLayout questionCard = new LinearLayout(this);
+            questionCard.setOrientation(1);
+            questionCard.setPadding(dp(12), dp(10), dp(12), dp(8));
+            questionCard.setBackground(shape(0xfff7f9ff, 12));
+            LinearLayout.LayoutParams questionParams = new LinearLayout.LayoutParams(-1, -2);
+            questionParams.topMargin = dp(8);
+            section.addView(questionCard, questionParams);
+
+            TextView questionTitle = txt(label
+                + (question.optBoolean("required", false) ? " · Required" : " · Optional"), 13, true);
+            if (Build.VERSION.SDK_INT >= 28) questionTitle.setAccessibilityHeading(true);
+            questionCard.addView(questionTitle);
+
             JSONArray fields = question.optJSONArray("fields");
             if (fields == null || fields.length() == 0) {
-                panel.addView(txt("No public field schema is available. Complete this question directly on the employer site.", 11, false));
+                questionCard.addView(txt(
+                    "No public field schema is available. Complete this question directly on the employer site.",
+                    11, false));
                 continue;
             }
+
             int fieldLimit = Math.min(fields.length(), 4);
             for (int j = 0; j < fieldLimit; j++) {
                 JSONObject field = fields.optJSONObject(j);
@@ -1715,56 +1746,52 @@ public class MainActivity extends Activity {
                 String type = field.optString("type", "").trim();
                 String fieldName = field.optString("name", "").trim();
                 if (!PublicAtsQuestionDraft.supportsEditableAnswer(type)) {
-                    panel.addView(txt((fieldName.isEmpty() ? "This field" : fieldName)
-                        + " · Complete directly on the employer site (unsupported field type).", 11, false));
+                    questionCard.addView(txt((fieldName.isEmpty() ? "This field" : fieldName)
+                        + " · Complete directly on the employer site.", 11, false));
                     continue;
                 }
+
                 String key = PublicAtsQuestionDraft.answerKey(i, j);
                 String savedAnswer = profileFields == null ? "" : profileFields.get(key);
                 String suggested = PublicAtsQuestionDraft.suggestedAnswer(fieldName, type, profileFields);
                 String initial = savedAnswer == null || savedAnswer.trim().isEmpty() ? suggested : savedAnswer;
-                JSONArray optionArray = field.optJSONArray("options");
-                List<String> options = new ArrayList<>();
-                if (optionArray != null) {
-                    for (int k = 0; k < Math.min(optionArray.length(), 12); k++) {
-                        String option = optionArray.optString(k, "").trim();
-                        if (!option.isEmpty()) options.add(option);
-                    }
-                }
+
                 String safeFieldName = fieldName.isEmpty() ? "Answer " + (j + 1)
                     : fieldName.replace('_', ' ');
                 if (safeFieldName.length() > 100) safeFieldName = safeFieldName.substring(0, 100);
                 boolean multiline = "input_textarea".equalsIgnoreCase(type)
-                    || "textarea".equalsIgnoreCase(type)
-                    || "multi_value_multi_select".equalsIgnoreCase(type)
-                    || "multi_select".equalsIgnoreCase(type);
-                EditText answer = multilineField(options.isEmpty()
-                    ? "Enter your answer" : "Enter exact choice(s) shown below",
-                    multiline ? 3 : 1);
+                    || "textarea".equalsIgnoreCase(type);
+                EditText answer = multiline
+                    ? multilineField("Enter your answer", 3)
+                    : field("Enter your answer");
+                if ("input_email".equalsIgnoreCase(type)) {
+                    answer.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+                } else if ("input_phone".equalsIgnoreCase(type)) {
+                    answer.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+                } else if (!multiline) {
+                    answer.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+                }
+                answer.setFilters(new android.text.InputFilter[] {
+                    new android.text.InputFilter.LengthFilter(2000)
+                });
                 answer.setText(initial == null ? "" : initial);
                 editors.put(key, answer);
-                addDialogField(panel, safeFieldName + " · " + type, answer);
+                addDialogField(questionCard, safeFieldName, answer);
                 if (!suggested.isEmpty() && (savedAnswer == null || savedAnswer.trim().isEmpty())) {
-                    panel.addView(txt("Prefilled from your saved profile · verify and edit before use", 10, false));
-                }
-                if (!options.isEmpty()) {
-                    StringBuilder choices = new StringBuilder("Available choices · ");
-                    for (int k = 0; k < options.size(); k++) {
-                        if (k > 0) choices.append(" / ");
-                        String option = options.get(k);
-                        if (choices.length() + option.length() > 900) break;
-                        choices.append(option);
-                    }
-                    panel.addView(txt(choices.toString(), 11, false));
+                    questionCard.addView(txt(
+                        "Suggested from your saved contact profile · review before use", 10, false));
                 }
             }
             if (fields.length() > fieldLimit) {
-                panel.addView(txt("Additional fields are available on the employer site and are not copied into this draft.", 11, false));
+                questionCard.addView(txt(
+                    "Additional fields must be completed on the employer site.", 11, false));
             }
         }
         if (questions.length() > questionLimit) {
-            panel.addView(txt((questions.length() - questionLimit)
-                + " additional employer questions are not shown here. Complete them on the employer site.", 11, false));
+            section.addView(txt((questions.length() - questionLimit)
+                + " additional employer questions must be completed on the employer site.", 11, false));
         }
     }
 
