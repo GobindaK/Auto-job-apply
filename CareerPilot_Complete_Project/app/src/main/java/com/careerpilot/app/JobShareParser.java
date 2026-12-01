@@ -64,11 +64,11 @@ final class JobShareParser {
             String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
 
             if (isDomain(host, "linkedin.com")) {
-                if (path.matches("^/jobs/view/\\\\d+/?$")) return uri.toASCIIString();
+                if (path.matches("^/jobs/view/\\d+/?$")) return uri.toASCIIString();
 
                 if (isLinkedInSelectedJobPage(path)) {
                     String id = queryValue(uri.getRawQuery(), "currentJobId");
-                    if (id.matches("\\\\d{5,20}")) {
+                    if (id.matches("\\d{5,20}")) {
                         return "https://www.linkedin.com/jobs/view/" + id + "/";
                     }
                 }
