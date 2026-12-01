@@ -106,3 +106,10 @@ For each provider, use a current public posting URL that the user has independen
 For each manual test, record device model, Android version, app version/commit, test date, result and a short redacted note. Do not attach resumes, access tokens, OTPs, cookies, private job-board content or unredacted personal data to CI logs or issue comments.
 
 A release is not fully validated until the live public ATS smoke tests and physical-device Share → Discover → match consent → draft → employer-site handoff tests are complete.
+
+## 2.1.10 UI-feedback verification
+
+- [ ] Verify tonal and primary buttons show a pressed ripple without reducing the 48dp minimum touch target.
+- [ ] Verify the four bottom-navigation items announce their tab label and selected state with TalkBack and keyboard focus.
+- [ ] Verify success, warning, error and informational status banners use matching low-contrast surfaces and remain announced as live status updates.
+- [ ] Verify the disabled “Saved” action is visually distinct and cannot be activated.
