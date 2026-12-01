@@ -41,9 +41,15 @@ public class MainActivity extends Activity {
     static final int INK=0xff17243b, MUTED=0xff64748b, BRAND=0xff3157d5, BG=0xfff4f6fb, SURFACE=0xffffffff, BORDER=0xffe2e8f0;
     int dp(int x){return (int)(x*getResources().getDisplayMetrics().density);}
     GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));d.setStroke(dp(1),BORDER);return d;}
+    android.graphics.drawable.Drawable rippleBackground(int color,int radius,boolean primary){
+        GradientDrawable mask=new GradientDrawable();mask.setColor(Color.WHITE);mask.setCornerRadius(dp(radius));
+        return new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(CareerPilotUiPolicy.rippleColorFor(primary)),
+            shape(color,radius),mask);
+    }
     TextView txt(String s,int z,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(z);t.setTextColor(bold?INK:MUTED);t.setPadding(0,dp(4),0,dp(4));t.setIncludeFontPadding(false);t.setLineSpacing(dp(3),1f);if(bold)t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));return t;}
-    Button btn(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setTextSize(13);b.setAllCaps(false);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setGravity(android.view.Gravity.CENTER);b.setTextColor(BRAND);b.setMinHeight(dp(48));b.setPadding(dp(14),dp(9),dp(14),dp(9));b.setBackground(shape(0xffeef2ff,14));b.setContentDescription(s);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);b.setLayoutParams(p);b.setOnClickListener(v->r.run());return b;}
-    Button primaryBtn(String s,Runnable r){Button b=btn(s,r);b.setTextColor(Color.WHITE);b.setBackground(shape(BRAND,14));return b;}
+    Button btn(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setTextSize(13);b.setAllCaps(false);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setGravity(android.view.Gravity.CENTER);b.setTextColor(BRAND);b.setMinHeight(dp(48));b.setPadding(dp(14),dp(9),dp(14),dp(9));b.setBackground(rippleBackground(0xffeef2ff,14,false));b.setContentDescription(s);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);b.setLayoutParams(p);b.setOnClickListener(v->r.run());return b;}
+    Button primaryBtn(String s,Runnable r){Button b=btn(s,r);b.setTextColor(Color.WHITE);b.setBackground(rippleBackground(BRAND,14,true));return b;}
     EditText field(String h){EditText e=new EditText(this);e.setHint(h);e.setSingleLine(true);e.setTextSize(15);e.setTextColor(INK);e.setHintTextColor(MUTED);e.setPadding(dp(14),dp(11),dp(14),dp(11));e.setMinHeight(dp(50));e.setBackground(shape(SURFACE,12));e.setIncludeFontPadding(false);return e;}
     void addField(EditText e){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(10);content.addView(e,p);}
     void addLabeledField(String label,EditText input){
@@ -72,6 +78,8 @@ public class MainActivity extends Activity {
         if(status==null)return;
         status.setText(message);
         status.setTextColor(color);
+        status.setContentDescription("Status: "+message);
+        status.setBackground(shape(CareerPilotUiPolicy.statusSurfaceFor(color),12));
         status.setVisibility(android.view.View.VISIBLE);
     }
     boolean hasGmailPreviewAccess(){
@@ -163,6 +171,16 @@ public class MainActivity extends Activity {
             android.graphics.drawable.Drawable icon=getDrawable(icons[i]);
             if(icon!=null){icon=icon.mutate();icon.setTint(MUTED);item.setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);}
             item.setContentDescription(targetName(target)+" tab");
+            item.setBackground(rippleBackground(SURFACE,13,false));
+            item.setAccessibilityDelegate(new android.view.View.AccessibilityDelegate(){
+                @Override public void onInitializeAccessibilityNodeInfo(android.view.View host,
+                        android.view.accessibility.AccessibilityNodeInfo info){
+                    super.onInitializeAccessibilityNodeInfo(host,info);
+                    info.setClassName("android.widget.Button");
+                    info.setRoleDescription("Tab");
+                    info.setSelected(target.equals(currentTab));
+                }
+            });
             item.setOnClickListener(v->show(target));
             navigation.addView(item,new LinearLayout.LayoutParams(0,dp(60),1));
         }
@@ -176,7 +194,7 @@ public class MainActivity extends Activity {
             TextView item=(TextView)navigation.getChildAt(i);String target=(String)item.getTag();boolean selected=target.equals(currentTab);
             item.setTextColor(selected?BRAND:MUTED);
             item.setTypeface(Typeface.create("sans-serif-medium",selected?Typeface.BOLD:Typeface.NORMAL));
-            item.setBackground(selected?shape(0xffeaf0ff,13):shape(SURFACE,13));
+            item.setBackground(rippleBackground(selected?0xffeaf0ff:SURFACE,13,false));
             item.setSelected(selected);
             item.setContentDescription(targetName(target)+" tab"+(selected?", selected":""));
             if(Build.VERSION.SDK_INT>=30)item.setStateDescription(selected?"Selected":"");
@@ -339,7 +357,7 @@ public class MainActivity extends Activity {
             actionButton=btn(alreadySaved?"Saved":"Save",alreadySaved?()->{}:()->save(j));
             actionButton.setContentDescription(alreadySaved
                 ?"Already saved in Applications":"Save job to Applications");
-            if(alreadySaved)actionButton.setEnabled(false);
+            if(alreadySaved){actionButton.setEnabled(false);actionButton.setAlpha(0.58f);}
         }else{
             actionButton=btn("Status",()->changeStatus(j));
             actionButton.setContentDescription("Update application status");
