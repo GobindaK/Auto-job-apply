@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current Android candidate: **2.2.8** (version code 31; merges mainline profile Autofill/keyboard improvements and hardens raw-path validation for shared job URLs). The APK is debug-signed; see PR #25 checks for commit-specific CI.
+Current Android candidate: **2.2.8** (version code 31; merges mainline profile Autofill/keyboard improvements and hardens raw-path validation for shared job URLs). The APK is debug-signed; see the current pull request checks for commit-specific CI.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
