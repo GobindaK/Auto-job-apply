@@ -4,9 +4,10 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current Android release: **2.1.9** (version code 22; Android and backend GitHub Actions verification passed).
+Current Android release candidate: **2.1.10** (version code 23; Android CI verification is pending for this commit).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
+- Native controls use consistent pressed-state ripple feedback; status banners use semantic success, warning, error and neutral surfaces, and bottom tabs expose selected state to accessibility services.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
 - Import a job by using Android Share from a LinkedIn or Naukri listing. CareerPilot accepts Android `SEND`, `SEND_MULTIPLE` and selected-text `PROCESS_TEXT` payloads, plus explicitly delivered `VIEW` URLs. It combines shared plain text, HTML, subject, ClipData and bounded text streams (text/plain, text/html or text/uri-list only), deduplicates repeated fragments, caps the assembled payload at 128 KiB, and clears the consumed intent to prevent replay after Activity recreation. Binary attachments are never read as job text. If the share omits a usable description, the app explains why and offers to open the original listing or edit the missing details. The original URL is retained, and the app never fetches the job-board page.
 - When the shared payload contains a clearly labelled external Apply/Careers link, CareerPilot may suggest it as an unverified candidate. The app never fetches or follows it automatically; the user must inspect it and explicitly confirm that it is the official employer application page before it can be saved as the application route.
