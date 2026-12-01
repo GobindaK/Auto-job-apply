@@ -1,0 +1,25 @@
+package com.careerpilot.app;
+
+/** Semantic colors and interaction feedback shared by CareerPilot's native views. */
+public final class CareerPilotUiPolicy {
+    private static final int SUCCESS = 0xff18794e;
+    private static final int WARNING = 0xffb45309;
+    private static final int ERROR = 0xffb42318;
+    private static final int MUTED = 0xff64748b;
+
+    private CareerPilotUiPolicy() { }
+
+    /** Returns a low-contrast surface that matches the foreground status tone. */
+    public static int statusSurfaceFor(int foregroundColor) {
+        if (foregroundColor == SUCCESS) return 0xffeaf7ef;
+        if (foregroundColor == WARNING) return 0xfffff7e8;
+        if (foregroundColor == ERROR) return 0xfffff1f0;
+        if (foregroundColor == MUTED) return 0xfff1f5f9;
+        return 0xffeaf0ff;
+    }
+
+    /** Uses a visible but restrained ripple for both filled and tonal actions. */
+    public static int rippleColorFor(boolean primary) {
+        return primary ? 0x33ffffff : 0x223157d5;
+    }
+}
