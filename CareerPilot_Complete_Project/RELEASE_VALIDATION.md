@@ -27,6 +27,9 @@ Test from the official LinkedIn and Naukri Android apps where available. Do not 
 - [ ] Share a full job listing with `SEND` and `text/plain`.
 - [ ] Share selected text with `PROCESS_TEXT`.
 - [ ] Share a URL-only listing and confirm the original URL is retained and the app asks for missing details rather than fetching the job-board page.
+- [ ] Share a LinkedIn `/safety/go` URL whose `url` parameter points to a valid LinkedIn job; confirm parsing is local-only, the wrapper URL remains stored, and the normalized job identity is separate.
+- [ ] Share a LinkedIn `/jobs/search/?currentJobId=...` URL; confirm the selected job is recognized while the exact shared search URL remains stored.
+- [ ] Share an untrusted wrapper or a LinkedIn safety URL pointing to a lookalike domain; confirm it is rejected without any network request.
 - [ ] Test `SEND_MULTIPLE`, repeated ClipData items, HTML and text URI streams.
 - [ ] Share an unknown/binary content URI while the outer intent claims text; confirm the provider content is not opened as job text.
 - [ ] Confirm duplicate imports are merged without replacing the original listing URL.
