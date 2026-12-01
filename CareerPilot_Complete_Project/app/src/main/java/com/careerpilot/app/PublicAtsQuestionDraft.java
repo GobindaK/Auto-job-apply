@@ -61,6 +61,12 @@ final class PublicAtsQuestionDraft {
         return clean;
     }
 
+    private static boolean isTextType(String type) {
+        return "input_text".equals(type)
+            || "input_textarea".equals(type)
+            || "textarea".equals(type);
+    }
+
     private static String normalize(String value) {
         return value == null ? "" : value.trim().toLowerCase(Locale.ROOT)
             .replaceAll("[^a-z0-9]+", "_")
