@@ -50,6 +50,23 @@ public class ProfileInputPolicyTest {
         assertFalse(ProfileInputPolicy.isOptionalNonNegativeDecimal("1e3"));
     }
 
+    @Test public void trimsOuterWhitespaceAndRejectsInvalidDomainLabels() {
+        assertTrue(ProfileInputPolicy.isOptionalEmailValid(" student@example.com "));
+        assertFalse(ProfileInputPolicy.isOptionalEmailValid("student@-example.com"));
+        assertFalse(ProfileInputPolicy.isOptionalEmailValid("student@example-.com"));
+    }
+
+    @Test public void rejectsPunctuationOnlyPhoneAndMisplacedPlus() {
+        assertFalse(ProfileInputPolicy.isOptionalPhoneValid("()-"));
+        assertFalse(ProfileInputPolicy.isOptionalPhoneValid("91+9000000000"));
+    }
+
+    @Test public void decimalFieldsRequireDigitsAndAtMostTwoFractionalPlaces() {
+        assertTrue(ProfileInputPolicy.isOptionalNonNegativeDecimal("0.01"));
+        assertFalse(ProfileInputPolicy.isOptionalNonNegativeDecimal(".5"));
+        assertFalse(ProfileInputPolicy.isOptionalNonNegativeDecimal("5."));
+    }
+
     @Test public void noticePeriodMustBeAWholeNonNegativeNumber() {
         assertTrue(ProfileInputPolicy.isOptionalNonNegativeInteger("60"));
         assertTrue(ProfileInputPolicy.isOptionalNonNegativeInteger("0"));
