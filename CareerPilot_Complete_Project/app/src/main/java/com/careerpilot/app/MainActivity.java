@@ -816,6 +816,8 @@ public class MainActivity extends Activity {
             show("Profile");
         }));
         content.addView(primaryBtn("Save profile",()->{
+            email.setError(null);phone.setError(null);exp.setError(null);
+            current.setError(null);expected.setError(null);notice.setError(null);
             String emailValue=email.getText().toString().trim();
             if(!ProfileInputPolicy.isOptionalEmailValid(emailValue)){
                 email.setError("Enter a valid email address");
@@ -854,8 +856,6 @@ public class MainActivity extends Activity {
                 toast("Check your notice period before saving.");
                 return;
             }
-            email.setError(null);phone.setError(null);exp.setError(null);
-            current.setError(null);expected.setError(null);notice.setError(null);
             String backendUrl=ApplicationRoutePolicy.normalizeBackendBaseUrl(aiUrl.getText().toString());
             if(!backendUrl.isEmpty()&&!ApplicationRoutePolicy.isSafeBackendBaseUrl(backendUrl)){
                 toast("Use a public HTTPS backend URL without credentials, query parameters or a fragment.");
