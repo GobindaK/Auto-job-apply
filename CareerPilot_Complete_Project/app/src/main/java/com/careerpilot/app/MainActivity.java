@@ -1467,6 +1467,8 @@ public class MainActivity extends Activity {
             job.put("applicationDraft", draft);
             job.put("applicationFingerprint", fingerprint);
             List<String> missing = ApplicationDraftBuilder.missingRequiredFields(finalFields, hasResume);
+            missing.addAll(PublicAtsQuestionDraft.missingRequiredAnswers(
+                parsePublicAtsQuestions(job.optJSONArray("atsQuestions")), finalFields));
             job.put("applicationStatus", missing.isEmpty() ? "READY_FOR_REVIEW" : "NEEDS_INFORMATION");
             job.remove("applicationError");
 
@@ -1733,10 +1735,47 @@ public class MainActivity extends Activity {
     }
 
 
+    private List<PublicAtsQuestionPreview.Question> parsePublicAtsQuestions(JSONArray questions) {
+        List<PublicAtsQuestionPreview.Question> parsed = new ArrayList<>();
+        if (questions == null) return parsed;
+        int questionLimit = Math.min(questions.length(), PublicAtsQuestionPreview.MAX_QUESTIONS);
+        for (int i = 0; i < questionLimit; i++) {
+            JSONObject question = questions.optJSONObject(i);
+            if (question == null) continue;
+            String label = question.optString("label", "").trim();
+            if (label.isEmpty()) continue;
+            List<PublicAtsQuestionPreview.Field> fields = new ArrayList<>();
+            JSONArray fieldArray = question.optJSONArray("fields");
+            if (fieldArray != null) {
+                int fieldLimit = Math.min(fieldArray.length(), PublicAtsQuestionPreview.MAX_FIELDS_PER_QUESTION);
+                for (int j = 0; j < fieldLimit; j++) {
+                    JSONObject field = fieldArray.optJSONObject(j);
+                    if (field == null) continue;
+                    String name = field.optString("name", "").trim();
+                    String type = field.optString("type", "").trim();
+                    List<String> options = new ArrayList<>();
+                    JSONArray values = field.optJSONArray("options");
+                    if (values != null) {
+                        int optionLimit = Math.min(values.length(), PublicAtsQuestionPreview.MAX_OPTIONS_PER_FIELD);
+                        for (int k = 0; k < optionLimit; k++) {
+                            String option = values.optString(k, "").trim();
+                            if (!option.isEmpty()) options.add(option);
+                        }
+                    }
+                    fields.add(new PublicAtsQuestionPreview.Field(name, type, options));
+                }
+            }
+            parsed.add(new PublicAtsQuestionPreview.Question(label,
+                question.optBoolean("required", false), fields));
+        }
+        return parsed;
+    }
+
     private void addPublicAtsQuestionDraftEditor(LinearLayout panel, JSONArray questions,
                                                   Map<String,String> profileFields,
                                                   Map<String,EditText> editors) {
-        if (panel == null || questions == null || questions.length() == 0) return;
+        List<PublicAtsQuestionPreview.Question> parsed = parsePublicAtsQuestions(questions);
+        if (panel == null || parsed.isEmpty()) return;
 
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(1);
@@ -1752,16 +1791,11 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 28) sectionTitle.setAccessibilityHeading(true);
         section.addView(sectionTitle);
         section.addView(txt(
-            "Only exact contact fields can be suggested from your profile. Context-specific, choice and file questions stay for the employer site. Nothing is sent to the employer by CareerPilot.",
+            "Only exact contact fields can be suggested from your profile. You choose any listed single- or multiple-choice answers yourself. Unsupported and file-upload fields stay on the employer site; nothing is sent by CareerPilot.",
             11, false));
 
-        int questionLimit = Math.min(questions.length(), 12);
-        for (int i = 0; i < questionLimit; i++) {
-            JSONObject question = questions.optJSONObject(i);
-            if (question == null) continue;
-            String label = question.optString("label", "").trim();
-            if (label.isEmpty()) continue;
-
+        for (int i = 0; i < parsed.size(); i++) {
+            PublicAtsQuestionPreview.Question question = parsed.get(i);
             LinearLayout questionCard = new LinearLayout(this);
             questionCard.setOrientation(1);
             questionCard.setPadding(dp(12), dp(10), dp(12), dp(8));
@@ -1770,44 +1804,103 @@ public class MainActivity extends Activity {
             questionParams.topMargin = dp(8);
             section.addView(questionCard, questionParams);
 
-            TextView questionTitle = txt(label
-                + (question.optBoolean("required", false) ? " · Required" : " · Optional"), 13, true);
+            TextView questionTitle = txt(question.label
+                + (question.required ? " · Required" : " · Optional"), 13, true);
             if (Build.VERSION.SDK_INT >= 28) questionTitle.setAccessibilityHeading(true);
             questionCard.addView(questionTitle);
 
-            JSONArray fields = question.optJSONArray("fields");
-            if (fields == null || fields.length() == 0) {
+            if (question.fields == null || question.fields.isEmpty()) {
                 questionCard.addView(txt(
                     "No public field schema is available. Complete this question directly on the employer site.",
                     11, false));
                 continue;
             }
 
-            int fieldLimit = Math.min(fields.length(), 4);
+            int fieldLimit = Math.min(question.fields.size(), PublicAtsQuestionPreview.MAX_FIELDS_PER_QUESTION);
             for (int j = 0; j < fieldLimit; j++) {
-                JSONObject field = fields.optJSONObject(j);
-                if (field == null) continue;
-                String type = field.optString("type", "").trim();
-                String fieldName = field.optString("name", "").trim();
-                if (!PublicAtsQuestionDraft.supportsEditableAnswer(type)) {
-                    questionCard.addView(txt((fieldName.isEmpty() ? "This field" : fieldName)
-                        + " · Complete directly on the employer site.", 11, false));
+                PublicAtsQuestionPreview.Field fieldSchema = question.fields.get(j);
+                if (fieldSchema == null) continue;
+                String type = fieldSchema.type == null ? "" : fieldSchema.type.trim();
+                String fieldName = fieldSchema.name == null || fieldSchema.name.trim().isEmpty()
+                    ? "Answer " + (j + 1) : fieldSchema.name.trim().replace('_', ' ');
+                if (fieldName.length() > 100) fieldName = fieldName.substring(0, 100);
+                String key = PublicAtsQuestionDraft.answerKey(i, j);
+                String savedAnswer = profileFields == null ? "" : profileFields.get(key);
+
+                if (PublicAtsQuestionDraft.supportsChoiceAnswer(type)) {
+                    List<String> options = PublicAtsQuestionDraft.cleanOptions(fieldSchema.options);
+                    if (options.isEmpty()) {
+                        questionCard.addView(txt(fieldName
+                            + " · No usable public choices; complete this field on the employer site.", 11, false));
+                        continue;
+                    }
+                    boolean multiSelect = PublicAtsQuestionDraft.supportsMultiChoiceAnswer(type);
+                    EditText storedAnswer = new EditText(this);
+                    storedAnswer.setVisibility(android.view.View.GONE);
+                    List<String> selected = PublicAtsQuestionDraft.decodeSelection(savedAnswer, options, multiSelect);
+                    storedAnswer.setText(PublicAtsQuestionDraft.encodeSelection(selected, options, multiSelect));
+                    editors.put(key, storedAnswer);
+
+                    TextView fieldTitle = txt(fieldName
+                        + (multiSelect ? " · Select all that apply" : " · Select one"), 12, true);
+                    questionCard.addView(fieldTitle);
+
+                    if (!multiSelect) {
+                        RadioGroup choices = new RadioGroup(this);
+                        choices.setOrientation(RadioGroup.VERTICAL);
+                        for (String option : options) {
+                            RadioButton choice = new RadioButton(this);
+                            choice.setId(android.view.View.generateViewId());
+                            choice.setTag(option);
+                            choice.setText(option);
+                            choice.setTextSize(13);
+                            choice.setTextColor(INK);
+                            choices.addView(choice);
+                            if (selected.contains(option)) choice.setChecked(true);
+                        }
+                        choices.setOnCheckedChangeListener((group, checkedId) -> {
+                            RadioButton checked = group.findViewById(checkedId);
+                            Object tag = checked == null ? null : checked.getTag();
+                            List<String> chosen = tag == null
+                                ? Collections.emptyList() : Collections.singletonList(String.valueOf(tag));
+                            storedAnswer.setText(PublicAtsQuestionDraft.encodeSelection(chosen, options, false));
+                        });
+                        questionCard.addView(choices);
+                    } else {
+                        LinearLayout choices = new LinearLayout(this);
+                        choices.setOrientation(LinearLayout.VERTICAL);
+                        List<CheckBox> boxes = new ArrayList<>();
+                        for (String option : options) {
+                            CheckBox choice = new CheckBox(this);
+                            choice.setText(option);
+                            choice.setTextSize(13);
+                            choice.setTextColor(INK);
+                            choice.setChecked(selected.contains(option));
+                            boxes.add(choice);
+                            choices.addView(choice);
+                        }
+                        Runnable saveChoices = () -> {
+                            List<String> chosen = new ArrayList<>();
+                            for (int k = 0; k < boxes.size(); k++) {
+                                if (boxes.get(k).isChecked()) chosen.add(options.get(k));
+                            }
+                            storedAnswer.setText(PublicAtsQuestionDraft.encodeSelection(chosen, options, true));
+                        };
+                        for (CheckBox choice : boxes) choice.setOnCheckedChangeListener((button, checked) -> saveChoices.run());
+                        questionCard.addView(choices);
+                    }
                     continue;
                 }
 
-                String key = PublicAtsQuestionDraft.answerKey(i, j);
-                String savedAnswer = profileFields == null ? "" : profileFields.get(key);
-                String suggested = PublicAtsQuestionDraft.suggestedAnswer(fieldName, type, profileFields);
-                String initial = savedAnswer == null || savedAnswer.trim().isEmpty() ? suggested : savedAnswer;
+                if (!PublicAtsQuestionDraft.supportsEditableAnswer(type)) {
+                    questionCard.addView(txt(fieldName + " · Complete directly on the employer site.", 11, false));
+                    continue;
+                }
 
-                String safeFieldName = fieldName.isEmpty() ? "Answer " + (j + 1)
-                    : fieldName.replace('_', ' ');
-                if (safeFieldName.length() > 100) safeFieldName = safeFieldName.substring(0, 100);
-                boolean multiline = "input_textarea".equalsIgnoreCase(type)
-                    || "textarea".equalsIgnoreCase(type);
-                EditText answer = multiline
-                    ? multilineField("Enter your answer", 3)
-                    : field("Enter your answer");
+                String suggested = PublicAtsQuestionDraft.suggestedAnswer(fieldSchema.name, type, profileFields);
+                String initial = savedAnswer == null || savedAnswer.trim().isEmpty() ? suggested : savedAnswer;
+                boolean multiline = "input_textarea".equalsIgnoreCase(type) || "textarea".equalsIgnoreCase(type);
+                EditText answer = multiline ? multilineField("Enter your answer", 3) : field("Enter your answer");
                 if ("input_email".equalsIgnoreCase(type)) {
                     answer.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                         | android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
@@ -1822,60 +1915,15 @@ public class MainActivity extends Activity {
                 });
                 answer.setText(initial == null ? "" : initial);
                 editors.put(key, answer);
-                addDialogField(questionCard, safeFieldName, answer);
+                addDialogField(questionCard, fieldName, answer);
                 if (!suggested.isEmpty() && (savedAnswer == null || savedAnswer.trim().isEmpty())) {
                     questionCard.addView(txt(
                         "Suggested from your saved contact profile · review before use", 10, false));
                 }
             }
-            if (fields.length() > fieldLimit) {
-                questionCard.addView(txt(
-                    "Additional fields must be completed on the employer site.", 11, false));
+            if (question.fields.size() > fieldLimit) {
+                questionCard.addView(txt("Additional fields must be completed on the employer site.", 11, false));
             }
-        }
-        if (questions.length() > questionLimit) {
-            section.addView(txt((questions.length() - questionLimit)
-                + " additional employer questions must be completed on the employer site.", 11, false));
-        }
-    }
-
-    private void addPublicAtsQuestionPreview(LinearLayout panel, JSONArray questions) {
-        if (panel == null || questions == null || questions.length() == 0) return;
-        List<PublicAtsQuestionPreview.Question> preview = new ArrayList<>();
-        int questionLimit = Math.min(questions.length(), PublicAtsQuestionPreview.MAX_QUESTIONS);
-        for (int i = 0; i < questionLimit; i++) {
-            JSONObject question = questions.optJSONObject(i);
-            if (question == null) continue;
-            String label = question.optString("label", "").trim();
-            if (label.isEmpty()) continue;
-            List<PublicAtsQuestionPreview.Field> fields = new ArrayList<>();
-            JSONArray fieldArray = question.optJSONArray("fields");
-            if (fieldArray != null) {
-                int fieldLimit = Math.min(fieldArray.length(), PublicAtsQuestionPreview.MAX_FIELDS_PER_QUESTION);
-                for (int j = 0; j < fieldLimit; j++) {
-                    JSONObject field = fieldArray.optJSONObject(j);
-                    if (field == null) continue;
-                    String type = field.optString("type", "").trim();
-                    List<String> options = new ArrayList<>();
-                    JSONArray values = field.optJSONArray("options");
-                    if (values != null) {
-                        int optionLimit = Math.min(values.length(), PublicAtsQuestionPreview.MAX_OPTIONS_PER_FIELD);
-                        for (int k = 0; k < optionLimit; k++) {
-                            String option = values.optString(k, "").trim();
-                            if (!option.isEmpty()) options.add(option);
-                        }
-                    }
-                    fields.add(new PublicAtsQuestionPreview.Field(type, options));
-                }
-            }
-            preview.add(new PublicAtsQuestionPreview.Question(label,
-                question.optBoolean("required", false), fields));
-        }
-        String formatted = PublicAtsQuestionPreview.format(preview);
-        if (!formatted.isEmpty()) {
-            panel.addView(txt("Employer application questions · preview only", 12, true));
-            panel.addView(txt(formatted, 12, false));
-            panel.addView(txt("These are public form labels and choices, not answers. CareerPilot does not answer or submit employer questions.", 11, false));
         }
     }
 

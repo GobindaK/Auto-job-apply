@@ -1,7 +1,11 @@
 package com.careerpilot.app;
 
 import org.junit.Test;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import static org.junit.Assert.*;
 
@@ -27,12 +31,9 @@ public class PublicAtsQuestionDraftTest {
 
     @Test public void mapsOnlyExactStandardProfileFields() {
         Map<String,String> profile = profile();
-        assertEquals("Gobinda Karmakar",
-            PublicAtsQuestionDraft.suggestedAnswer("full_name", "input_text", profile));
-        assertEquals("gobinda@example.com",
-            PublicAtsQuestionDraft.suggestedAnswer("email", "input_email", profile));
-        assertEquals("+91 90000 00000",
-            PublicAtsQuestionDraft.suggestedAnswer("phone_number", "input_phone", profile));
+        assertEquals("Gobinda Karmakar", PublicAtsQuestionDraft.suggestedAnswer("full_name", "input_text", profile));
+        assertEquals("gobinda@example.com", PublicAtsQuestionDraft.suggestedAnswer("email", "input_email", profile));
+        assertEquals("+91 90000 00000", PublicAtsQuestionDraft.suggestedAnswer("phone_number", "input_phone", profile));
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("notice_period", "input_text", profile));
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("experience", "input_text", profile));
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("skills", "input_text", profile));
@@ -50,31 +51,104 @@ public class PublicAtsQuestionDraftTest {
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("question_12345", "input_text", profile));
     }
 
-    @Test public void doesNotPrefillChoiceOrNumericFields() {
+    @Test public void profileSuggestionsNeverPopulateChoiceOrNumericFields() {
         Map<String,String> profile = profile();
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("email", "multi_value_single_select", profile));
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("experience", "input_number", profile));
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("skills", "multi_value_multi_select", profile));
     }
 
-    @Test public void supportsOnlyTextualDraftFieldsAndLeavesChoicesForEmployerSite() {
-        assertTrue(PublicAtsQuestionDraft.supportsEditableAnswer("input_text"));
-        assertTrue(PublicAtsQuestionDraft.supportsEditableAnswer("input_email"));
-        assertTrue(PublicAtsQuestionDraft.supportsEditableAnswer("input_phone"));
-        assertTrue(PublicAtsQuestionDraft.supportsEditableAnswer("textarea"));
-        assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("multi_value_single_select"));
-        assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("multi_value_multi_select"));
-        assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("select"));
-        assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("input_file"));
-        assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("input_hidden"));
-        assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("unknown_widget"));
+    @Test public void recognizesOnlyExplicitGreenhouseChoiceWidgets() {
+        assertTrue(PublicAtsQuestionDraft.supportsSingleChoiceAnswer("multi_value_single_select"));
+        assertTrue(PublicAtsQuestionDraft.supportsMultiChoiceAnswer("multi_value_multi_select"));
+        assertTrue(PublicAtsQuestionDraft.supportsChoiceAnswer("multi_value_single_select"));
+        assertFalse(PublicAtsQuestionDraft.supportsChoiceAnswer("select"));
+        assertFalse(PublicAtsQuestionDraft.supportsChoiceAnswer("input_file"));
+        assertFalse(PublicAtsQuestionDraft.supportsChoiceAnswer("input_hidden"));
+        assertFalse(PublicAtsQuestionDraft.supportsChoiceAnswer("unknown_widget"));
+    }
+
+    @Test public void cleansOptionsByTrimmingRemovingDuplicatesAndBounding() {
+        List<String> raw = Arrays.asList(" Yes ", "yes", "No", "", "  ", "Remote\nwork");
+        assertEquals(Arrays.asList("Yes", "No", "Remote work"), PublicAtsQuestionDraft.cleanOptions(raw));
+        List<String> many = new ArrayList<>();
+        for (int i = 0; i < 70; i++) many.add("Option " + i);
+        assertEquals(PublicAtsQuestionDraft.MAX_OPTIONS, PublicAtsQuestionDraft.cleanOptions(many).size());
+        assertEquals(PublicAtsQuestionDraft.MAX_OPTION_CHARS,
+            PublicAtsQuestionDraft.cleanOptions(Collections.singletonList("x".repeat(300))).get(0).length());
+    }
+
+    @Test public void singleChoiceEncodingAcceptsOnlyOneCurrentProviderOption() {
+        List<String> options = Arrays.asList("Yes", "No");
+        String encoded = PublicAtsQuestionDraft.encodeSelection(Arrays.asList("no", "Unknown", "YES"), options, false);
+        assertEquals("3:Yes", encoded);
+        assertEquals(Collections.singletonList("Yes"), PublicAtsQuestionDraft.decodeSelection(encoded, options, false));
+    }
+
+    @Test public void multiChoiceEncodingIsDeduplicatedAndUsesProviderOptionOrder() {
+        List<String> options = Arrays.asList("Remote", "Hybrid", "On-site");
+        String encoded = PublicAtsQuestionDraft.encodeSelection(
+            Arrays.asList("On-site", "Remote", "Remote", "Unknown"), options, true);
+        assertEquals("6:Remote7:On-site", encoded);
+        assertEquals(Arrays.asList("Remote", "On-site"),
+            PublicAtsQuestionDraft.decodeSelection(encoded, options, true));
+    }
+
+    @Test public void malformedOrStaleSelectionsAreRejected() {
+        List<String> options = Arrays.asList("Yes", "No");
+        assertTrue(PublicAtsQuestionDraft.decodeSelection("4:Yes", options, false).isEmpty());
+        assertTrue(PublicAtsQuestionDraft.decodeSelection("6:Ignore", options, false).isEmpty());
+        assertTrue(PublicAtsQuestionDraft.decodeSelection("x:Yes", options, false).isEmpty());
+        assertTrue(PublicAtsQuestionDraft.decodeSelection("3:Yes", Collections.singletonList("No"), false).isEmpty());
+        assertEquals(Collections.singletonList("Yes"),
+            PublicAtsQuestionDraft.decodeSelection("3:Yes2:No", options, false));
+    }
+
+    @Test public void requiredSupportedQuestionAnswersAreReportedUntilUserSelectsOrEntersThem() {
+        List<PublicAtsQuestionPreview.Field> fields = Arrays.asList(
+            new PublicAtsQuestionPreview.Field("input_text", Collections.emptyList()),
+            new PublicAtsQuestionPreview.Field("multi_value_single_select", Arrays.asList("Yes", "No")));
+        List<PublicAtsQuestionPreview.Question> questions = Collections.singletonList(
+            new PublicAtsQuestionPreview.Question("Work authorization", true, fields));
+        Map<String,String> answers = new LinkedHashMap<>();
+        answers.put(PublicAtsQuestionDraft.answerKey(0, 0), "Reviewed");
+        assertEquals(Collections.singletonList("Employer question: Work authorization"),
+            PublicAtsQuestionDraft.missingRequiredAnswers(questions, answers));
+        answers.put(PublicAtsQuestionDraft.answerKey(0, 1),
+            PublicAtsQuestionDraft.encodeSelection(Collections.singletonList("No"), Arrays.asList("Yes", "No"), false));
+        assertTrue(PublicAtsQuestionDraft.missingRequiredAnswers(questions, answers).isEmpty());
+    }
+
+    @Test public void unsupportedRequiredFieldsRemainForEmployerSite() {
+        List<PublicAtsQuestionPreview.Field> fields = Arrays.asList(
+            new PublicAtsQuestionPreview.Field("input_file", Collections.emptyList()),
+            new PublicAtsQuestionPreview.Field("input_hidden", Collections.emptyList()),
+            new PublicAtsQuestionPreview.Field("unknown_widget", Collections.emptyList()));
+        List<PublicAtsQuestionPreview.Question> questions = Collections.singletonList(
+            new PublicAtsQuestionPreview.Question("Documents and declarations", true, fields));
+        assertTrue(PublicAtsQuestionDraft.missingRequiredAnswers(questions, Collections.emptyMap()).isEmpty());
+    }
+
+    @Test public void emptyChoiceOptionsCannotCountAsAnAnswer() {
+        assertFalse(PublicAtsQuestionDraft.hasAnswer("multi_value_single_select", "3:Yes", Collections.emptyList()));
+        assertFalse(PublicAtsQuestionDraft.hasAnswer("multi_value_multi_select", "", Arrays.asList("A", "B")));
+    }
+
+    @Test public void editedChoiceAnswersChangeTheExactApplicationFingerprint() {
+        Map<String,String> fields = new LinkedHashMap<>();
+        fields.put("fullName", "Gobinda Karmakar");
+        String before = ApplicationDraftBuilder.fingerprint("job-123", fields, "Cover letter");
+        fields.put(PublicAtsQuestionDraft.answerKey(1, 0),
+            PublicAtsQuestionDraft.encodeSelection(Collections.singletonList("Yes"), Arrays.asList("Yes", "No"), false));
+        String after = ApplicationDraftBuilder.fingerprint("job-123", fields, "Cover letter");
+        assertNotEquals(before, after);
     }
 
     @Test public void editedScreeningAnswersChangeTheExactApplicationFingerprint() {
         Map<String,String> fields = new LinkedHashMap<>();
         fields.put("fullName", "Gobinda Karmakar");
         String before = ApplicationDraftBuilder.fingerprint("job-123", fields, "Cover letter");
-        fields.put(PublicAtsQuestionDraft.answerKey(1, 0), "Yes");
+        fields.put(PublicAtsQuestionDraft.answerKey(1, 0), "Reviewed answer");
         String after = ApplicationDraftBuilder.fingerprint("job-123", fields, "Cover letter");
         assertNotEquals(before, after);
     }

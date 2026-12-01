@@ -1,14 +1,22 @@
 package com.careerpilot.app;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Builds local-only answer drafts for public ATS question metadata.
- * It prefills only unambiguous contact fields; contextual answers stay blank.
- * It never submits form data.
+ * Profile suggestions are limited to exact contact fields. Choice answers are always
+ * selected by the user from the provider's bounded option list; this class never submits.
  */
 final class PublicAtsQuestionDraft {
+    static final int MAX_OPTIONS = 50;
+    static final int MAX_OPTION_CHARS = 200;
+
     private PublicAtsQuestionDraft() { }
 
     static String answerKey(int questionIndex, int fieldIndex) {
@@ -25,18 +33,92 @@ final class PublicAtsQuestionDraft {
             || "input_phone".equals(normalized);
     }
 
+    static boolean supportsSingleChoiceAnswer(String type) {
+        return "multi_value_single_select".equals(normalize(type));
+    }
+
+    static boolean supportsMultiChoiceAnswer(String type) {
+        return "multi_value_multi_select".equals(normalize(type));
+    }
+
+    static boolean supportsChoiceAnswer(String type) {
+        return supportsSingleChoiceAnswer(type) || supportsMultiChoiceAnswer(type);
+    }
+
+    static List<String> cleanOptions(List<String> options) {
+        if (options == null || options.isEmpty()) return new ArrayList<>();
+        Map<String,String> unique = new LinkedHashMap<>();
+        for (String raw : options) {
+            if (unique.size() >= MAX_OPTIONS) break;
+            if (raw == null) continue;
+            String clean = raw.replaceAll("[\\p{Cntrl}]", " ")
+                .replaceAll("\\s+", " ").trim();
+            if (clean.isEmpty()) continue;
+            if (clean.length() > MAX_OPTION_CHARS) {
+                int end = MAX_OPTION_CHARS;
+                if (Character.isHighSurrogate(clean.charAt(end - 1))) end--;
+                clean = clean.substring(0, end);
+            }
+            String key = clean.toLowerCase(Locale.ROOT);
+            if (!unique.containsKey(key)) unique.put(key, clean);
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    /** Stores selected provider labels as an unambiguous local length-prefixed value. */
+    static String encodeSelection(List<String> selected, List<String> options, boolean multiSelect) {
+        List<String> accepted = selectAllowedOptions(selected, options, multiSelect);
+        StringBuilder encoded = new StringBuilder();
+        for (String option : accepted) encoded.append(option.length()).append(':').append(option);
+        return encoded.toString();
+    }
+
+    /** Decodes a saved local selection and revalidates it against the current option list. */
+    static List<String> decodeSelection(String encoded, List<String> options, boolean multiSelect) {
+        return selectAllowedOptions(parseEncodedSelection(encoded), options, multiSelect);
+    }
+
+    static boolean hasAnswer(String type, String answer, List<String> options) {
+        if (supportsSingleChoiceAnswer(type)) return !decodeSelection(answer, options, false).isEmpty();
+        if (supportsMultiChoiceAnswer(type)) return !decodeSelection(answer, options, true).isEmpty();
+        return !supportsEditableAnswer(type) || (answer != null && !answer.trim().isEmpty());
+    }
+
     /**
-     * Prefills only unambiguous standard contact/profile fields. Custom questions such as
-     * work authorization, sponsorship, demographic or eligibility questions remain blank.
+     * Required questions with supported local fields must have a user-entered answer.
+     * Unknown, hidden, file-upload and unsupported controls are left for the employer site.
      */
+    static List<String> missingRequiredAnswers(List<PublicAtsQuestionPreview.Question> questions,
+                                               Map<String,String> answers) {
+        List<String> missing = new ArrayList<>();
+        if (questions == null || questions.isEmpty()) return missing;
+        for (int i = 0; i < questions.size(); i++) {
+            PublicAtsQuestionPreview.Question question = questions.get(i);
+            if (question == null || !question.required || question.fields == null) continue;
+            boolean questionMissing = false;
+            for (int j = 0; j < question.fields.size(); j++) {
+                PublicAtsQuestionPreview.Field field = question.fields.get(j);
+                if (field == null || (!supportsEditableAnswer(field.type) && !supportsChoiceAnswer(field.type))) continue;
+                String answer = answers == null ? "" : answers.get(answerKey(i, j));
+                if (!hasAnswer(field.type, answer, field.options)) {
+                    questionMissing = true;
+                    break;
+                }
+            }
+            if (questionMissing) {
+                String label = question.label == null ? "" : question.label.trim();
+                if (label.length() > 120) label = label.substring(0, 120);
+                missing.add("Employer question: " + (label.isEmpty() ? "Required answer" : label));
+            }
+        }
+        return missing;
+    }
+
+    /** Prefills only unambiguous standard contact/profile fields. */
     static String suggestedAnswer(String fieldName, String type, Map<String,String> profile) {
         if (profile == null) return "";
         String normalizedType = normalize(type);
-        if (!("input_text".equals(normalizedType)
-            || "input_textarea".equals(normalizedType)
-            || "textarea".equals(normalizedType)
-            || "input_email".equals(normalizedType)
-            || "input_phone".equals(normalizedType))) return "";
+        if (!supportsEditableAnswer(normalizedType)) return "";
 
         String key = normalize(fieldName);
         String profileKey;
@@ -58,10 +140,59 @@ final class PublicAtsQuestionDraft {
         return clean;
     }
 
+    private static List<String> selectAllowedOptions(List<String> selected, List<String> options,
+                                                      boolean multiSelect) {
+        List<String> allowed = cleanOptions(options);
+        if (selected == null || selected.isEmpty() || allowed.isEmpty()) return new ArrayList<>();
+        Set<String> requested = new LinkedHashSet<>();
+        for (String value : selected) {
+            if (value == null) continue;
+            String clean = value.replaceAll("[\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim();
+            if (!clean.isEmpty()) requested.add(clean.toLowerCase(Locale.ROOT));
+        }
+        List<String> result = new ArrayList<>();
+        for (String option : allowed) {
+            if (requested.contains(option.toLowerCase(Locale.ROOT))) {
+                result.add(option);
+                if (!multiSelect) break;
+            }
+        }
+        return result;
+    }
+
+    private static List<String> parseEncodedSelection(String encoded) {
+        List<String> parsed = new ArrayList<>();
+        if (encoded == null || encoded.isEmpty() || encoded.length() > MAX_OPTIONS * (MAX_OPTION_CHARS + 4)) {
+            return parsed;
+        }
+        int cursor = 0;
+        while (cursor < encoded.length()) {
+            int colon = encoded.indexOf(':', cursor);
+            if (colon <= cursor || colon - cursor > 3) return new ArrayList<>();
+            for (int i = cursor; i < colon; i++) {
+                if (!Character.isDigit(encoded.charAt(i))) return new ArrayList<>();
+            }
+            int length;
+            try {
+                length = Integer.parseInt(encoded.substring(cursor, colon));
+            } catch (NumberFormatException invalid) {
+                return new ArrayList<>();
+            }
+            if (length <= 0 || length > MAX_OPTION_CHARS) return new ArrayList<>();
+            int start = colon + 1;
+            int end = start + length;
+            if (end > encoded.length()) return new ArrayList<>();
+            String value = encoded.substring(start, end);
+            if (value.trim().isEmpty()) return new ArrayList<>();
+            parsed.add(value);
+            if (parsed.size() > MAX_OPTIONS) return new ArrayList<>();
+            cursor = end;
+        }
+        return parsed;
+    }
+
     private static boolean isTextType(String type) {
-        return "input_text".equals(type)
-            || "input_textarea".equals(type)
-            || "textarea".equals(type);
+        return "input_text".equals(type) || "input_textarea".equals(type) || "textarea".equals(type);
     }
 
     private static String normalize(String value) {

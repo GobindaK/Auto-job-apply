@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current Android release: **2.2.1** (version code 24; Android and backend GitHub Actions verification passed).
+Current Android release: **2.2.2** (version code 25; Android and backend GitHub Actions verification passed).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
@@ -45,6 +45,14 @@ For predictable intake, use Android Share → CareerPilot on the job listing its
 - Discover, Applications and Resume empty states now use centered icon, heading, concise guidance and a clear next action.
 - Bottom-navigation labels use a more readable 12sp size while preserving the four accessible tab destinations.
 - Ashby posting IDs are validated against RFC UUID version and variant bits before the public board feed is requested.
+
+## 2.2.2 structured employer-question drafts
+
+- Greenhouse public question metadata can be prepared locally for text, email, phone, single-choice and multi-choice fields. Choice widgets render the provider's bounded option labels as radio buttons or checkboxes; the student must select every answer.
+- Choice selections are validated against the current option list, stored in an unambiguous local representation and included in the exact application-draft fingerprint. If the question schema changes, the existing draft is invalidated.
+- Required questions with supported local fields and no answer keep the application draft in NEEDS_INFORMATION. Unsupported, hidden and file-upload fields remain for completion directly on the employer site.
+- Profile prefill remains restricted to exact full-name, email and phone fields with compatible text widgets. It never guesses work authorization, sponsorship, demographic, eligibility, experience or notice-period answers.
+- CareerPilot only prepares and saves local answers. It does not POST answers to an ATS, fill the employer's live form or submit an application.
 
 ## Official public ATS job details
 
