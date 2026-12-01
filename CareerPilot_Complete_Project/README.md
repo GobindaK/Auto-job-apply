@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current Android release: **2.2.4** (version code 27; Android and backend GitHub Actions verification passed).
+Current Android candidate: **2.2.5** (version code 28; semantic ATS question-schema invalidation; Android and backend GitHub Actions verification pending for this commit).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
@@ -18,6 +18,10 @@ Current Android release: **2.2.4** (version code 27; Android and backend GitHub 
 - Application tracker with Saved, Reviewing, Applied, Interview, Rejected and Offer statuses; the 20-per-day applied limit is a tracker guard, not an automatic application feature.
 - Manual job entry and local persistence.
 - Application drafts and browser handoff are user-controlled. CareerPilot does not expose an inactive auto-apply preference or submit external applications; the user reviews and submits on the employer site.
+
+## 2.2.5 application-draft stability
+
+- Public ATS question schemas are fingerprinted semantically rather than by raw JSON serialization. Cosmetic whitespace, JSON object-property ordering and provider option ordering do not invalidate a saved draft. Question/field order, required state, field names/types or the allowed option set do invalidate it, because those changes can alter the meaning or validity of a saved answer.
 
 ## Job-board integration boundaries
 
