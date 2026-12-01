@@ -22,12 +22,7 @@ final class PublicAtsQuestionDraft {
             || "input_textarea".equals(normalized)
             || "textarea".equals(normalized)
             || "input_email".equals(normalized)
-            || "input_phone".equals(normalized)
-            || "multi_value_single_select".equals(normalized)
-            || "multi_value_multi_select".equals(normalized)
-            || "select".equals(normalized)
-            || "single_select".equals(normalized)
-            || "multi_select".equals(normalized);
+            || "input_phone".equals(normalized);
     }
 
     /**
