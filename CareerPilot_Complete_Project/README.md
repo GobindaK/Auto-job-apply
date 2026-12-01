@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current Android release: **2.2.0** (version code 23; Android and backend GitHub Actions verification passed).
+Current Android release: **2.2.1** (version code 24; Android and backend GitHub Actions verification passed).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Search shortcuts for LinkedIn and Naukri using the target role and preferred location, plus skills entered in the profile or detected locally from the uploaded resume. Searches open the official job-board sites; import individual listings with Android Share.
@@ -48,7 +48,7 @@ For predictable intake, use Android Share → CareerPilot on the job listing its
 
 ## Official public ATS job details
 
-After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API, Lever Postings API, Ashby's public Job Postings API or SmartRecruiters' public Posting API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever/Ashby/SmartRecruiters job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. A safe Apply link found in the shared payload is prefilled into the editable application-route field only as an unverified suggestion; the user must inspect and explicitly confirm it. Bounded Greenhouse question labels, field types and public choices are retained in the application draft as a preview only, with a server-side character budget; CareerPilot never generates answers or submits the form. Provider responses are checked against the requested posting ID, and ambiguous repeated path separators are rejected.
+After the user independently verifies an employer application URL, the application draft can optionally request public job details from the documented Greenhouse Job Board API, Lever Postings API, Ashby's public Job Postings API or SmartRecruiters' public Posting API. This opt-in sends only that verified job URL to the configured CareerPilot backend; it does not send the resume or profile. The backend accepts only direct published Greenhouse/Lever/Ashby/SmartRecruiters job URLs and calls fixed official API hosts, never the LinkedIn/Naukri page or an arbitrary URL. A safe Apply link found in the shared payload is prefilled into the editable application-route field only as an unverified suggestion; the user must inspect and explicitly confirm it. Bounded Greenhouse question labels, field types and public choices are retained in the application draft as a preview only, with a server-side character budget; CareerPilot never submits the form. For Greenhouse question metadata, the application draft can locally prefill only exact standard profile fields (such as full name, email and phone); custom eligibility questions remain blank, and every answer is editable and included in the local draft fingerprint. Provider responses are checked against the requested posting ID, and ambiguous repeated path separators are rejected.
 
 - Greenhouse: [official Job Board API documentation](https://docs.greenhouse.io/job-board.html)
 - Lever: [official Postings API documentation](https://github.com/Lever/postings-api)
