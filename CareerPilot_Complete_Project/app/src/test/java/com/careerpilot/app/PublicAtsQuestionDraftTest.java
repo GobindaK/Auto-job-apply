@@ -55,10 +55,14 @@ public class PublicAtsQuestionDraftTest {
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("skills", "multi_value_multi_select", profile));
     }
 
-    @Test public void recognizesEditableTypesButLeavesUnknownTypesManualOnly() {
+    @Test public void supportsOnlyTextualDraftFieldsAndLeavesChoicesForEmployerSite() {
         assertTrue(PublicAtsQuestionDraft.supportsEditableAnswer("input_text"));
-        assertTrue(PublicAtsQuestionDraft.supportsEditableAnswer("multi_value_single_select"));
+        assertTrue(PublicAtsQuestionDraft.supportsEditableAnswer("input_email"));
+        assertTrue(PublicAtsQuestionDraft.supportsEditableAnswer("input_phone"));
         assertTrue(PublicAtsQuestionDraft.supportsEditableAnswer("textarea"));
+        assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("multi_value_single_select"));
+        assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("multi_value_multi_select"));
+        assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("select"));
         assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("input_file"));
         assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("input_hidden"));
         assertFalse(PublicAtsQuestionDraft.supportsEditableAnswer("unknown_widget"));
