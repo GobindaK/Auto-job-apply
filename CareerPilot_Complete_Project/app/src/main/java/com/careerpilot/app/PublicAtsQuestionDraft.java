@@ -5,7 +5,8 @@ import java.util.Map;
 
 /**
  * Builds local-only answer drafts for public ATS question metadata.
- * It never answers custom/sensitive questions and never submits form data.
+ * It prefills only unambiguous contact fields; contextual answers stay blank.
+ * It never submits form data.
  */
 final class PublicAtsQuestionDraft {
     private PublicAtsQuestionDraft() { }
@@ -48,8 +49,6 @@ final class PublicAtsQuestionDraft {
         else if ("email".equals(key) || "email_address".equals(key)) profileKey = "email";
         else if ("phone".equals(key) || "phone_number".equals(key)) profileKey = "phone";
         else if ("notice_period".equals(key)) profileKey = "noticePeriod";
-        else if ("experience".equals(key)) profileKey = "experience";
-        else if ("skills".equals(key)) profileKey = "skills";
         else return "";
 
         String value = profile.get(profileKey);
