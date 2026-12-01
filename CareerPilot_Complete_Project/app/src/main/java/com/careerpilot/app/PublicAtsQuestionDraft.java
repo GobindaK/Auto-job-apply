@@ -99,6 +99,9 @@ final class PublicAtsQuestionDraft {
             for (int j = 0; j < question.fields.size(); j++) {
                 PublicAtsQuestionPreview.Field field = question.fields.get(j);
                 if (field == null || (!supportsEditableAnswer(field.type) && !supportsChoiceAnswer(field.type))) continue;
+                // A required choice field without usable public options cannot be answered here;
+                // leave it for the employer site instead of trapping the local draft in NEEDS_INFORMATION.
+                if (supportsChoiceAnswer(field.type) && cleanOptions(field.options).isEmpty()) continue;
                 String answer = answers == null ? "" : answers.get(answerKey(i, j));
                 if (!hasAnswer(field.type, answer, field.options)) {
                     questionMissing = true;
