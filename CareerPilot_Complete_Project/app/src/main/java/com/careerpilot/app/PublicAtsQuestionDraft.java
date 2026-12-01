@@ -49,9 +49,6 @@ final class PublicAtsQuestionDraft {
         } else if ("phone".equals(key) || "phone_number".equals(key)) {
             if (!("input_text".equals(normalizedType) || "input_phone".equals(normalizedType))) return "";
             profileKey = "phone";
-        } else if ("notice_period".equals(key)) {
-            if (!isTextType(normalizedType)) return "";
-            profileKey = "noticePeriod";
         } else return "";
 
         String value = profile.get(profileKey);
