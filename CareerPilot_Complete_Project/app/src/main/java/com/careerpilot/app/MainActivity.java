@@ -177,7 +177,6 @@ public class MainActivity extends Activity {
                         android.view.accessibility.AccessibilityNodeInfo info){
                     super.onInitializeAccessibilityNodeInfo(host,info);
                     info.setClassName("android.widget.Button");
-                    info.setRoleDescription("Tab");
                     info.setSelected(target.equals(currentTab));
                 }
             });
