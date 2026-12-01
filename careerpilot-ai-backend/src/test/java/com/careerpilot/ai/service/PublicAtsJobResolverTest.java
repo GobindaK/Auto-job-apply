@@ -119,7 +119,7 @@ class PublicAtsJobResolverTest {
               "postingUrl":"https://jobs.smartrecruiters.com/acme/12345678-network-engineer",
               "applyUrl":"https://jobs.smartrecruiters.com/acme/12345678-network-engineer?apply=true",
               "active":true,
-              "jobAd":{"sections":{"jobDescription":{"text":"Build and maintain network services for Linux systems with TCP/IP and C++."}}}
+              "jobAd":{"sections":{"jobDescription":{"text":"Build and maintain network services for Linux systems with TCP/IP and C++. Troubleshoot production packet-processing incidents across distributed systems."}}}
             }
             """;
         JobResolveResponse result = new PublicAtsJobResolver(mapper, respondingClient(200, json))
