@@ -44,6 +44,34 @@ public class JobShareParserTest {
         assertEquals("Network Engineer", job.title);
     }
 
+    @Test public void unwrapsLinkedInSafetyShareLocallyAndPreservesOriginalUrl() {
+        String original = "https://www.linkedin.com/safety/go?url=https%3A%2F%2Fwww.linkedin.com%2Fjobs%2Fview%2F123456789%3FtrackingId%3Dabc";
+        JobShareParser.ParsedJob job = JobShareParser.parse("Senior Engineer\\n" + original, "");
+        assertNotNull(job);
+        assertEquals(original, job.url);
+        assertEquals("https://www.linkedin.com/jobs/view/123456789?trackingId=abc", job.identityUrl);
+        assertEquals(JobShareParser.identityKey(job.url, job.identityUrl, job.title, job.company),
+            JobShareParser.identityKey("https://www.linkedin.com/jobs/view/123456789", "", job.title, job.company));
+    }
+
+    @Test public void normalizesLinkedInCurrentJobIdButKeepsSharedSearchUrl() {
+        String original = "https://www.linkedin.com/jobs/search/?currentJobId=123456789&keywords=Java";
+        JobShareParser.ParsedJob job = JobShareParser.parse("Java Engineer\\n" + original, "");
+        assertNotNull(job);
+        assertEquals(original, job.url);
+        assertEquals("https://www.linkedin.com/jobs/view/123456789/", job.identityUrl);
+    }
+
+    @Test public void rejectsUntrustedRedirectWrappersEvenWhenTheyContainLinkedInUrl() {
+        assertNull(JobShareParser.parse(
+            "https://evil.example/redirect?url=https%3A%2F%2Fwww.linkedin.com%2Fjobs%2Fview%2F123456789", ""));
+    }
+
+    @Test public void rejectsLinkedInSafetyWrapperWithLookalikeDestination() {
+        assertNull(JobShareParser.parse(
+            "https://www.linkedin.com/safety/go?url=https%3A%2F%2Flinkedin.com.evil.example%2Fjobs%2Fview%2F123456789", ""));
+    }
+
     @Test public void rejectsLookalikeDomains() {
         assertNull(JobShareParser.parse(
             "Senior Engineer\nhttps://linkedin.com.evil.example/jobs/view/123", ""));
