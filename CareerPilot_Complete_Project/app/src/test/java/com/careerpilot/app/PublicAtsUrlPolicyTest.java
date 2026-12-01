@@ -29,6 +29,8 @@ public class PublicAtsUrlPolicyTest {
             "https://careers.smartrecruiters.com/acme/12345678-senior-network-engineer/"));
         assertTrue(PublicAtsUrlPolicy.isSupported(
             "https://jobs.smartrecruiters.com/acme/12345678?source=share"));
+        assertTrue(PublicAtsUrlPolicy.isSupported(
+            "https://jobs.smartrecruiters.com/acme/12345678-1234-4234-9234-123456789abc-network-engineer"));
     }
 
     @Test public void rejectsMalformedSmartRecruitersPostingUrls() {
