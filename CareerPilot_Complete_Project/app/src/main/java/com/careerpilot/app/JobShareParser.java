@@ -94,6 +94,11 @@ final class JobShareParser {
         }
     }
 
+    /** Returns a validated normalized job identity for a shared URL without making a network request. */
+    static String identityUrlFor(String originalUrl) {
+        return resolveSharedJobUrl(originalUrl, 0);
+    }
+
     private static boolean isLinkedInSelectedJobPage(String path) {
         return "/jobs/search".equals(path) || "/jobs/search/".equals(path)
             || path.startsWith("/jobs/collections/");

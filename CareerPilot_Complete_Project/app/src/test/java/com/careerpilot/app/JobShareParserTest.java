@@ -129,4 +129,20 @@ public class JobShareParserTest {
         String second = "https://naukri.com/job/engineer?jobId=456";
         assertNotEquals(JobShareParser.canonicalKey(first), JobShareParser.canonicalKey(second));
     }
+
+    @Test public void identityUrlForResolvesKnownLinkedInShareWrapperLocally() {
+        String wrapper = "https://www.linkedin.com/safety/go?url=https%3A%2F%2Fwww.linkedin.com%2Fjobs%2Fview%2F123456789%3FtrackingId%3Dabc";
+        assertEquals("https://www.linkedin.com/jobs/view/123456789?trackingId=abc",
+            JobShareParser.identityUrlFor(wrapper));
+    }
+
+    @Test public void identityUrlForResolvesSelectedJobAndRejectsUntrustedWrappers() {
+        assertEquals("https://www.linkedin.com/jobs/view/123456789/",
+            JobShareParser.identityUrlFor("https://www.linkedin.com/jobs/search/?currentJobId=123456789"));
+        assertEquals("", JobShareParser.identityUrlFor(
+            "https://evil.example/redirect?url=https%3A%2F%2Fwww.linkedin.com%2Fjobs%2Fview%2F123456789"));
+        assertEquals("", JobShareParser.identityUrlFor(
+            "https://www.linkedin.com/safety/go?url=https%3A%2F%2Flinkedin.com.evil.example%2Fjobs%2Fview%2F123456789"));
+    }
+
 }

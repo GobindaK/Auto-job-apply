@@ -55,12 +55,113 @@ class PublicAtsJobResolverTest {
     }
 
     @Test
+    void smartRecruitersUrlsMapToTheFixedPublicPostingEndpoint() {
+        PublicAtsJobResolver.Target jobs = PublicAtsJobResolver.targetFor(
+            "https://jobs.smartrecruiters.com/acme/12345678-senior-network-engineer?source=share");
+        PublicAtsJobResolver.Target careers = PublicAtsJobResolver.targetFor(
+            "https://careers.smartrecruiters.com/acme/12345678-senior-network-engineer/");
+        assertNotNull(jobs);
+        assertNotNull(careers);
+        assertEquals(PublicAtsJobResolver.Provider.SMARTRECRUITERS, jobs.provider());
+        assertEquals("acme", jobs.boardOrSite());
+        assertEquals("12345678", jobs.jobId());
+        assertEquals("api.smartrecruiters.com", jobs.apiUri().getHost());
+        assertEquals("/v1/companies/acme/postings/12345678", jobs.apiUri().getPath());
+        assertEquals(PublicAtsJobResolver.Provider.SMARTRECRUITERS, careers.provider());
+        PublicAtsJobResolver.Target uuid = PublicAtsJobResolver.targetFor(
+            "https://jobs.smartrecruiters.com/acme/12345678-1234-4234-9234-123456789abc-network-engineer");
+        assertNotNull(uuid);
+        assertEquals("12345678-1234-4234-9234-123456789abc", uuid.jobId());
+        assertEquals("/v1/companies/acme/postings/12345678-1234-4234-9234-123456789abc",
+            uuid.apiUri().getPath());
+    }
+
+    @Test
+    void mapsSmartRecruitersPublishedDetailsAndSamePostingApplyUrl() {
+        String json = """
+            {
+              "id":"12345678",
+              "name":"Senior Network Engineer",
+              "company":{"identifier":"acme","name":"Acme Networks"},
+              "location":{"city":"Bengaluru","region":"Karnataka","country":"IN","remote":false},
+              "postingUrl":"https://jobs.smartrecruiters.com/acme/12345678-senior-network-engineer",
+              "applyUrl":"https://jobs.smartrecruiters.com/acme/12345678-senior-network-engineer?oga=true",
+              "active":true,
+              "jobAd":{"sections":{
+                "jobDescription":{"title":"Job Description","text":"Build and maintain C++ networking services for Linux systems. Work with TCP/IP, packet processing and production debugging."},
+                "qualifications":{"title":"Qualifications","text":"Experience with Linux, C++ and network protocols is required."},
+                "additionalInformation":{"title":"Additional Information","text":"The role works with a distributed engineering team."}
+              }}
+            }
+            """;
+        JobResolveResponse result = new PublicAtsJobResolver(mapper, respondingClient(200, json))
+            .resolve("https://jobs.smartrecruiters.com/acme/12345678-senior-network-engineer");
+        assertEquals("complete", result.status());
+        assertEquals("SMARTRECRUITERS", result.provider());
+        assertEquals("Senior Network Engineer", result.title());
+        assertEquals("Acme Networks", result.company());
+        assertEquals("Bengaluru, Karnataka, IN", result.location());
+        assertTrue(result.description().contains("C++ networking services"));
+        assertTrue(result.description().contains("Qualifications"));
+        assertTrue(result.applyUrlCandidate().contains("oga=true"));
+        assertTrue(result.questions().isEmpty());
+    }
+
+    @Test
+    void acceptsUuidLookupWhenOfficialResponseAlsoSuppliesNumericPostingUrl() {
+        String uuid = "12345678-1234-4234-9234-123456789abc";
+        String json = """
+            {
+              "id":"12345678",
+              "uuid":"12345678-1234-4234-9234-123456789abc",
+              "name":"Senior Network Engineer",
+              "company":{"identifier":"acme","name":"Acme Networks"},
+              "postingUrl":"https://jobs.smartrecruiters.com/acme/12345678-network-engineer",
+              "applyUrl":"https://jobs.smartrecruiters.com/acme/12345678-network-engineer?apply=true",
+              "active":true,
+              "jobAd":{"sections":{"jobDescription":{"text":"Build and maintain network services for Linux systems with TCP/IP and C++. Troubleshoot production packet-processing incidents across distributed systems."}}}
+            }
+            """;
+        JobResolveResponse result = new PublicAtsJobResolver(mapper, respondingClient(200, json))
+            .resolve("https://jobs.smartrecruiters.com/acme/" + uuid + "-network-engineer");
+        assertEquals("complete", result.status());
+        assertTrue(result.applyUrlCandidate().contains("apply=true"));
+    }
+
+    @Test
+    void rejectsSmartRecruitersPostingOrCompanyMismatchAndInactiveJobs() {
+        String wrongId = """
+            {"id":"999","company":{"identifier":"acme"},"name":"Other role"}
+            """;
+        String wrongCompany = """
+            {"id":"12345678","company":{"identifier":"other"},"name":"Other company role"}
+            """;
+        String inactive = """
+            {"id":"12345678","company":{"identifier":"acme"},"name":"Closed role","active":false}
+            """;
+        String url = "https://jobs.smartrecruiters.com/acme/12345678-network-engineer";
+        assertEquals("unavailable", new PublicAtsJobResolver(mapper, respondingClient(200, wrongId)).resolve(url).status());
+        assertEquals("unavailable", new PublicAtsJobResolver(mapper, respondingClient(200, wrongCompany)).resolve(url).status());
+        assertEquals("not_found", new PublicAtsJobResolver(mapper, respondingClient(200, inactive)).resolve(url).status());
+    }
+
+    @Test
+    void rejectsUnsafeSmartRecruitersPathsAndUntrustedHosts() {
+        assertNull(PublicAtsJobResolver.targetFor("http://jobs.smartrecruiters.com/acme/123-job"));
+        assertNull(PublicAtsJobResolver.targetFor("https://jobs.smartrecruiters.com/acme/not-a-posting"));
+        assertNull(PublicAtsJobResolver.targetFor("https://jobs.smartrecruiters.com/acme/123-job/admin"));
+        assertNull(PublicAtsJobResolver.targetFor("https://jobs.smartrecruiters.com/acme%2fother/123-job"));
+        assertNull(PublicAtsJobResolver.targetFor("https://evil.example/acme/123-job"));
+    }
+
+    @Test
     void rejectsLinkedInNaukriAndUnknownDomainsWithoutFetching() {
         HttpClient client = mock(HttpClient.class);
         PublicAtsJobResolver resolver = new PublicAtsJobResolver(mapper, client);
         assertEquals("unsupported", resolver.resolve("https://www.linkedin.com/jobs/view/123").status());
         assertEquals("unsupported", resolver.resolve("https://www.naukri.com/job-listings-test-123").status());
         assertEquals("unsupported", resolver.resolve("https://example.com/jobs/123").status());
+        assertEquals("unsupported", resolver.resolve("https://jobs.smartrecruiters.com/acme/not-a-posting").status());
         assertEquals("unsupported", resolver.resolve("https://jobs.ashbyhq.com/acme").status());
         verifyNoInteractions(client);
     }
