@@ -13,7 +13,7 @@ public final class PublicAtsUrlPolicy {
         "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
     private static final Pattern SMARTRECRUITERS_COMPANY = Pattern.compile("[A-Za-z0-9_-]{1,80}");
     private static final Pattern SMARTRECRUITERS_POSTING = Pattern.compile(
-        "[0-9]{1,20}(?:-[A-Za-z0-9][A-Za-z0-9-]{0,120})?");
+        "(?i)((?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9]{1,20}))(?:-[A-Za-z0-9][A-Za-z0-9-]{0,120})?");
 
     private PublicAtsUrlPolicy() { }
 
