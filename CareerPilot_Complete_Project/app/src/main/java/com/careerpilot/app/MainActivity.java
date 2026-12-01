@@ -149,12 +149,14 @@ public class MainActivity extends Activity {
         navigation=new LinearLayout(this);navigation.setOrientation(0);navigation.setGravity(android.view.Gravity.CENTER);navigation.setPadding(dp(8),dp(6),dp(8),dp(6));navigation.setBackgroundColor(SURFACE);navigation.setElevation(dp(10));
         String[] labels={"Discover","Applications","Resume","Profile"};
         String[] targets={"Discover","Applications","Resume","Profile"};
-        int[] icons={android.R.drawable.ic_menu_search,android.R.drawable.ic_menu_agenda,android.R.drawable.ic_menu_edit,android.R.drawable.ic_menu_manage};
+        int[] icons={R.drawable.ic_nav_discover,R.drawable.ic_nav_applications,R.drawable.ic_nav_resume,R.drawable.ic_nav_profile};
         for(int i=0;i<labels.length;i++){
             final String target=targets[i];
             TextView item=txt(labels[i],12,true);
             item.setGravity(android.view.Gravity.CENTER);
-            item.setMinHeight(dp(60));
+            item.setTextAlignment(android.view.View.TEXT_ALIGNMENT_CENTER);
+            item.setMinHeight(dp(60));item.setMinWidth(dp(64));
+            item.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             item.setFocusable(true);item.setClickable(true);item.setTag(target);
             item.setPadding(0,dp(3),0,dp(3));
             item.setCompoundDrawablePadding(dp(3));
@@ -271,7 +273,9 @@ public class MainActivity extends Activity {
         LinearLayout card=new LinearLayout(this);card.setOrientation(1);
         card.setPadding(dp(16),dp(15),dp(16),dp(15));card.setBackground(shape(SURFACE,18));card.setElevation(dp(1));
         LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);cardParams.bottomMargin=dp(12);content.addView(card,cardParams);
-        card.addView(txt(j.optString("title","Job opening"),17,true));
+        TextView jobTitle=txt(j.optString("title","Job opening"),17,true);
+        if(Build.VERSION.SDK_INT>=28)jobTitle.setAccessibilityHeading(true);
+        card.addView(jobTitle);
         String company=j.optString("company","").trim();
         String location=j.optString("location","").trim();
         if(company.isEmpty())company="Company not provided";
@@ -812,6 +816,46 @@ public class MainActivity extends Activity {
             show("Profile");
         }));
         content.addView(primaryBtn("Save profile",()->{
+            String emailValue=email.getText().toString().trim();
+            if(!ProfileInputPolicy.isOptionalEmailValid(emailValue)){
+                email.setError("Enter a valid email address");
+                email.requestFocus();
+                toast("Check the email address before saving your profile.");
+                return;
+            }
+            String phoneValue=phone.getText().toString().trim();
+            if(!ProfileInputPolicy.isOptionalPhoneValid(phoneValue)){
+                phone.setError("Enter a phone number with 7–15 digits");
+                phone.requestFocus();
+                toast("Check the mobile number before saving your profile.");
+                return;
+            }
+            if(!ProfileInputPolicy.isOptionalNonNegativeDecimal(exp.getText().toString())){
+                exp.setError("Use a non-negative number, e.g. 3.5");
+                exp.requestFocus();
+                toast("Check your experience value before saving.");
+                return;
+            }
+            if(!ProfileInputPolicy.isOptionalNonNegativeDecimal(current.getText().toString())){
+                current.setError("Use a non-negative amount with up to 2 decimal places");
+                current.requestFocus();
+                toast("Check your current CTC before saving.");
+                return;
+            }
+            if(!ProfileInputPolicy.isOptionalNonNegativeDecimal(expected.getText().toString())){
+                expected.setError("Use a non-negative amount with up to 2 decimal places");
+                expected.requestFocus();
+                toast("Check your expected CTC before saving.");
+                return;
+            }
+            if(!ProfileInputPolicy.isOptionalNonNegativeInteger(notice.getText().toString())){
+                notice.setError("Enter whole days, e.g. 60");
+                notice.requestFocus();
+                toast("Check your notice period before saving.");
+                return;
+            }
+            email.setError(null);phone.setError(null);exp.setError(null);
+            current.setError(null);expected.setError(null);notice.setError(null);
             String backendUrl=ApplicationRoutePolicy.normalizeBackendBaseUrl(aiUrl.getText().toString());
             if(!backendUrl.isEmpty()&&!ApplicationRoutePolicy.isSafeBackendBaseUrl(backendUrl)){
                 toast("Use a public HTTPS backend URL without credentials, query parameters or a fragment.");
