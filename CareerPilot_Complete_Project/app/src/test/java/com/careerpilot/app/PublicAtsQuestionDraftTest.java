@@ -35,8 +35,8 @@ public class PublicAtsQuestionDraftTest {
             PublicAtsQuestionDraft.suggestedAnswer("phone_number", "input_phone", profile));
         assertEquals("60 days",
             PublicAtsQuestionDraft.suggestedAnswer("notice_period", "input_text", profile));
-        assertEquals("3.5 years",
-            PublicAtsQuestionDraft.suggestedAnswer("experience", "input_text", profile));
+        assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("experience", "input_text", profile));
+        assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("skills", "input_text", profile));
     }
 
     @Test public void customEligibilityAndDemographicQuestionsRemainBlank() {
