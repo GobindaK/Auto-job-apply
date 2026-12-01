@@ -1,6 +1,7 @@
 package com.careerpilot.app;
 
 import java.net.URI;
+import java.net.URLDecoder;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -18,32 +19,22 @@ final class JobShareParser {
     static ParsedJob parse(String sharedText, String subject) {
         if (sharedText == null || sharedText.trim().isEmpty()) return null;
         String originalUrl = "";
+        String identityUrl = "";
         String source = "";
         Matcher matcher = URL_PATTERN.matcher(sharedText);
         while (matcher.find()) {
-            String candidate = matcher.group().replaceAll("(?i)&amp;", "&").replaceAll("(?i)&#0*38;", "&").replaceAll("(?i)&#x0*26;", "&").replaceAll("[),.?!]+$", "");
-            try {
-                URI uri = new URI(candidate);
-                if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getUserInfo() != null
-                    || (uri.getPort() != -1 && uri.getPort() != 443)) continue;
-                String host = uri.getHost();
-                String path = uri.getPath();
-                if (host == null || path == null) continue;
-                host = host.toLowerCase(Locale.ROOT);
-                path = path.toLowerCase(Locale.ROOT);
-                if (isDomain(host, "linkedin.com") &&
-                    (path.startsWith("/jobs/view/") || path.equals("/jobs/view"))) {
-                    originalUrl = candidate;
-                    source = "LinkedIn";
-                    break;
-                }
-                if (isDomain(host, "naukri.com") &&
-                    (path.startsWith("/job-listings-") || path.contains("/job/") || path.contains("/job-details/"))) {
-                    originalUrl = candidate;
-                    source = "Naukri";
-                    break;
-                }
-            } catch (Exception ignored) { }
+            String candidate = matcher.group().replaceAll("(?i)&amp;", "&")
+                .replaceAll("(?i)&#0*38;", "&").replaceAll("(?i)&#x0*26;", "&")
+                .replaceAll("[),.?!;]+$", "");
+            String resolvedJobUrl = resolveSharedJobUrl(candidate, 0);
+            if (!resolvedJobUrl.isEmpty()) {
+                // Preserve exactly the user-shared URL for opening and display.
+                // The resolved URL is used only as a stable duplicate identity.
+                originalUrl = candidate;
+                identityUrl = resolvedJobUrl;
+                source = sourceFor(resolvedJobUrl);
+                break;
+            }
         }
         if (originalUrl.isEmpty()) return null;
 
@@ -53,7 +44,111 @@ final class JobShareParser {
         String company = companyFrom(normalizedText, title);
         String location = locationFrom(normalizedText);
         String description = descriptionFrom(normalizedText, title);
-        return new ParsedJob(title.isEmpty() ? "Job opening" : title, company, location, source, originalUrl, description);
+        return new ParsedJob(title.isEmpty() ? "Job opening" : title, company, location, source, originalUrl, identityUrl, description);
+    }
+
+    /**
+     * Resolve only local share-wrapper formats into a supported job identity.
+     * This method performs no network request and never follows a redirect.
+     */
+    private static String resolveSharedJobUrl(String value, int depth) {
+        if (value == null || value.trim().isEmpty() || depth > 2) return "";
+        try {
+            URI uri = new URI(value.trim());
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getUserInfo() != null
+                || (uri.getPort() != -1 && uri.getPort() != 443)
+                || uri.getRawFragment() != null) return "";
+            String host = uri.getHost();
+            if (host == null) return "";
+            host = host.toLowerCase(Locale.ROOT);
+            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+
+            if (isDomain(host, "linkedin.com")) {
+                if (path.matches("^/jobs/view/\\\\d+/?$")) return uri.toASCIIString();
+
+                if (isLinkedInSelectedJobPage(path)) {
+                    String id = queryValue(uri.getRawQuery(), "currentJobId");
+                    if (id.matches("\\\\d{5,20}")) {
+                        return "https://www.linkedin.com/jobs/view/" + id + "/";
+                    }
+                }
+
+                if (isLinkedInShareWrapper(path)) {
+                    String target = redirectTarget(uri.getRawQuery());
+                    if (!target.isEmpty()) {
+                        String resolved = resolveSharedJobUrl(target, depth + 1);
+                        if (!resolved.isEmpty() && "LinkedIn".equals(sourceFor(resolved))) return resolved;
+                    }
+                }
+                return "";
+            }
+
+            if (isDomain(host, "naukri.com")
+                && (path.startsWith("/job-listings-") || path.contains("/job/")
+                    || path.contains("/job-details/") || path.startsWith("/job-listing/"))) {
+                return uri.toASCIIString();
+            }
+            return "";
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private static boolean isLinkedInSelectedJobPage(String path) {
+        return "/jobs/search".equals(path) || "/jobs/search/".equals(path)
+            || path.startsWith("/jobs/collections/");
+    }
+
+    private static boolean isLinkedInShareWrapper(String path) {
+        return "/safety/go".equals(path) || "/safety/go/".equals(path)
+            || "/redir/redirect".equals(path) || "/redir/redirect/".equals(path);
+    }
+
+    private static String redirectTarget(String rawQuery) {
+        if (rawQuery == null || rawQuery.isEmpty()) return "";
+        String[] allowedKeys = {"url", "target", "redirect", "redirecturl", "destination", "dest", "u"};
+        for (String pair : rawQuery.split("&")) {
+            int split = pair.indexOf('=');
+            if (split < 0) continue;
+            String key = decodeQueryPart(pair.substring(0, split)).toLowerCase(Locale.ROOT);
+            boolean allowed = false;
+            for (String allowedKey : allowedKeys) if (allowedKey.equals(key)) { allowed = true; break; }
+            if (!allowed) continue;
+            String candidate = pair.substring(split + 1);
+            for (int i = 0; i < 2 && !candidate.toLowerCase(Locale.ROOT).startsWith("https://"); i++) {
+                candidate = decodeQueryPart(candidate);
+            }
+            if (candidate.toLowerCase(Locale.ROOT).startsWith("https://")) return candidate;
+        }
+        return "";
+    }
+
+    private static String queryValue(String rawQuery, String wantedKey) {
+        if (rawQuery == null || rawQuery.isEmpty()) return "";
+        for (String pair : rawQuery.split("&")) {
+            int split = pair.indexOf('=');
+            if (split < 0) continue;
+            if (wantedKey.equalsIgnoreCase(decodeQueryPart(pair.substring(0, split)))) {
+                return decodeQueryPart(pair.substring(split + 1));
+            }
+        }
+        return "";
+    }
+
+    private static String decodeQueryPart(String value) {
+        try { return URLDecoder.decode(value, "UTF-8"); }
+        catch (Exception ignored) { return value; }
+    }
+
+    private static String sourceFor(String url) {
+        try {
+            String host = new URI(url).getHost();
+            if (host == null) return "";
+            host = host.toLowerCase(Locale.ROOT);
+            if (isDomain(host, "linkedin.com")) return "LinkedIn";
+            if (isDomain(host, "naukri.com")) return "Naukri";
+        } catch (Exception ignored) { }
+        return "";
     }
 
     /**
@@ -88,6 +183,12 @@ final class JobShareParser {
         } catch (Exception ignored) {
             return value.trim().toLowerCase(Locale.ROOT);
         }
+    }
+
+    static String identityKey(String originalUrl, String identityUrl, String title, String company) {
+        String preferred = identityUrl == null || identityUrl.trim().isEmpty()
+            ? originalUrl : identityUrl;
+        return identityKey(preferred, title, company);
     }
 
     static String identityKey(String url, String title, String company) {
@@ -199,14 +300,17 @@ final class JobShareParser {
         final String location;
         final String source;
         final String url;
+        final String identityUrl;
         final String description;
 
-        ParsedJob(String title, String company, String location, String source, String url, String description) {
+        ParsedJob(String title, String company, String location, String source, String url,
+                  String identityUrl, String description) {
             this.title = title;
             this.company = company;
             this.location = location;
             this.source = source;
             this.url = url;
+            this.identityUrl = identityUrl;
             this.description = description;
         }
     }
