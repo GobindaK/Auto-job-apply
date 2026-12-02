@@ -14,6 +14,13 @@ public final class JobCardTextPolicy {
         int cut = maxCharacters - 1;
         int boundary = text.lastIndexOf(' ', cut);
         if (boundary > 0) cut = boundary;
+        // Java String indices count UTF-16 code units. Do not split a supplementary
+        // character (for example an emoji) between its high and low surrogate.
+        if (cut > 0 && cut < text.length()
+            && Character.isHighSurrogate(text.charAt(cut - 1))
+            && Character.isLowSurrogate(text.charAt(cut))) {
+            cut--;
+        }
         return text.substring(0, cut).trim() + "…";
     }
 }
