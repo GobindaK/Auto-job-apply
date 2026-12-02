@@ -23,7 +23,7 @@ Current main-branch release: **2.2.14** (version code 37; explicit Applied-statu
 
 ## 2.2.14 grapheme-safe job-card previews
 
-- Keep combining marks, variation selectors, emoji modifiers, ZWJ sequences, tag characters and regional-indicator flag pairs together when truncating a compact description.
+- Back the truncation boundary away from common combining/variation marks, emoji modifiers, ZWJ sequences, tag characters and paired regional indicators; this is a conservative preview safeguard, not a complete Unicode text-layout engine.
 - Preserve the full job description; only the visual preview is shortened.
 - Add regression tests for the extended Unicode boundaries.
 - See [2.2.14 release notes](RELEASE_NOTES_2.2.14.md).
