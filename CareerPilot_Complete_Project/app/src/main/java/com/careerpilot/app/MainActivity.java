@@ -363,7 +363,9 @@ public class MainActivity extends Activity {
             details.setContentDescription("Add the full job description before AI matching");
             card.addView(details);
         }else{
-            card.addView(txt(description.length()>240?description.substring(0,240)+"…":description,12,false));
+            TextView descriptionPreview=txt(JobCardTextPolicy.preview(description,240),12,false);
+            descriptionPreview.setContentDescription(description);
+            card.addView(descriptionPreview);
             String matchLabel=busy?"Matching…":j.has("aiScore")?"Refresh AI match":"Run AI match";
             Button match=primaryBtn(matchLabel,()->requestAiMatch(j));
             match.setEnabled(!busy);card.addView(match);
