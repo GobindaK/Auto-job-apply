@@ -47,6 +47,24 @@ public class CareerPilotUiPolicyTest {
     }
 
     @Test
+    public void applicationMetricsUseThreeColumnsAtDefaultFontScale() {
+        assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(1.0f));
+        assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(1.29f));
+    }
+
+    @Test
+    public void applicationMetricsUseTwoColumnsForLargeFonts() {
+        assertEquals(2, CareerPilotUiPolicy.applicationMetricColumns(1.3f));
+        assertEquals(2, CareerPilotUiPolicy.applicationMetricColumns(2.0f));
+    }
+
+    @Test
+    public void invalidFontScaleKeepsThreeColumnApplicationMetrics() {
+        assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(Float.NaN));
+        assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(Float.POSITIVE_INFINITY));
+    }
+
+    @Test
     public void expandedNavigationRowHeightGrowsForLargeFonts() {
         assertEquals(56, CareerPilotUiPolicy.navigationRowHeightDp(1.3f));
         assertEquals(72, CareerPilotUiPolicy.navigationRowHeightDp(2.0f));

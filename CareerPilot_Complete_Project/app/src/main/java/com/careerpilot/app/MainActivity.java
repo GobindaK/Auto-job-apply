@@ -157,10 +157,10 @@ public class MainActivity extends Activity {
         content=new LinearLayout(this);content.setOrientation(1);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(4);page.addView(content,cp);
         root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         navigation=new LinearLayout(this);
-        navigation.setOrientation(expandedNavigation?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
-        navigation.setGravity(android.view.Gravity.CENTER);
         float fontScale=getResources().getConfiguration().fontScale;
         expandedNavigation=CareerPilotUiPolicy.usesExpandedNavigation(fontScale);
+        navigation.setOrientation(expandedNavigation?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+        navigation.setGravity(android.view.Gravity.CENTER);
         int navigationRowHeight=expandedNavigation
             ? CareerPilotUiPolicy.navigationRowHeightDp(fontScale) : 60;
         navigation.setPadding(dp(8),dp(expandedNavigation?4:6),dp(8),dp(expandedNavigation?4:6));
@@ -258,7 +258,6 @@ public class MainActivity extends Activity {
         card.addView(heading);
         TextView body=txt(description,13,false);
         body.setGravity(android.view.Gravity.CENTER);
-        body.setMaxLines(4);
         LinearLayout.LayoutParams bodyParams=new LinearLayout.LayoutParams(-1,-2);
         bodyParams.topMargin=dp(5);
         bodyParams.bottomMargin=dp(14);
@@ -281,11 +280,11 @@ public class MainActivity extends Activity {
         head("Discover jobs");
         note("Search with your profile and resume skills. Share a LinkedIn or Naukri listing to import it.");
         if(hasGmailPreviewAccess()){
-            note("Gmail alert previews are on. CareerPilot reads only the visible notification preview.");
-            content.addView(btn("Refresh Gmail imports",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
+            note("Gmail previews enabled · visible notification text only.");
+            content.addView(btn("Refresh job-alert previews",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
         }else{
-            
-            content.addView(primaryBtn("Enable Gmail alert previews",this::openNotificationAccessSettings));
+            note("Optional · Import job alerts from visible Gmail notifications. CareerPilot does not access your inbox.");
+            content.addView(btn("Set up Gmail previews",this::openNotificationAccessSettings));
         }
         long lastAlert=prefs.getLong("lastJobAlertAt",0L);
         if(lastAlert>0){
@@ -383,7 +382,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams moreParams=new LinearLayout.LayoutParams(0,-2,1);moreParams.leftMargin=dp(4);
         Button openButton=btn("Open",()->open(j.optString("url")));
         openButton.setContentDescription("Open original job listing");
-        row.addView(openButton,openParams);
         boolean alreadySaved=canSave&&containsJob(saved,j);
         Button actionButton;
         if(canSave){
@@ -395,11 +393,20 @@ public class MainActivity extends Activity {
             actionButton=btn("Status",()->changeStatus(j));
             actionButton.setContentDescription("Update application status");
         }
-        row.addView(actionButton,actionParams);
         Button more=btn("More",()->showJobActionsMenu(j,canSave));
         more.setContentDescription("More job actions for "+j.optString("title","this job"));
-        row.addView(more,moreParams);
-        card.addView(row);
+        if(expandedNavigation){
+            row.addView(openButton,openParams);
+            row.addView(actionButton,actionParams);
+            card.addView(row);
+            more.setText("More actions");
+            card.addView(more);
+        }else{
+            row.addView(openButton,openParams);
+            row.addView(actionButton,actionParams);
+            row.addView(more,moreParams);
+            card.addView(row);
+        }
     }
     private void showJobActionsMenu(JSONObject job, boolean fromDiscover) {
         ArrayList<String> labels = new ArrayList<>();
@@ -464,11 +471,30 @@ public class MainActivity extends Activity {
             if("Offer".equals(job.optString("status")))offers++;
         }
         LinearLayout metrics=new LinearLayout(this);
-        metrics.setOrientation(LinearLayout.HORIZONTAL);
-        metrics.setWeightSum(3f);
-        addMetric(metrics,"Applied today",appliedToday()+" / "+LIMIT,true);
-        addMetric(metrics,"Interviews",String.valueOf(interviews),false);
-        addMetric(metrics,"Offers",String.valueOf(offers),false);
+        float fontScale=getResources().getConfiguration().fontScale;
+        if(CareerPilotUiPolicy.applicationMetricColumns(fontScale)==2){
+            metrics.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout firstRow=new LinearLayout(this);
+            firstRow.setOrientation(LinearLayout.HORIZONTAL);
+            addMetric(firstRow,"Applied today",appliedToday()+" / "+LIMIT,true);
+            addMetric(firstRow,"Interviews",String.valueOf(interviews),false);
+            metrics.addView(firstRow,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout secondRow=new LinearLayout(this);
+            secondRow.setOrientation(LinearLayout.HORIZONTAL);
+            addMetric(secondRow,"Offers",String.valueOf(offers),true);
+            Space filler=new Space(this);
+            filler.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            secondRow.addView(filler,new LinearLayout.LayoutParams(0,1,1f));
+            LinearLayout.LayoutParams secondRowParams=new LinearLayout.LayoutParams(-1,-2);
+            secondRowParams.topMargin=dp(6);
+            metrics.addView(secondRow,secondRowParams);
+        }else{
+            metrics.setOrientation(LinearLayout.HORIZONTAL);
+            metrics.setWeightSum(3f);
+            addMetric(metrics,"Applied today",appliedToday()+" / "+LIMIT,true);
+            addMetric(metrics,"Interviews",String.valueOf(interviews),false);
+            addMetric(metrics,"Offers",String.valueOf(offers),false);
+        }
         content.addView(metrics);
         note("Drafts are saved locally. You review and submit applications on the employer's site.");
         if(saved.isEmpty()){

@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch build: **2.1.13** (version code 26; adaptive bottom navigation for enlarged system fonts). Verify the exact commit's Android CI before distributing; the APK is debug-signed.
+Current main-branch build: **2.1.14** (version code 27; responsive navigation, application metrics and job-card actions for enlarged system fonts). Verify the exact commit's Android CI before distributing; the APK is debug-signed.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native controls use consistent pressed-state ripple feedback; status banners use semantic success, warning, error and neutral surfaces, and bottom tabs expose selected state to accessibility services.
@@ -38,6 +38,14 @@ The Android notification listener:
 
 For predictable intake, use Android Share → CareerPilot on the job listing itself.
 
+## 2.1.14 responsive layout and clearer Discover actions
+
+- Calculates the system font-scale layout before setting bottom-navigation orientation, so the first render uses the correct one-row or two-row layout.
+- Uses two-column application metrics and a two-row job-card action layout when system text is enlarged; normal font sizes keep the compact three-column metrics and single-row actions.
+- Removes the fixed four-line cap from empty-state descriptions so accessibility font scaling does not silently clip guidance.
+- Demotes Gmail notification-preview setup to an optional secondary action; CareerPilot continues to read only visible Gmail notification previews, never the inbox.
+- Adds unit coverage for the responsive application-metric column policy.
+- This is a focused responsive/accessibility refinement, not a full Material 3 redesign.
 ## 2.1.13 accessible navigation at enlarged font scales
 
 - Keeps the familiar four-tab single-row navigation at normal system font sizes.

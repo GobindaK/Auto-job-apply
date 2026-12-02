@@ -27,6 +27,11 @@ public final class CareerPilotUiPolicy {
         return !Float.isNaN(fontScale) && !Float.isInfinite(fontScale) && fontScale >= 1.3f;
     }
 
+    /** Application metrics use fewer columns when system text is enlarged. */
+    public static int applicationMetricColumns(float fontScale) {
+        return usesExpandedNavigation(fontScale) ? 2 : 3;
+    }
+
     /** Row height keeps two-line tab labels readable at large accessibility font scales. */
     public static int navigationRowHeightDp(float fontScale) {
         float safeScale = Float.isNaN(fontScale) || Float.isInfinite(fontScale)
