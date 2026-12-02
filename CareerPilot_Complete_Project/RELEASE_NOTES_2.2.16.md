@@ -6,7 +6,7 @@ Version code: 39
 
 - Preserve common grapheme components in compact job-description previews, including combining accents, variation selectors, emoji modifiers, ZWJ sequences, tag characters and regional-indicator flag pairs.
 - Keep previews bounded and leave the complete stored description unchanged.
-- Add regression tests for these boundaries.
+- Add regression tests for short/empty/null text, whitespace normalization, word boundaries, long unbroken strings, surrogate pairs, combining marks, ZWJ emoji, skin-tone modifiers, flags, variation selectors and tag sequences.
 - The policy is a conservative presentation safeguard, not a full Unicode UAX #29 segmenter.
 
 ## Safety and verification
