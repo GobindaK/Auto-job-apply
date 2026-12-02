@@ -47,6 +47,15 @@ public class CareerPilotUiPolicyTest {
     }
 
     @Test
+    public void searchActionsStackForLargeFontsWithoutChangingNormalLayout() {
+        assertEquals(false, CareerPilotUiPolicy.usesStackedSearchActions(1.0f));
+        assertEquals(false, CareerPilotUiPolicy.usesStackedSearchActions(1.29f));
+        assertEquals(true, CareerPilotUiPolicy.usesStackedSearchActions(1.3f));
+        assertEquals(true, CareerPilotUiPolicy.usesStackedSearchActions(2.0f));
+        assertEquals(false, CareerPilotUiPolicy.usesStackedSearchActions(Float.NaN));
+    }
+
+    @Test
     public void applicationMetricsUseThreeColumnsAtDefaultFontScale() {
         assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(1.0f));
         assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(1.29f));
