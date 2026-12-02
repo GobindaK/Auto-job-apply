@@ -6,6 +6,8 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +17,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.Iterator;
 import java.util.concurrent.TimeUnit;
 
 @Service
@@ -23,7 +26,7 @@ public class ScreenshotOcrService {
     public static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
     public static final long MAX_TOTAL_BYTES = 24L * 1024 * 1024;
     public static final int MAX_TEXT_CHARS = 100_000;
-    private static final long MAX_PIXELS = 28_000_000L;
+    private static final long MAX_PIXELS = 18_000_000L;
 
     public record Result(String text, int imageCount) {}
 
@@ -59,13 +62,27 @@ public class ScreenshotOcrService {
                 Path processLog = directory.resolve("tesseract-" + index + ".log");
                 upload.transferTo(original);
 
-                BufferedImage image = ImageIO.read(original.toFile());
-                if (image == null || image.getWidth() < 1 || image.getHeight() < 1
-                        || (long) image.getWidth() * image.getHeight() > MAX_PIXELS)
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A screenshot is unreadable or too large.");
-                if (!ImageIO.write(image, "png", normalized.toFile()))
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Could not normalize screenshot.");
-                image.flush();
+                try (ImageInputStream imageInput = ImageIO.createImageInputStream(original.toFile())) {
+                    Iterator<ImageReader> readers = ImageIO.getImageReaders(imageInput);
+                    if (!readers.hasNext())
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A screenshot is not a supported PNG/JPEG image.");
+                    ImageReader reader = readers.next();
+                    try {
+                        reader.setInput(imageInput, true, true);
+                        int width = reader.getWidth(0), height = reader.getHeight(0);
+                        if (width < 1 || height < 1 || (long) width * height > MAX_PIXELS)
+                            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A screenshot is too large to process.");
+                        BufferedImage image = reader.read(0);
+                        try {
+                            if (!ImageIO.write(image, "png", normalized.toFile()))
+                                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Could not normalize screenshot.");
+                        } finally {
+                            image.flush();
+                        }
+                    } finally {
+                        reader.dispose();
+                    }
+                }
 
                 Process process;
                 try {
@@ -76,14 +93,24 @@ public class ScreenshotOcrService {
                     throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                             "Server OCR is temporarily unavailable.", unavailable);
                 }
-                if (!process.waitFor(15, TimeUnit.SECONDS)) {
+                boolean completed;
+                try {
+                    completed = process.waitFor(15, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
                     process.destroyForcibly();
+                    throw interrupted;
+                }
+                if (!completed) {
+                    process.destroyForcibly();
+                    process.waitFor(2, TimeUnit.SECONDS);
                     throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT,
                             "OCR took too long. Try fewer or clearer screenshots.");
                 }
                 if (process.exitValue() != 0)
                     throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "OCR could not read a screenshot.");
                 Path textFile = Path.of(outputBase + ".txt");
+                if (Files.exists(textFile) && Files.size(textFile) > 300_000)
+                    throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "OCR text exceeded the processing limit.");
                 pages.add(Files.exists(textFile) ? Files.readString(textFile, StandardCharsets.UTF_8) : "");
                 index++;
             }
