@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.Iterator;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Semaphore;
 
 @Service
 public class ScreenshotOcrService {
@@ -26,7 +27,8 @@ public class ScreenshotOcrService {
     public static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
     public static final long MAX_TOTAL_BYTES = 24L * 1024 * 1024;
     public static final int MAX_TEXT_CHARS = 100_000;
-    private static final long MAX_PIXELS = 18_000_000L;
+    private static final long MAX_PIXELS = 12_000_000L;
+    private final Semaphore ocrPermit = new Semaphore(1);
 
     public record Result(String text, int imageCount) {}
 
@@ -50,6 +52,8 @@ public class ScreenshotOcrService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use PNG or JPEG screenshots.");
         }
 
+        if (!ocrPermit.tryAcquire())
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Another screenshot OCR request is being processed. Try again shortly.");
         Path directory = null;
         try {
             directory = Files.createTempDirectory("careerpilot-ocr-");
@@ -143,6 +147,7 @@ public class ScreenshotOcrService {
                     });
                 } catch (IOException ignored) { }
             }
+            ocrPermit.release();
         }
     }
 
