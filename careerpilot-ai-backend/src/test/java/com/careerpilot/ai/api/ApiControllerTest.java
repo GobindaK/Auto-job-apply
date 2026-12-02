@@ -32,11 +32,23 @@ class ApiControllerTest {
             "Network Engineer", "Acme", "Bengaluru", "Linux and TCP/IP",
             URL, URL, "", "Public job details retrieved.", List.of());
         when(resolver.resolve(URL)).thenReturn(expected);
-        ApiController controller = new ApiController(mock(AiMatchingService.class), resolver, TOKEN);
+        ApiController controller = new ApiController(mock(AiMatchingService.class), resolver, mock(ScreenshotOcrService.class), TOKEN);
 
         JobResolveResponse actual = controller.resolveJob("Bearer " + TOKEN, new JobResolveRequest(URL));
         assertSame(expected, actual);
         verify(resolver).resolve(URL);
+    }
+
+
+    @Test
+    void screenshotOcrRequiresValidCareerPilotToken() {
+        ScreenshotOcrService ocr = mock(ScreenshotOcrService.class);
+        ApiController controller = new ApiController(mock(AiMatchingService.class),
+            mock(PublicAtsJobResolver.class), ocr, TOKEN);
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+            () -> controller.ocrJobScreenshots("Bearer wrong-token", List.of()));
+        assertEquals(401, error.getStatusCode().value());
+        verifyNoInteractions(ocr);
     }
 
     @Test
