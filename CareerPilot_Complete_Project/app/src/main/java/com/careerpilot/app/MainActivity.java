@@ -26,7 +26,8 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
-    static final int PICK_PDF=41, LIMIT=20;
+    static final int PICK_PDF=41, PICK_JOB_IMAGES=42, LIMIT=20;
+    private static final int MAX_JOB_SCREENSHOTS=12;
     SharedPreferences prefs, securePrefs;
     LinearLayout content, navigation;
     final ArrayList<TextView> navigationItems = new ArrayList<>();
@@ -281,6 +282,8 @@ public class MainActivity extends Activity {
     void discover(){
         head("Discover jobs");
         helperText("Search using your profile and resume skills. Share a LinkedIn or Naukri listing to import it.");
+        content.addView(primaryBtn("Import job screenshots",this::pickJobScreenshots));
+        helperText("Select multiple PNG/JPEG screenshots in order. CareerPilot uploads them for server OCR, then lets you review the extracted text before saving.");
         if(hasGmailPreviewAccess()){
             helperText("Gmail previews enabled · visible notification text only.");
             content.addView(btn("Refresh job-alert previews",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
@@ -1164,8 +1167,29 @@ public class MainActivity extends Activity {
             }
         });
     }
+    private void pickJobScreenshots(){
+        Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.setType("image/*");picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try{startActivityForResult(picker,PICK_JOB_IMAGES);}
+        catch(Exception error){toast("Could not open the screenshot picker.");}
+    }
+
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==PICK_JOB_IMAGES){
+            if(resultCode!=RESULT_OK||data==null){toast("No screenshots selected.");return;}
+            ArrayList<Uri> images=new ArrayList<>();
+            if(data.getClipData()!=null){
+                ClipData clip=data.getClipData();
+                for(int i=0;i<clip.getItemCount()&&images.size()<MAX_JOB_SCREENSHOTS;i++){
+                    Uri uri=clip.getItemAt(i).getUri();if(uri!=null)images.add(uri);
+                }
+            }else if(data.getData()!=null)images.add(data.getData());
+            if(images.isEmpty()){toast("Choose image screenshots to import.");return;}
+            processJobScreenshots(images,"");return;
+        }
         if(requestCode!=PICK_PDF||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
         final Uri selectedUri=data.getData();
         final String returnTab=currentTab;
@@ -2531,6 +2555,12 @@ public class MainActivity extends Activity {
         String plain=plainValue==null?"":plainValue.toString();
         String html=intent.getStringExtra(Intent.EXTRA_HTML_TEXT);
         String subject=intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        ArrayList<Uri> imageUris=collectImageUris(intent);
+        if(!imageUris.isEmpty()){
+            String imageContext=(plain+"\n"+(html==null?"":html)+"\n"+(subject==null?"":subject)).trim();
+            processJobScreenshots(imageUris,imageContext);
+            return;
+        }
         String viewUrl=Intent.ACTION_VIEW.equals(action)&&intent.getData()!=null
             ?intent.getData().toString():"";
         CharSequence processValue=intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
@@ -2597,6 +2627,184 @@ public class MainActivity extends Activity {
             if(parsed.description.length()>80)toast("Shared preview imported. Review the listing before AI Match.");
             else promptForMissingJobDetails(job);
         }catch(Exception e){toast("Could not import this job.");}
+    }
+
+
+    /** Images are read only when the user explicitly shares or selects them. */
+    private ArrayList<Uri> collectImageUris(Intent intent){
+        ArrayList<Uri> images=new ArrayList<>();
+        if(intent==null)return images;
+        LinkedHashSet<String> seen=new LinkedHashSet<>();
+        try{
+            android.os.Parcelable single=intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if(single instanceof Uri)addImageUri((Uri)single,images,seen);
+        }catch(Exception ignored){}
+        try{
+            ArrayList<Uri> many=intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if(many!=null)for(Uri uri:many)addImageUri(uri,images,seen);
+        }catch(Exception ignored){}
+        try{
+            ClipData clip=intent.getClipData();
+            if(clip!=null)for(int i=0;i<clip.getItemCount();i++){
+                Uri uri=clip.getItemAt(i).getUri();if(uri!=null)addImageUri(uri,images,seen);
+            }
+        }catch(Exception ignored){}
+        return images;
+    }
+
+    private void addImageUri(Uri uri,ArrayList<Uri> images,Set<String> seen){
+        if(uri==null||images.size()>=MAX_JOB_SCREENSHOTS)return;
+        try{
+            String mime=getContentResolver().getType(uri);
+            if(mime!=null&&mime.toLowerCase(Locale.ROOT).startsWith("image/")
+                &&seen.add(uri.toString()))images.add(uri);
+        }catch(Exception ignored){}
+    }
+
+    private void processJobScreenshots(ArrayList<Uri> images,String sharedContext){
+        if(images==null||images.isEmpty())return;
+        if(images.size()>MAX_JOB_SCREENSHOTS){
+            images=new ArrayList<>(images.subList(0,MAX_JOB_SCREENSHOTS));
+            toast("For this import, only the first 12 screenshots will be processed.");
+        }
+        final ArrayList<Uri> selected=new ArrayList<>(images);
+        final String requestBase=ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl",""));
+        final String requestToken=aiToken==null?"":aiToken;
+        if(!ApplicationRoutePolicy.isSafeBackendBaseUrl(requestBase)
+                ||requestToken.length()<32){
+            toast("Set a valid HTTPS backend URL and access token in Profile before OCR.");
+            show("Profile");return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Upload screenshots for OCR?")
+            .setMessage("CareerPilot will upload "+selected.size()+" selected PNG/JPEG screenshot(s) to your configured backend to extract the job text. Images are processed in temporary files and deleted after OCR. Only the text you review and save is kept. Continue?")
+            .setNegativeButton("Cancel",(dialog,which)->setStatus("Screenshot import cancelled",MUTED))
+            .setPositiveButton("Upload & extract",(dialog,which)->{
+                setStatus("Uploading selected screenshots securely for server OCR…",BRAND);
+                worker.execute(()->{
+                    try{
+                        JSONObject response=uploadJobScreenshots(selected,requestBase,requestToken);
+                        String extracted=response.optString("text","");
+                        if(extracted.trim().length()<30)throw new IOException("OCR returned too little readable text.");
+                        runOnUiThread(()->{
+                            setStatus("Server OCR complete · "+extracted.length()+" characters from "
+                                +selected.size()+" screenshot(s)",0xff18794e);
+                            showScreenshotReview(extracted,sharedContext,selected.size());
+                        });
+                    }catch(Exception error){
+                        runOnUiThread(()->{
+                            setStatus("Screenshot upload or OCR failed · no job was saved",0xffb42318);
+                            toast("CareerPilot could not process these screenshots. Check your connection and try clearer PNG/JPEG images.");
+                        });
+                    }
+                });
+            }).show();
+    }
+
+    /** Streams selected image files to the authenticated OCR API without base64 expansion. */
+    private JSONObject uploadJobScreenshots(ArrayList<Uri> images,String base,String token)throws Exception{
+        String boundary="CareerPilotBoundary"+UUID.randomUUID().toString().replace("-","");
+        HttpURLConnection connection=null;
+        try{
+            URL endpoint=new URL(base+"/api/v1/jobs/ocr");
+            connection=(HttpURLConnection)endpoint.openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(12000);
+            connection.setReadTimeout(160000);
+            connection.setDoOutput(true);
+            connection.setChunkedStreamingMode(16384);
+            connection.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
+            connection.setRequestProperty("Accept","application/json");
+            connection.setRequestProperty("Authorization","Bearer "+token);
+            long total=0;
+            byte[] buffer=new byte[16384];
+            try(DataOutputStream output=new DataOutputStream(connection.getOutputStream())){
+                for(int i=0;i<images.size();i++){
+                    Uri uri=images.get(i);
+                    String mime=getContentResolver().getType(uri);
+                    if("image/jpg".equalsIgnoreCase(mime))mime="image/jpeg";
+                    if(!"image/png".equalsIgnoreCase(mime)&&!"image/jpeg".equalsIgnoreCase(mime))
+                        throw new IOException("Only PNG and JPEG screenshots are supported.");
+                    String extension="image/png".equals(mime)?"png":"jpg";
+                    output.write(("--"+boundary+"\r\n"
+                        +"Content-Disposition: form-data; name=\"screenshots\"; filename=\"careerpilot-shot-"+(i+1)+"."+extension+"\"\r\n"
+                        +"Content-Type: "+mime+"\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    long imageBytes=0;
+                    try(InputStream input=getContentResolver().openInputStream(uri)){
+                        if(input==null)throw new IOException("Could not open selected screenshot.");
+                        int count;
+                        while((count=input.read(buffer))!=-1){
+                            imageBytes+=count;total+=count;
+                            if(imageBytes>5L*1024*1024||total>24L*1024*1024)
+                                throw new IOException("Screenshot upload size limit exceeded.");
+                            output.write(buffer,0,count);
+                        }
+                    }
+                    output.write("\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                output.write(("--"+boundary+"--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                output.flush();
+            }
+            int code=connection.getResponseCode();
+            InputStream stream=code>=200&&code<300?connection.getInputStream():connection.getErrorStream();
+            String responseBody="";
+            if(stream!=null)try(InputStream input=stream){
+                responseBody=BoundedHttpResponseReader.readUtf8(input,262144);
+            }
+            if(code<200||code>=300){
+                String detail="";
+                try{detail=new JSONObject(responseBody).optString("message","");}catch(Exception ignored){}
+                throw new IOException(detail.isEmpty()?"Server OCR request failed (HTTP "+code+").":detail);
+            }
+            return new JSONObject(responseBody);
+        }finally{
+            if(connection!=null)connection.disconnect();
+        }
+    }
+
+    private void showScreenshotReview(String extracted,String sharedContext,int imageCount){
+        JobShareParser.ParsedJob parsed=JobShareParser.parse(sharedContext,"");
+        String suggestedTitle=parsed==null||parsed.title==null||parsed.title.trim().isEmpty()
+            ?"Job from screenshots":parsed.title;
+        String suggestedCompany=parsed==null?"":parsed.company;
+        String suggestedUrl=parsed==null?"":parsed.url;
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);
+        form.setPadding(dp(8),dp(8),dp(8),0);
+        EditText title=field("Job title");title.setText(suggestedTitle);
+        EditText company=field("Company");company.setText(suggestedCompany);
+        EditText url=field("Job listing URL (optional)");url.setText(suggestedUrl);
+        EditText description=multilineField("Extracted job description",12);
+        description.setText(extracted);description.setMaxLines(24);
+        addDialogField(form,"Job title",title);
+        addDialogField(form,"Company",company);
+        addDialogField(form,"Job listing URL (optional)",url);
+        form.addView(txt("Review the server-extracted text carefully. The selected screenshots are uploaded for OCR and temporary server files are deleted; only the text you save is retained.",12,false));
+        addDialogLabel(form,"Extracted description · "+imageCount+" screenshot(s)",description);
+        LinearLayout.LayoutParams descParams=new LinearLayout.LayoutParams(-1,dp(280));
+        descParams.topMargin=dp(4);descParams.bottomMargin=dp(8);form.addView(description,descParams);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(form);
+        new AlertDialog.Builder(this).setTitle("Review screenshot text").setView(scroll)
+            .setNegativeButton("Discard",(d,w)->setStatus("Screenshot import discarded",MUTED))
+            .setPositiveButton("Save job",(d,w)->{
+                String desc=description.getText().toString().trim();
+                String jobUrl=url.getText().toString().trim();
+                if(desc.length()<30){toast("Please keep the full job description. Add more screenshot text before saving.");return;}
+                if(!jobUrl.isEmpty()&&!validHttpUrl(jobUrl)){toast("Enter a valid HTTPS or HTTP job link, or leave it blank.");return;}
+                try{
+                    JSONObject job=new JSONObject();
+                    job.put("title",title.getText().toString().trim().isEmpty()?"Job from screenshots":title.getText().toString().trim());
+                    job.put("company",company.getText().toString().trim());
+                    job.put("url",jobUrl);
+                    job.put("identityUrl",JobShareParser.identityUrlFor(jobUrl));
+                    job.put("location",prefs.getString("location",""));
+                    job.put("description",desc);job.put("skills",desc);
+                    job.put("source","Screenshot OCR");job.put("status","New");
+                    results.add(0,job);persistImportedJobs();show("Discover");
+                    toast("Screenshot job saved. Review the full description, then run AI Match.");
+                    if(!MatchEligibility.hasSufficientJobDescription(desc))promptForMissingJobDetails(job);
+                }catch(Exception error){toast("Could not save the screenshot job.");}
+            }).show();
     }
 
     private void promptForMissingJobDetails(JSONObject job){
