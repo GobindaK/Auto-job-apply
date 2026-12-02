@@ -238,6 +238,8 @@ public class MainActivity extends Activity {
     void show(String tab){currentTab=tab;content.removeAllViews();if(tab.equals("Discover"))discover();else if(tab.equals("Applications"))applications();else if(tab.equals("Resume"))resume();else profile();updateNavigation();if(scroller!=null)scroller.post(()->scroller.scrollTo(0,0));}
     void head(String s){TextView h=txt(s,19,true);h.setPadding(0,dp(18),0,dp(9));if(Build.VERSION.SDK_INT>=28)h.setAccessibilityHeading(true);content.addView(h);}
     void note(String s){TextView t=txt(s,13,false);t.setPadding(dp(14),dp(13),dp(14),dp(13));t.setBackground(shape(SURFACE,14));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);content.addView(t,p);}
+    /** Compact supporting copy for secondary settings and handoff guidance. */
+    void helperText(String s){TextView t=txt(s,12,false);t.setTextColor(MUTED);t.setPadding(dp(2),dp(2),dp(2),dp(8));content.addView(t,new LinearLayout.LayoutParams(-1,-2));}
     private void emptyState(int iconResource,String titleText,String description,String action,Runnable onClick){
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(1);
@@ -278,12 +280,12 @@ public class MainActivity extends Activity {
     void gap(){Space v=new Space(this);content.addView(v,new LinearLayout.LayoutParams(1,dp(8)));}
     void discover(){
         head("Discover jobs");
-        note("Search with your profile and resume skills. Share a LinkedIn or Naukri listing to import it.");
+        helperText("Search using your profile and resume skills. Share a LinkedIn or Naukri listing to import it.");
         if(hasGmailPreviewAccess()){
-            note("Gmail previews enabled · visible notification text only.");
+            helperText("Gmail previews enabled · visible notification text only.");
             content.addView(btn("Refresh job-alert previews",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
         }else{
-            note("Optional · Import job alerts from visible Gmail notifications. CareerPilot does not access your inbox.");
+            helperText("Optional · Import visible Gmail job-alert previews. CareerPilot never reads your inbox.");
             content.addView(btn("Set up Gmail previews",this::openNotificationAccessSettings));
         }
         long lastAlert=prefs.getLong("lastJobAlertAt",0L);
@@ -293,7 +295,7 @@ public class MainActivity extends Activity {
         }
         head("Search job boards");
         String searchLocation=prefs.getString("location","").trim();
-        note("Search terms · "+personalizedQuery()+(searchLocation.isEmpty()?"":" · "+searchLocation));
+        helperText("Search terms · "+personalizedQuery()+(searchLocation.isEmpty()?"":" · "+searchLocation));
         LinearLayout searchRow=new LinearLayout(this);searchRow.setOrientation(0);
         LinearLayout.LayoutParams linkedinParams=new LinearLayout.LayoutParams(0,-2,1);linkedinParams.rightMargin=dp(4);
         LinearLayout.LayoutParams naukriParams=new LinearLayout.LayoutParams(0,-2,1);naukriParams.leftMargin=dp(4);
@@ -524,7 +526,7 @@ public class MainActivity extends Activity {
             addMetric(metrics,"Offers",String.valueOf(offers),false);
         }
         content.addView(metrics);
-        note("Drafts are saved locally. You review and submit applications on the employer's site.");
+        helperText("Drafts stay on this phone. Review and submit on the employer's site.");
         if(saved.isEmpty()){
             emptyState(android.R.drawable.ic_menu_agenda,"No applications tracked yet",
                 "Save a role from Discover or add one manually. Your status and draft stay on this device.",
@@ -662,7 +664,7 @@ public class MainActivity extends Activity {
                 show("Profile");
             }));
         }
-        note("PDF text extraction runs locally. Scanned-image PDFs need OCR and may not produce readable text.");
+        helperText("PDF text is extracted on this phone. Scanned-image PDFs need OCR.");
     }
 
     private void chooseTailoredResumeJob() {
@@ -927,10 +929,10 @@ public class MainActivity extends Activity {
         addLabeledField("Current CTC (LPA)",current);addLabeledField("Expected CTC (LPA)",expected);addLabeledField("Notice period (days)",notice);
         addLabeledField("Skills",skills);
         head("Matching backend");
-        note("Connect your deployed HTTPS backend. It currently runs CareerPilot's local MiniLM model; no OpenAI key is used by this version. The access token is encrypted on this phone.");
+        helperText("Optional · Connect your HTTPS matching backend. MiniLM runs server-side; no OpenAI key is used in this build. Token storage is encrypted.");
         addLabeledField("Backend HTTPS URL",aiUrl);
         head("Application handoff");
-        note("CareerPilot prepares editable drafts and opens the original listing or an employer route you verify. Automatic submission is not available, so you review and submit every application directly on the employer site. A real opt-in will be added only alongside an approved employer integration and exact per-job authorization.");
+        helperText("Drafts are editable. Verify the employer link, then review and submit on its website. Automatic submission requires an approved integration and exact per-job authorization.");
         content.addView(btn(securePrefs != null && !aiToken.isEmpty() ? "Update backend access token" : "Set backend access token", this::promptForBackendToken));
         if (!aiToken.isEmpty()) content.addView(btn("Forget saved backend token", () -> {
             aiToken = "";
