@@ -61,7 +61,13 @@ final class JobShareParser {
             String host = uri.getHost();
             if (host == null) return "";
             host = host.toLowerCase(Locale.ROOT);
-            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+            // Validate the raw path before URI decoding. Encoded separators can otherwise
+            // turn an ambiguous path into a seemingly valid LinkedIn/Naukri route.
+            String rawPath = uri.getRawPath();
+            if (rawPath == null || rawPath.indexOf('%') >= 0 || rawPath.indexOf('\\') >= 0
+                || rawPath.contains("//")) return "";
+            String path = rawPath.toLowerCase(Locale.ROOT);
+            if (path.contains("/./") || path.endsWith("/.") || path.contains("/../") || path.endsWith("/..")) return "";
 
             if (isDomain(host, "linkedin.com")) {
                 if (path.matches("^/jobs/view/\\d+/?$")) return uri.toASCIIString();
@@ -92,6 +98,11 @@ final class JobShareParser {
         } catch (Exception ignored) {
             return "";
         }
+    }
+
+    /** Returns a validated normalized job identity for a shared URL without making a network request. */
+    static String identityUrlFor(String originalUrl) {
+        return resolveSharedJobUrl(originalUrl, 0);
     }
 
     private static boolean isLinkedInSelectedJobPage(String path) {

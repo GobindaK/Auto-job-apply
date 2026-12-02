@@ -22,6 +22,24 @@ public class PublicAtsUrlPolicyTest {
         assertTrue(PublicAtsUrlPolicy.isSupported("https://jobs.ashbyhq.com/acme/" + id + "/apply?source=share"));
     }
 
+    @Test public void acceptsPublishedSmartRecruitersPostingUrls() {
+        assertTrue(PublicAtsUrlPolicy.isSupported(
+            "https://jobs.smartrecruiters.com/acme/12345678-senior-network-engineer"));
+        assertTrue(PublicAtsUrlPolicy.isSupported(
+            "https://careers.smartrecruiters.com/acme/12345678-senior-network-engineer/"));
+        assertTrue(PublicAtsUrlPolicy.isSupported(
+            "https://jobs.smartrecruiters.com/acme/12345678?source=share"));
+        assertTrue(PublicAtsUrlPolicy.isSupported(
+            "https://jobs.smartrecruiters.com/acme/12345678-1234-4234-9234-123456789abc-network-engineer"));
+    }
+
+    @Test public void rejectsMalformedSmartRecruitersPostingUrls() {
+        assertFalse(PublicAtsUrlPolicy.isSupported("http://jobs.smartrecruiters.com/acme/123-job"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.smartrecruiters.com/acme/not-a-posting"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://jobs.smartrecruiters.com/acme/123-job/admin"));
+        assertFalse(PublicAtsUrlPolicy.isSupported("https://evil.example/acme/123-job"));
+    }
+
     @Test public void rejectsLinkedInNaukriAndUnknownHosts() {
         assertFalse(PublicAtsUrlPolicy.isSupported("https://www.linkedin.com/jobs/view/123"));
         assertFalse(PublicAtsUrlPolicy.isSupported("https://www.naukri.com/job-listings-test-123"));
