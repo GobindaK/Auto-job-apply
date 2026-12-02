@@ -2562,7 +2562,7 @@ public class MainActivity extends Activity {
         String subject=intent.getStringExtra(Intent.EXTRA_SUBJECT);
         ArrayList<Uri> imageUris=collectImageUris(intent);
         if(!imageUris.isEmpty()){
-            String imageContext=(plain+"\\n"+(html==null?"":html)+"\\n"+(subject==null?"":subject)).trim();
+            String imageContext=(plain+"\n"+(html==null?"":html)+"\n"+(subject==null?"":subject)).trim();
             processJobScreenshots(imageUris,imageContext);
             return;
         }
