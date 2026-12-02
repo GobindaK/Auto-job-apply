@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch build: **2.1.14** (version code 27; responsive navigation, application metrics and job-card actions for enlarged system fonts). Verify the exact commit's Android CI before distributing; the APK is debug-signed.
+Current main-branch build: **2.1.15** (version code 28; reduced secondary copy density across Discover, Applications, Resume and Profile). Verify the exact commit's Android CI before distributing; the APK is debug-signed.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native controls use consistent pressed-state ripple feedback; status banners use semantic success, warning, error and neutral surfaces, and bottom tabs expose selected state to accessibility services.
@@ -37,6 +37,14 @@ The Android notification listener:
 - requires the user to grant Android Notification Access.
 
 For predictable intake, use Android Share → CareerPilot on the job listing itself.
+
+
+## 2.1.15 clearer screen hierarchy
+
+- Replace repeated explanatory cards with compact helper text where the copy is secondary, reducing visual weight and vertical scrolling without hiding setup, privacy or handoff guidance.
+- Keep primary actions, warnings, empty-state actions and consent prompts as prominent controls.
+- Preserve the four core destinations, original listing URLs, local resume handling, and user-reviewed employer handoff.
+- This is a copy-density and hierarchy refinement; it is not a full Material 3 redesign.
 
 ## 2.1.14 responsive layout and clearer Discover actions
 
