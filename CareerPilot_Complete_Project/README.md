@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.13** (version code 36; explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.13.md).
+Current main-branch release: **2.2.16** (version code 39; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.13.md).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
@@ -21,12 +21,22 @@ Current main-branch release: **2.2.13** (version code 36; explicit Applied-statu
 - Manual job entry and local persistence.
 - Application drafts and browser handoff are user-controlled. CareerPilot does not expose an inactive auto-apply preference or submit external applications; the user reviews and submits on the employer site.
 
-## 2.2.13 Unicode-safe job-card previews
+## 2.2.16 grapheme-safe job-card previews
 
-- Prevent the visual description preview from cutting a UTF-16 surrogate pair when a truncation boundary falls inside a supplementary Unicode character.
-- Keep the preview bounded and presentation-only; the full job description remains unchanged.
-- Add a regression test using an emoji at the exact truncation boundary.
-- See [2.2.13 release notes](RELEASE_NOTES_2.2.13.md).
+- Prevent compact job-card previews from splitting common grapheme components: combining marks, variation selectors, emoji modifiers, ZWJ sequences, tag characters and regional-indicator flag pairs.
+- Keep previews bounded and presentation-only; the full stored job description remains unchanged.
+- Add boundary regression tests. This is a conservative safeguard, not a complete Unicode UAX #29 segmenter.
+- See [2.2.16 release notes](RELEASE_NOTES_2.2.16.md).
+
+## 2.2.15 consent-based screenshot OCR
+
+- Discover accepts user-selected multiple PNG/JPEG screenshots through Android Share or the system picker.
+- CareerPilot uploads images only after explicit confirmation to its authenticated backend; the backend performs local Tesseract OCR in its container.
+- Enforce image count, byte/pixel, text, time and concurrency limits; temporary source/normalized/OCR files are cleaned up.
+- Review and edit extracted title, company, URL and description before saving. AI Match remains a separate, consent-gated action.
+- This is OCR of user-provided job screenshots, not job-board scraping or direct LinkedIn/Naukri API access. Resume scanned-PDF OCR is still not implemented.
+- Physical-device OCR and production service health remain separate verification gates; a merged build alone does not establish live deployment.
+- See [2.2.15 release notes](RELEASE_NOTES_2.2.15.md).
 
 ## 2.2.12 responsive Discover search actions
 
@@ -146,7 +156,7 @@ GitHub Actions builds a debug APK on pushes to `main` that modify the Android pr
 - Resume text, selected job preferences and available job details are sent to the configured backend only after explicit confirmation for an AI match. The original application URL remains local and is not sent to the AI service.
 - The AI request payload is snapshotted immediately after the user confirms matching. The app fingerprints the approved resume, profile preferences and job details, then discards a response if any of those inputs change while the request is running. The client independently enforces the 70% recommendation floor even if the backend returns an inconsistent recommendation flag.
 - CareerPilot does not fetch LinkedIn or Naukri job pages. Public-page HTML/JSON-LD extraction is not treated as an official integration; only user-initiated Android Share payloads and visible Gmail notification previews are ingested.
-- No Gmail OAuth, inbox API access, cloud sync, OCR for scanned PDFs, direct LinkedIn/Naukri API connection, official employer apply integration, external form automation, or automatic application submission is implemented.
+- No Gmail OAuth, inbox API access, cloud sync, OCR for scanned resume PDFs, direct LinkedIn/Naukri consumer API connection, official employer apply integration, external form automation, or automatic application submission is implemented. User-selected job screenshots can use the consent-based server OCR flow described above.
 - The job-focused PDF export does not rewrite or invent resume statements. It prepends a locally generated evidence index and retains the original PDF pages; unsupported non-ASCII characters may be omitted from the index page, but the original pages are retained.
 - The app cannot guarantee that a Gmail notification preview contains the job URL or full description.
 
