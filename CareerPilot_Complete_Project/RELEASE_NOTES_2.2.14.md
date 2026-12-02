@@ -4,9 +4,10 @@ Version code: 37
 
 ## Grapheme-safe job-card previews
 
-- Extend the Unicode truncation safeguard beyond surrogate pairs to combining marks, variation selectors, emoji skin-tone modifiers, zero-width-joiner sequences, tag characters and regional-indicator flag pairs.
+- Extend the bounded preview truncation safeguard beyond surrogate pairs to combining marks, variation selectors, emoji skin-tone modifiers, zero-width-joiner sequences, tag characters and paired regional-indicator flag pairs.
 - Keep the visual preview bounded; the complete job description remains unchanged and editable.
-- Add unit regressions for combining accents, joined emoji, modifiers and flags.
+- Add unit regressions for combining accents, joined emoji, modifiers, flags, variation selectors and tag sequences.
+- The helper handles common grapheme components conservatively; it is not a complete Unicode UAX #29 segmenter.
 
 ## Application safety preserved
 
@@ -19,6 +20,6 @@ Version code: 37
 ## Verification
 
 - Android CI must pass on this exact PR head before merge.
-- Backend source is unchanged; the last mainline backend CI passed.
+- Backend source is unchanged; mainline backend CI passed.
 - Physical-device Share → Discover → consent → draft → browser handoff and live Render/provider checks remain manual release gates.
 - CI APKs are debug-signed unless a release-signing configuration is used.
