@@ -27,6 +27,11 @@ public final class CareerPilotUiPolicy {
         return !Float.isNaN(fontScale) && !Float.isInfinite(fontScale) && fontScale >= 1.3f;
     }
 
+    /** Job-board search actions stack vertically when enlarged text would squeeze labels. */
+    public static boolean usesStackedSearchActions(float fontScale) {
+        return usesExpandedNavigation(fontScale);
+    }
+
     /** Application metrics use fewer columns when system text is enlarged. */
     public static int applicationMetricColumns(float fontScale) {
         return usesExpandedNavigation(fontScale) ? 2 : 3;
