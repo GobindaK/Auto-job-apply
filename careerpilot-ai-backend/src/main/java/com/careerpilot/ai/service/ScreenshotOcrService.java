@@ -55,6 +55,8 @@ public class ScreenshotOcrService {
             directory = Files.createTempDirectory("careerpilot-ocr-");
             List<String> pages = new ArrayList<>();
             int index = 0;
+            long ocrStarted = System.nanoTime();
+            long maxOcrNanos = TimeUnit.SECONDS.toNanos(80);
             for (MultipartFile upload : uploads) {
                 Path original = directory.resolve("input-" + index + ".img");
                 Path normalized = directory.resolve("normalized-" + index + ".png");
@@ -93,9 +95,16 @@ public class ScreenshotOcrService {
                     throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                             "Server OCR is temporarily unavailable.", unavailable);
                 }
+                long remainingNanos = maxOcrNanos - (System.nanoTime() - ocrStarted);
+                if (remainingNanos <= 0) {
+                    process.destroyForcibly();
+                    throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT,
+                            "OCR exceeded the server processing time limit. Try fewer screenshots.");
+                }
                 boolean completed;
                 try {
-                    completed = process.waitFor(15, TimeUnit.SECONDS);
+                    completed = process.waitFor(Math.min(TimeUnit.SECONDS.toNanos(15), remainingNanos),
+                            TimeUnit.NANOSECONDS);
                 } catch (InterruptedException interrupted) {
                     process.destroyForcibly();
                     throw interrupted;
