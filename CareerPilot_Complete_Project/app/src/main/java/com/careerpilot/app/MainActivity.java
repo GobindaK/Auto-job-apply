@@ -15,11 +15,6 @@ import androidx.security.crypto.MasterKey;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
-import com.google.android.gms.tasks.Tasks;
-import com.google.mlkit.vision.common.InputImage;
-import com.google.mlkit.vision.text.TextRecognition;
-import com.google.mlkit.vision.text.TextRecognizer;
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import org.json.*;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
@@ -2673,34 +2668,93 @@ public class MainActivity extends Activity {
             toast("For this import, only the first 12 screenshots will be processed.");
         }
         final ArrayList<Uri> selected=new ArrayList<>(images);
-        setStatus("Reading "+selected.size()+" job screenshot(s) on this phone…",BRAND);
+        final String requestBase=ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl",""));
+        final String requestToken=aiToken==null?"":aiToken;
+        if(!ApplicationRoutePolicy.isSafeBackendBaseUrl(requestBase)
+                ||requestToken.length()<32){
+            toast("Set a valid HTTPS backend URL and access token in Profile before OCR.");
+            show("Profile");return;
+        }
+        setStatus("Uploading selected screenshots securely for server OCR…",BRAND);
         worker.execute(()->{
-            TextRecognizer recognizer=null;
             try{
-                recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-                ArrayList<String> pages=new ArrayList<>();
-                for(Uri uri:selected){
-                    InputImage image=InputImage.fromFilePath(this,uri);
-                    com.google.mlkit.vision.text.Text result=Tasks.await(
-                        recognizer.process(image),45,TimeUnit.SECONDS);
-                    pages.add(result.getText());
-                }
-                String extracted=JobScreenshotTextAssembler.assemble(pages);
-                if(extracted.trim().length()<30)throw new IOException("Very little readable text was found. Try clearer screenshots.");
-                final String text=extracted;
+                JSONObject response=uploadJobScreenshots(selected,requestBase,requestToken);
+                String extracted=response.optString("text","");
+                if(extracted.trim().length()<30)throw new IOException("OCR returned too little readable text.");
                 runOnUiThread(()->{
-                    setStatus("OCR complete · "+text.length()+" characters from "+selected.size()+" screenshot(s)",0xff18794e);
-                    showScreenshotReview(text,sharedContext,selected.size());
+                    setStatus("Server OCR complete · "+extracted.length()+" characters from "
+                        +selected.size()+" screenshot(s)",0xff18794e);
+                    showScreenshotReview(extracted,sharedContext,selected.size());
                 });
             }catch(Exception error){
                 runOnUiThread(()->{
-                    setStatus("Screenshot import failed · no job was saved",0xffb42318);
-                    toast("Could not read screenshots. Try clear, full-page images and select them in order.");
+                    setStatus("Screenshot upload or OCR failed · no job was saved",0xffb42318);
+                    toast("CareerPilot could not process these screenshots. Check your connection and try clearer PNG/JPEG images.");
                 });
-            }finally{
-                if(recognizer!=null)recognizer.close();
             }
         });
+    }
+
+    /** Streams selected image files to the authenticated OCR API without base64 expansion. */
+    private JSONObject uploadJobScreenshots(ArrayList<Uri> images,String base,String token)throws Exception{
+        String boundary="CareerPilotBoundary"+UUID.randomUUID().toString().replace("-","");
+        HttpURLConnection connection=null;
+        try{
+            URL endpoint=new URL(base+"/api/v1/jobs/ocr");
+            connection=(HttpURLConnection)endpoint.openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(12000);
+            connection.setReadTimeout(160000);
+            connection.setDoOutput(true);
+            connection.setChunkedStreamingMode(16384);
+            connection.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
+            connection.setRequestProperty("Accept","application/json");
+            connection.setRequestProperty("Authorization","Bearer "+token);
+            long total=0;
+            byte[] buffer=new byte[16384];
+            try(DataOutputStream output=new DataOutputStream(connection.getOutputStream())){
+                for(int i=0;i<images.size();i++){
+                    Uri uri=images.get(i);
+                    String mime=getContentResolver().getType(uri);
+                    if("image/jpg".equalsIgnoreCase(mime))mime="image/jpeg";
+                    if(!"image/png".equalsIgnoreCase(mime)&&!"image/jpeg".equalsIgnoreCase(mime))
+                        throw new IOException("Only PNG and JPEG screenshots are supported.");
+                    String extension="image/png".equals(mime)?"png":"jpg";
+                    output.write(("--"+boundary+"\r\n"
+                        +"Content-Disposition: form-data; name=\"screenshots\"; filename=\"careerpilot-shot-"+(i+1)+"."+extension+"\r\n"
+                        +"Content-Type: "+mime+"\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    long imageBytes=0;
+                    try(InputStream input=getContentResolver().openInputStream(uri)){
+                        if(input==null)throw new IOException("Could not open selected screenshot.");
+                        int count;
+                        while((count=input.read(buffer))!=-1){
+                            imageBytes+=count;total+=count;
+                            if(imageBytes>5L*1024*1024||total>24L*1024*1024)
+                                throw new IOException("Screenshot upload size limit exceeded.");
+                            output.write(buffer,0,count);
+                        }
+                    }
+                    output.write("\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                output.write(("--"+boundary+"--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                output.flush();
+            }
+            int code=connection.getResponseCode();
+            InputStream stream=code>=200&&code<300?connection.getInputStream():connection.getErrorStream();
+            String responseBody="";
+            if(stream!=null)try(InputStream input=stream){
+                responseBody=BoundedHttpResponseReader.readUtf8(input,262144);
+            }
+            if(code<200||code>=300){
+                String detail="";
+                try{detail=new JSONObject(responseBody).optString("message","");}catch(Exception ignored){}
+                throw new IOException(detail.isEmpty()?"Server OCR request failed (HTTP "+code+").":detail);
+            }
+            return new JSONObject(responseBody);
+        }finally{
+            if(connection!=null)connection.disconnect();
+        }
     }
 
     private void showScreenshotReview(String extracted,String sharedContext,int imageCount){
@@ -2719,7 +2773,7 @@ public class MainActivity extends Activity {
         addDialogField(form,"Job title",title);
         addDialogField(form,"Company",company);
         addDialogField(form,"Job listing URL (optional)",url);
-        form.addView(txt("Review OCR carefully. Screenshots are processed on-device; only the saved text is used for matching.",12,false));
+        form.addView(txt("Review the server-extracted text carefully. The selected screenshots are uploaded for OCR and temporary server files are deleted; only the text you save is retained.",12,false));
         addDialogLabel(form,"Extracted description · "+imageCount+" screenshot(s)",description);
         LinearLayout.LayoutParams descParams=new LinearLayout.LayoutParams(-1,dp(280));
         descParams.topMargin=dp(4);descParams.bottomMargin=dp(8);form.addView(description,descParams);
