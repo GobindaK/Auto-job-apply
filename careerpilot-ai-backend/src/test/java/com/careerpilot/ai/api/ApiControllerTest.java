@@ -2,6 +2,7 @@ package com.careerpilot.ai.api;
 
 import com.careerpilot.ai.service.AiMatchingService;
 import com.careerpilot.ai.service.PublicAtsJobResolver;
+import com.careerpilot.ai.service.ScreenshotOcrService;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -17,7 +18,7 @@ class ApiControllerTest {
     @Test
     void resolveRequiresValidCareerPilotToken() {
         PublicAtsJobResolver resolver = mock(PublicAtsJobResolver.class);
-        ApiController controller = new ApiController(mock(AiMatchingService.class), resolver, TOKEN);
+        ApiController controller = new ApiController(mock(AiMatchingService.class), resolver, mock(ScreenshotOcrService.class), TOKEN);
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
             () -> controller.resolveJob("Bearer wrong-token", new JobResolveRequest(URL)));
         assertEquals(401, error.getStatusCode().value());
@@ -41,7 +42,7 @@ class ApiControllerTest {
     @Test
     void shortServerTokenFailsClosed() {
         ApiController controller = new ApiController(mock(AiMatchingService.class),
-            mock(PublicAtsJobResolver.class), "short");
+            mock(PublicAtsJobResolver.class), mock(ScreenshotOcrService.class), "short");
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
             () -> controller.resolveJob("Bearer short", new JobResolveRequest(URL)));
         assertEquals(503, error.getStatusCode().value());
