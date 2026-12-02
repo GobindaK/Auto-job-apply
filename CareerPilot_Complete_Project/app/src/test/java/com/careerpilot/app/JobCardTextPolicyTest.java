@@ -20,6 +20,12 @@ public class JobCardTextPolicyTest {
         assertEquals("", JobCardTextPolicy.preview("  ", 20));
         assertEquals("", JobCardTextPolicy.preview("text", 0));
     }
+    @Test public void doesNotSplitSurrogatePairAtPreviewBoundary() {
+        String preview = JobCardTextPolicy.preview("ABC😀XYZ", 5);
+        assertEquals("ABC…", preview);
+        assertTrue(preview.length() <= 5);
+        assertFalse(Character.isHighSurrogate(preview.charAt(preview.length() - 2)));
+    }
     @Test public void oneCharacterLimitReturnsEllipsis() {
         assertEquals("…", JobCardTextPolicy.preview("long text", 1));
     }
