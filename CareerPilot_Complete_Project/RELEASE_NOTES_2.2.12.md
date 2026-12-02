@@ -27,6 +27,8 @@ Version code: 35
 
 ## Verification
 
-- Pull-request validation run [#46893377755](https://github.com/GobindaK/Auto-job-apply/actions/runs/46893377755) on branch `automation/careerpilot-2.2.12-ci-validation` passed after checking out the main source tree (the PR changed only the README release-note link).\n- `:app:testDebugUnitTest` passed; `:app:assembleDebug` completed with `BUILD SUCCESSFUL in 27s`; APK package metadata verified as `com.careerpilot.app`, version `2.2.12`, code 35.\n- Artifact [#15611515100](https://github.com/GobindaK/Auto-job-apply/actions/runs/46893377755/artifacts/15611515100), 12,243,156 bytes; ZIP SHA-256 `bafedd50af748f7ee32934305cd66a0513d6188fb207d1dca9a1263102426bb2`.
+- Pull-request validation run [#46893377755](https://github.com/GobindaK/Auto-job-apply/actions/runs/46893377755) on branch `automation/careerpilot-2.2.12-ci-validation` passed after checking out the main source tree (the PR changed only the README release-note link).
+- `:app:testDebugUnitTest` passed; `:app:assembleDebug` completed with `BUILD SUCCESSFUL in 27s`; APK package metadata verified as `com.careerpilot.app`, version `2.2.12`, code 35.
+- Artifact [#15611515100](https://github.com/GobindaK/Auto-job-apply/actions/runs/46893377755/artifacts/15611515100), 12,243,156 bytes; ZIP SHA-256 `bafedd50af748f7ee32934305cd66a0513d6188fb207d1dca9a1263102426bb2`.
 - Physical-device Share → Discover → consent → draft → employer handoff, live SmartRecruiters API, Render deployment, and Play Store signing remain manual gates.
 - APK is debug-signed unless a separate release-signing configuration is completed.
