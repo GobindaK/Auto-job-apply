@@ -283,7 +283,7 @@ public class MainActivity extends Activity {
         head("Discover jobs");
         helperText("Search using your profile and resume skills. Share a LinkedIn or Naukri listing to import it.");
         content.addView(primaryBtn("Import job screenshots",this::pickJobScreenshots));
-        helperText("Select multiple screenshots in order. CareerPilot reads the text on your phone, then lets you review it before saving.");
+        helperText("Select multiple PNG/JPEG screenshots in order. CareerPilot uploads them for server OCR, then lets you review the extracted text before saving.");
         if(hasGmailPreviewAccess()){
             helperText("Gmail previews enabled · visible notification text only.");
             content.addView(btn("Refresh job-alert previews",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
@@ -2675,24 +2675,30 @@ public class MainActivity extends Activity {
             toast("Set a valid HTTPS backend URL and access token in Profile before OCR.");
             show("Profile");return;
         }
-        setStatus("Uploading selected screenshots securely for server OCR…",BRAND);
-        worker.execute(()->{
-            try{
-                JSONObject response=uploadJobScreenshots(selected,requestBase,requestToken);
-                String extracted=response.optString("text","");
-                if(extracted.trim().length()<30)throw new IOException("OCR returned too little readable text.");
-                runOnUiThread(()->{
-                    setStatus("Server OCR complete · "+extracted.length()+" characters from "
-                        +selected.size()+" screenshot(s)",0xff18794e);
-                    showScreenshotReview(extracted,sharedContext,selected.size());
+        new AlertDialog.Builder(this)
+            .setTitle("Upload screenshots for OCR?")
+            .setMessage("CareerPilot will upload "+selected.size()+" selected PNG/JPEG screenshot(s) to your configured backend to extract the job text. Images are processed in temporary files and deleted after OCR. Only the text you review and save is kept. Continue?")
+            .setNegativeButton("Cancel",(dialog,which)->setStatus("Screenshot import cancelled",MUTED))
+            .setPositiveButton("Upload & extract",(dialog,which)->{
+                setStatus("Uploading selected screenshots securely for server OCR…",BRAND);
+                worker.execute(()->{
+                    try{
+                        JSONObject response=uploadJobScreenshots(selected,requestBase,requestToken);
+                        String extracted=response.optString("text","");
+                        if(extracted.trim().length()<30)throw new IOException("OCR returned too little readable text.");
+                        runOnUiThread(()->{
+                            setStatus("Server OCR complete · "+extracted.length()+" characters from "
+                                +selected.size()+" screenshot(s)",0xff18794e);
+                            showScreenshotReview(extracted,sharedContext,selected.size());
+                        });
+                    }catch(Exception error){
+                        runOnUiThread(()->{
+                            setStatus("Screenshot upload or OCR failed · no job was saved",0xffb42318);
+                            toast("CareerPilot could not process these screenshots. Check your connection and try clearer PNG/JPEG images.");
+                        });
+                    }
                 });
-            }catch(Exception error){
-                runOnUiThread(()->{
-                    setStatus("Screenshot upload or OCR failed · no job was saved",0xffb42318);
-                    toast("CareerPilot could not process these screenshots. Check your connection and try clearer PNG/JPEG images.");
-                });
-            }
-        });
+            }).show();
     }
 
     /** Streams selected image files to the authenticated OCR API without base64 expansion. */
