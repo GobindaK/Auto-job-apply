@@ -19,10 +19,11 @@ public final class JobCardTextPolicy {
     }
 
     /**
-     * Move a UTF-16 offset back to a conservative extended-grapheme boundary.
+     * Move a UTF-16 offset back across common grapheme components. This is a
+     * conservative presentation safeguard, not a full Unicode UAX #29 segmenter.
      * Handles surrogate pairs, combining/variation marks, emoji modifiers,
-     * ZWJ emoji sequences, tag characters and paired regional indicators.
-     * The method is deliberately presentation-only and never changes source data.
+     * ZWJ sequences, tag characters and paired regional indicators.
+     * Stored job descriptions are never modified.
      */
     private static int safeClusterBoundary(String text, int cut) {
         if (cut > 0 && cut < text.length()
@@ -50,8 +51,6 @@ public final class JobCardTextPolicy {
                     count++;
                     cursor -= Character.charCount(cp);
                 }
-                // Regional indicators form pairs; only an odd preceding run
-                // means this boundary falls between the two members of a flag.
                 if ((count & 1) == 1) {
                     cut -= Character.charCount(before);
                     moved = true;
