@@ -2722,7 +2722,7 @@ public class MainActivity extends Activity {
                         throw new IOException("Only PNG and JPEG screenshots are supported.");
                     String extension="image/png".equals(mime)?"png":"jpg";
                     output.write(("--"+boundary+"\r\n"
-                        +"Content-Disposition: form-data; name=\"screenshots\"; filename=\"careerpilot-shot-"+(i+1)+"."+extension+"\r\n"
+                        +"Content-Disposition: form-data; name=\"screenshots\"; filename=\"careerpilot-shot-"+(i+1)+"."+extension+"\"\r\n"
                         +"Content-Type: "+mime+"\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     long imageBytes=0;
                     try(InputStream input=getContentResolver().openInputStream(uri)){
