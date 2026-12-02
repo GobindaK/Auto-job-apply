@@ -18,6 +18,19 @@ public class JobStatusPolicyTest {
         assertTrue(JobStatusPolicy.canMarkApplied("Applied", 20, 20));
     }
 
+    @Test public void markingAppliedRequiresExplicitUserConfirmationAndStillHonorsLimit() {
+        assertFalse(JobStatusPolicy.canRecordAppliedAfterUserConfirmation("Saved", 0, 20, false));
+        assertTrue(JobStatusPolicy.canRecordAppliedAfterUserConfirmation("Saved", 19, 20, true));
+        assertFalse(JobStatusPolicy.canRecordAppliedAfterUserConfirmation("Saved", 20, 20, true));
+    }
+
+    @Test public void confirmationCopyDistinguishesOpeningRouteFromSubmitting() {
+        String message = JobStatusPolicy.submissionConfirmationMessage();
+        assertTrue(message.contains("final Submit action"));
+        assertTrue(message.contains("Opening a job or application page"));
+        assertTrue(message.contains("cannot verify"));
+    }
+
     @Test public void appliedDateIsSetOnlyForAppliedStatus() {
         assertEquals("2026-11-30", JobStatusPolicy.appliedDateFor("Applied", "2026-11-30"));
         assertEquals("", JobStatusPolicy.appliedDateFor("Interview", "2026-11-30"));

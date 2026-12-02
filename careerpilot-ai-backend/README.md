@@ -48,7 +48,12 @@ The resolver supports only direct published job URLs for:
 - Greenhouse Job Board API: `boards-api.greenhouse.io`
 - Lever Postings API: `api.lever.co` and `api.eu.lever.co`
 - Ashby public Job Postings API: `api.ashbyhq.com/posting-api/job-board/{boardName}`
+- SmartRecruiters public Posting API: `api.smartrecruiters.com/v1/companies/{companyIdentifier}/postings/{postingId}`
 
 Ashby's documented public endpoint returns the published postings for a job board rather than a single-posting endpoint. CareerPilot derives the board name only from a strictly validated user-supplied Ashby job URL, calls the fixed official API host with redirects disabled, caps the Ashby feed at 8 MiB (Greenhouse and Lever remain capped at 1 MiB), and selects only the unique record whose `jobUrl` or `applyUrl` matches the exact board and posting UUID. It does not enumerate the board into the user's saved jobs. Ambiguous or missing matches are not imported. The public feed provides job descriptions and links but not application-question schemas; users must review the employer form themselves.
 
-No resume, candidate profile, application answers, cookies or third-party credentials are sent to these ATS APIs. The original listing URL is retained by Android. The backend returns only bounded public job metadata.
+No resume, candidate profile, application answers, cookies or third-party credentials are sent to these ATS APIs.
+
+SmartRecruiters public postings are resolved only from direct `jobs.smartrecruiters.com` and `careers.smartrecruiters.com` URLs. The backend extracts the company identifier and numeric posting ID from the exact shared path and calls the fixed SmartRecruiters public Posting API host without API keys or OAuth credentials. The API response must match both the requested posting ID and company identifier; inactive postings are rejected. Job description, qualifications and additional-information sections are bounded and normalized. The resolver never uses authenticated access to internal postings. SmartRecruiters' Application API is a separate authenticated product and is not used for candidate submission. The original listing URL is retained by Android. The backend returns only bounded public job metadata.
+
+The resolver also requires the documented active field to be present as a JSON boolean and equal to true; missing or incorrectly typed status is treated as unverifiable, while false is reported as no longer active. This avoids accepting a posting when publication state cannot be confirmed.

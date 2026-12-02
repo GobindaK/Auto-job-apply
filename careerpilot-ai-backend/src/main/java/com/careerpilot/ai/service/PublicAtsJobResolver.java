@@ -19,8 +19,8 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * Retrieves only published job details from the official public Greenhouse Job Board
- * API, Lever Postings API, and Ashby Job Postings API. It never fetches the user-supplied page itself.
+ * Retrieves only published job details from documented public Greenhouse, Lever, Ashby,
+ * and SmartRecruiters Posting APIs. It never fetches the user-supplied page itself.
  */
 @Service
 public class PublicAtsJobResolver {
@@ -41,6 +41,9 @@ public class PublicAtsJobResolver {
     private static final Pattern ASHBY_BOARD = Pattern.compile("[A-Za-z0-9_-]{1,80}");
     private static final Pattern ASHBY_POSTING_ID = Pattern.compile(
         "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
+    private static final Pattern SMARTRECRUITERS_COMPANY = Pattern.compile("[A-Za-z0-9_-]{1,80}");
+    private static final Pattern SMARTRECRUITERS_POSTING = Pattern.compile(
+        "(?i)((?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9]{1,20}))(?:-[A-Za-z0-9][A-Za-z0-9-]{0,120})?");
 
     private final ObjectMapper mapper;
     private final HttpClient client;
@@ -62,13 +65,13 @@ public class PublicAtsJobResolver {
         Target target = targetFor(value);
         if (target == null) {
             return response("unsupported", "", "", "", "", "", value, "", "",
-                "Only direct published Greenhouse, Lever, and Ashby job URLs can be resolved through supported public APIs.", List.of());
+                "Only direct published Greenhouse, Lever, Ashby, and SmartRecruiters job URLs can be resolved through supported public APIs.", List.of());
         }
         try {
             HttpRequest request = HttpRequest.newBuilder(target.apiUri())
                 .timeout(Duration.ofSeconds(10))
                 .header("Accept", "application/json")
-                .header("User-Agent", "CareerPilot/2.1.9")
+                .header("User-Agent", "CareerPilot/2.2.0")
                 .GET()
                 .build();
             HttpResponse<InputStream> result = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -97,7 +100,8 @@ public class PublicAtsJobResolver {
             }
             if (target.provider() == Provider.GREENHOUSE) return mapGreenhouse(target, root);
             if (target.provider() == Provider.LEVER) return mapLever(target, root);
-            return mapAshby(target, root);
+            if (target.provider() == Provider.ASHBY) return mapAshby(target, root);
+            return mapSmartRecruiters(target, root);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return unavailable(target, "unavailable", "The public ATS lookup was interrupted. Retry later.");
@@ -168,6 +172,17 @@ public class PublicAtsJobResolver {
                 String id = segments[2];
                 URI api = URI.create("https://api.ashbyhq.com/posting-api/job-board/" + board);
                 return new Target(Provider.ASHBY, board, id, uri.toASCIIString(), api);
+            }
+
+            if ("jobs.smartrecruiters.com".equals(host) || "careers.smartrecruiters.com".equals(host)) {
+                if (segments.length != 3 || !SMARTRECRUITERS_COMPANY.matcher(segments[1]).matches()) return null;
+                java.util.regex.Matcher posting = SMARTRECRUITERS_POSTING.matcher(segments[2]);
+                if (!posting.matches()) return null;
+                String company = segments[1];
+                String id = posting.group(1);
+                URI api = URI.create("https://api.smartrecruiters.com/v1/companies/" + company
+                    + "/postings/" + id);
+                return new Target(Provider.SMARTRECRUITERS, company, id, uri.toASCIIString(), api);
             }
         } catch (Exception ignored) {
             return null;
@@ -249,6 +264,76 @@ public class PublicAtsJobResolver {
         }
         return response(status, "ASHBY", title, "", location, description,
             target.originalUrl(), hosted, applyCandidate, message, List.of());
+    }
+
+    private JobResolveResponse mapSmartRecruiters(Target target, JsonNode root) {
+        String responseId = text(root, "id");
+        String responseUuid = text(root, "uuid");
+        if (!target.jobId().equals(responseId) && !target.jobId().equalsIgnoreCase(responseUuid)) {
+            return unavailable(target, "unavailable", "The SmartRecruiters response did not match the requested posting.");
+        }
+        String companyIdentifier = text(root.path("company"), "identifier");
+        if (!target.boardOrSite().equalsIgnoreCase(companyIdentifier)) {
+            return unavailable(target, "unavailable", "The SmartRecruiters response did not match the requested company.");
+        }
+        JsonNode active = root.path("active");
+        if (!root.hasNonNull("active") || !active.isBoolean()) {
+            return unavailable(target, "unavailable",
+                "The SmartRecruiters response did not include a verifiable posting status.");
+        }
+        if (!active.asBoolean()) {
+            return unavailable(target, "not_found", "This SmartRecruiters posting is no longer active.");
+        }
+
+        String title = boundedHtml(text(root, "name"), 300);
+        String company = boundedHtml(text(root.path("company"), "name"), 200);
+        JsonNode place = root.path("location");
+        List<String> locationParts = new ArrayList<>();
+        for (String key : List.of("city", "region", "country")) {
+            String value = boundedHtml(text(place, key), 100);
+            if (!value.isBlank()) locationParts.add(value);
+        }
+        if (place.path("remote").asBoolean(false)) locationParts.add("Remote");
+        String location = String.join(", ", locationParts);
+
+        JsonNode sections = root.path("jobAd").path("sections");
+        StringBuilder descriptionBuilder = new StringBuilder();
+        appendSmartRecruitersSection(descriptionBuilder, sections.path("jobDescription"), "Job description");
+        appendSmartRecruitersSection(descriptionBuilder, sections.path("qualifications"), "Qualifications");
+        appendSmartRecruitersSection(descriptionBuilder, sections.path("additionalInformation"), "Additional information");
+        String description = cleanText(descriptionBuilder.toString());
+
+        String postingValue = text(root, "postingUrl");
+        String applyValue = text(root, "applyUrl");
+        String hosted = matchingSmartRecruitersUrl(postingValue, target, responseId, responseUuid)
+            ? postingValue : target.originalUrl();
+        String applyCandidate = matchingSmartRecruitersUrl(applyValue, target, responseId, responseUuid)
+            ? applyValue : "";
+        String status = description.length() >= 80 ? "complete" : "partial";
+        String message = "Retrieved published job details from the SmartRecruiters Posting API. Its public feed does not expose application screening questions; review the employer form yourself.";
+        if ("partial".equals(status)) {
+            message = "SmartRecruiters returned only partial public details. Add or review the full description before AI matching.";
+        }
+        return response(status, "SMARTRECRUITERS", title, company, location, description,
+            target.originalUrl(), hosted, applyCandidate, message, List.of());
+    }
+
+    private boolean matchingSmartRecruitersUrl(String candidate, Target target,
+                                                String responseId, String responseUuid) {
+        Target parsed = targetFor(candidate);
+        if (parsed == null || parsed.provider() != Provider.SMARTRECRUITERS
+            || !parsed.boardOrSite().equalsIgnoreCase(target.boardOrSite())) return false;
+        return parsed.jobId().equals(responseId)
+            || (!responseUuid.isBlank() && parsed.jobId().equalsIgnoreCase(responseUuid));
+    }
+
+    private void appendSmartRecruitersSection(StringBuilder target, JsonNode section, String fallbackTitle) {
+        String content = cleanHtml(text(section, "text"));
+        if (content.isBlank()) return;
+        String heading = boundedHtml(text(section, "title"), 120);
+        if (heading.isBlank()) heading = fallbackTitle;
+        if (target.length() > 0) target.append("\n\n");
+        target.append(heading).append('\n').append(content);
     }
 
     private List<JobResolveResponse.JobQuestion> greenhouseQuestions(JsonNode root) {
@@ -374,6 +459,6 @@ public class PublicAtsJobResolver {
         try { stream.close(); } catch (Exception ignored) { }
     }
 
-    enum Provider { GREENHOUSE, LEVER, ASHBY }
+    enum Provider { GREENHOUSE, LEVER, ASHBY, SMARTRECRUITERS }
     record Target(Provider provider, String boardOrSite, String jobId, String originalUrl, URI apiUri) { }
 }

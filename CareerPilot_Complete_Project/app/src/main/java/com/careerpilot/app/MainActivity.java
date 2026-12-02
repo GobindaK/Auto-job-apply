@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
         resumePath=prefs.getString("resumePath","");
         resumeText=prefs.getString("resumeText","");
         resumeName=prefs.getString("resumeName",resumePath.isEmpty()?"":new File(resumePath).getName());
-        load();loadImportedJobs();recoverInterruptedPublicAtsLookups();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();consumeIncomingShare(getIntent());
+        load();loadImportedJobs();if(backfillStoredIdentityUrls()){persist();persistImportedJobs();}recoverInterruptedPublicAtsLookups();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();consumeIncomingShare(getIntent());
     }
     private void recoverInterruptedPublicAtsLookups() {
         boolean changed = false;
@@ -336,8 +336,13 @@ public class MainActivity extends Activity {
         TextView sourceChip=txt(source,11,true);sourceChip.setContentDescription("Job source: "+source);sourceChip.setTextColor(MUTED);
         sourceChip.setPadding(dp(9),dp(5),dp(9),dp(5));sourceChip.setBackground(shape(0xfff1f5f9,10));card.addView(sourceChip);
         if(!canSave){
-            TextView state=txt("STATUS · "+j.optString("status","Saved").toUpperCase(Locale.ROOT),11,true);
-            state.setContentDescription("Application status: "+j.optString("status","Saved"));
+            String jobStatus=j.optString("status","Saved");
+            boolean userConfirmedSubmission="Applied".equals(jobStatus)
+                &&"USER_CONFIRMED".equals(j.optString("submissionConfirmation",""));
+            TextView state=txt("STATUS · "+jobStatus.toUpperCase(Locale.ROOT)
+                +(userConfirmedSubmission?" · CONFIRMED BY YOU":""),11,true);
+            state.setContentDescription("Application status: "+jobStatus
+                +(userConfirmedSubmission?", marked based on your confirmation":""));
             state.setTextColor(BRAND);state.setPadding(dp(9),dp(5),dp(9),dp(5));
             state.setBackground(shape(0xffeef2ff,10));card.addView(state);
         }
@@ -368,8 +373,12 @@ public class MainActivity extends Activity {
         }
         String applicationStatus=j.optString("applicationStatus","");
         if(!applicationStatus.isEmpty()){
-            TextView applicationState=txt("APPLICATION · "+applicationStatus.replace('_',' '),11,true);
-            applicationState.setTextColor("READY_FOR_REVIEW".equals(applicationStatus)?0xff18794e:MUTED);
+            TextView applicationState=txt(ApplicationHandoffPolicy.displayStatus(applicationStatus),11,true);
+            applicationState.setContentDescription("Application preparation status: "
+                +ApplicationHandoffPolicy.displayStatus(applicationStatus));
+            int statusColor="READY_FOR_REVIEW".equals(applicationStatus)?0xff18794e
+                :"OPEN_FAILED".equals(applicationStatus)?0xffb45309:MUTED;
+            applicationState.setTextColor(statusColor);
             card.addView(applicationState);
         }
         String applicationError=j.optString("applicationError","");
@@ -419,7 +428,7 @@ public class MainActivity extends Activity {
             actions.add(() -> prepareApplication(job));
         }
         if (job.optJSONObject("applicationDraft") != null) {
-            labels.add("Open application route");
+            labels.add(ApplicationHandoffPolicy.routeActionLabel(job.optString("applicationStatus", "")));
             actions.add(() -> openApplicationListing(job));
         }
         labels.add("Remove job");
@@ -444,6 +453,25 @@ public class MainActivity extends Activity {
         for(JSONObject existing:collection)if(key.equals(jobIdentityKey(existing)))return true;
         return false;
     }
+    private boolean backfillStoredIdentityUrl(JSONObject job) {
+        if (job == null || !job.optString("identityUrl", "").trim().isEmpty()) return false;
+        String normalized = JobShareParser.identityUrlFor(job.optString("url", ""));
+        if (normalized.isEmpty()) return false;
+        try {
+            job.put("identityUrl", normalized);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean backfillStoredIdentityUrls() {
+        boolean changed = false;
+        for (JSONObject job : saved) changed |= backfillStoredIdentityUrl(job);
+        for (JSONObject job : results) changed |= backfillStoredIdentityUrl(job);
+        return changed;
+    }
+
     void save(JSONObject job){
         if(containsJob(saved,job)){
             show(currentTab);
@@ -529,9 +557,21 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Update status").setItems(statuses,(dialog,which)->{
             String target=statuses[which];
             String current=j.optString("status","");
-            if("Applied".equals(target)
-                &&!JobStatusPolicy.canMarkApplied(current,appliedToday(),LIMIT)){
-                toast("Daily tracker limit reached. You can still update this job to another status.");
+            if("Applied".equals(target)){
+                new AlertDialog.Builder(this)
+                    .setTitle("Confirm application submitted")
+                    .setMessage(JobStatusPolicy.submissionConfirmationMessage())
+                    .setNegativeButton("Not yet",null)
+                    .setPositiveButton("I completed Submit",(confirmation,confirmWhich)->{
+                        if(!JobStatusPolicy.canRecordAppliedAfterUserConfirmation(
+                                current,appliedToday(),LIMIT,true)){
+                            toast("Daily tracker limit reached. The job was not marked Applied.");
+                            return;
+                        }
+                        syncJobStatusCopies(j,target,JobStatusPolicy.appliedDateFor(target,today()));
+                        show("Applications");
+                        toast("Marked Applied based on your confirmation. CareerPilot cannot verify employer receipt.");
+                    }).show();
                 return;
             }
             syncJobStatusCopies(j,target,JobStatusPolicy.appliedDateFor(target,today()));
@@ -540,24 +580,32 @@ public class MainActivity extends Activity {
     }
     private void syncJobStatusCopies(JSONObject source,String targetStatus,String appliedDate){
         String key=jobIdentityKey(source);
-        updateJobStatusFields(source,targetStatus,appliedDate);
-        syncJobStatusCopiesIn(saved,source,key,targetStatus,appliedDate);
-        syncJobStatusCopiesIn(results,source,key,targetStatus,appliedDate);
+        long confirmedAt="Applied".equals(targetStatus)?System.currentTimeMillis():0L;
+        updateJobStatusFields(source,targetStatus,appliedDate,confirmedAt);
+        syncJobStatusCopiesIn(saved,source,key,targetStatus,appliedDate,confirmedAt);
+        syncJobStatusCopiesIn(results,source,key,targetStatus,appliedDate,confirmedAt);
         persist();
         persistImportedJobs();
     }
     private void syncJobStatusCopiesIn(List<JSONObject> collection,JSONObject source,String key,
-                                       String targetStatus,String appliedDate){
+                                       String targetStatus,String appliedDate,long confirmedAt){
         if(key==null||key.isEmpty())return;
         for(JSONObject existing:collection){
             if(existing==source||!key.equals(jobIdentityKey(existing)))continue;
-            updateJobStatusFields(existing,targetStatus,appliedDate);
+            updateJobStatusFields(existing,targetStatus,appliedDate,confirmedAt);
         }
     }
-    private void updateJobStatusFields(JSONObject job,String targetStatus,String appliedDate){
+    private void updateJobStatusFields(JSONObject job,String targetStatus,String appliedDate,long confirmedAt){
         try{
             job.put("status",targetStatus);
             job.put("appliedDate",appliedDate==null?"":appliedDate);
+            if("Applied".equals(targetStatus)){
+                job.put("submissionConfirmation","USER_CONFIRMED");
+                job.put("submissionConfirmedAt",confirmedAt);
+            }else{
+                job.remove("submissionConfirmation");
+                job.remove("submissionConfirmedAt");
+            }
         }catch(Exception ignored){ }
     }
     void manual(){
@@ -882,7 +930,7 @@ public class MainActivity extends Activity {
         note("Connect your deployed HTTPS backend. It currently runs CareerPilot's local MiniLM model; no OpenAI key is used by this version. The access token is encrypted on this phone.");
         addLabeledField("Backend HTTPS URL",aiUrl);
         head("Application handoff");
-        note("CareerPilot prepares editable drafts and opens the original listing or an employer route you verify. You review and submit on the employer site; automatic submission is not available.");
+        note("CareerPilot prepares editable drafts and opens the original listing or an employer route you verify. Automatic submission is not available, so you review and submit every application directly on the employer site. A real opt-in will be added only alongside an approved employer integration and exact per-job authorization.");
         content.addView(btn(securePrefs != null && !aiToken.isEmpty() ? "Update backend access token" : "Set backend access token", this::promptForBackendToken));
         if (!aiToken.isEmpty()) content.addView(btn("Forget saved backend token", () -> {
             aiToken = "";
@@ -967,7 +1015,9 @@ public class MainActivity extends Activity {
             .putString("expectedCtc",expected.getText().toString().trim())
             .putString("noticePeriod",notice.getText().toString().trim())
             .putString("skills",skills.getText().toString().trim())
-            .putString("aiBackendUrl",backendUrl).apply();
+            .putString("aiBackendUrl",backendUrl)
+            .remove("autoApplyOptIn")
+            .remove("autoApplyMinimumScore").apply();
             if(draftProfileChanged)invalidateAllApplicationDrafts();
             if(matchingProfileChanged)invalidateAllAiMatches();
             toast(draftProfileChanged||matchingProfileChanged
@@ -1224,6 +1274,10 @@ public class MainActivity extends Activity {
     private boolean mergeSharedPreview(JSONObject existing, JobShareParser.ParsedJob parsed) {
         boolean changed = false;
         try {
+            if (existing.optString("identityUrl", "").trim().isEmpty() && !parsed.identityUrl.isEmpty()) {
+                existing.put("identityUrl", parsed.identityUrl);
+                changed = true;
+            }
             String title = existing.optString("title", "").trim();
             if ((title.isEmpty() || "Job opening".equalsIgnoreCase(title)) && !parsed.title.isEmpty()) {
                 existing.put("title", parsed.title);
@@ -1433,7 +1487,7 @@ public class MainActivity extends Activity {
             initialEmployerUrl, "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource"))));
         EditText employerUrlEditor = editors.get("applicationUrl");
         CheckBox publicAtsLookupConsent = new CheckBox(this);
-        publicAtsLookupConsent.setText("Allow public Greenhouse / Lever / Ashby job-detail lookup for this verified URL");
+        publicAtsLookupConsent.setText("Allow public Greenhouse / Lever / Ashby / SmartRecruiters job-detail lookup for this verified URL");
         publicAtsLookupConsent.setTextSize(12);
         publicAtsLookupConsent.setTextColor(INK);
         publicAtsLookupConsent.setChecked(false);
@@ -1459,11 +1513,11 @@ public class MainActivity extends Activity {
         panel.addView(routeVerification);
         panel.addView(txt("If you do not confirm this URL, CareerPilot keeps the original job listing as the application route.",
             11, false));
-        panel.addView(txt("Public ATS lookup uses only the verified job URL and your configured CareerPilot backend. Your resume and profile are not sent for this lookup. Only published Greenhouse, Lever and Ashby postings are supported.",
+        panel.addView(txt("Public ATS lookup uses only the verified job URL and your configured CareerPilot backend. Your resume and profile are not sent for this lookup. Only published Greenhouse, Lever, Ashby and SmartRecruiters postings are supported.",
             11, false));
         panel.addView(publicAtsLookupConsent);
         JSONArray atsQuestions = job.optJSONArray("atsQuestions");
-        addPublicAtsQuestionPreview(panel, atsQuestions);
+        addPublicAtsQuestionDraftEditor(panel, atsQuestions, fields, editors);
         int atsQuestionCount = job.optInt("atsQuestionCount", 0);
         if ((atsQuestions == null || atsQuestions.length() == 0) && atsQuestionCount > 0) {
             panel.addView(txt("The Greenhouse public API lists " + atsQuestionCount
@@ -1543,6 +1597,8 @@ public class MainActivity extends Activity {
             job.put("applicationDraft", draft);
             job.put("applicationFingerprint", fingerprint);
             List<String> missing = ApplicationDraftBuilder.missingRequiredFields(finalFields, hasResume);
+            missing.addAll(PublicAtsQuestionDraft.missingRequiredAnswers(
+                parsePublicAtsQuestions(job.optJSONArray("atsQuestions")), finalFields));
             job.put("applicationStatus", missing.isEmpty() ? "READY_FOR_REVIEW" : "NEEDS_INFORMATION");
             job.remove("applicationError");
 
@@ -1779,9 +1835,9 @@ public class MainActivity extends Activity {
                 if (question != null) questionSnapshot.put(question);
             }
         }
-        String oldQuestionSnapshot = job.optJSONArray("atsQuestions") == null
-            ? "[]" : job.optJSONArray("atsQuestions").toString();
-        boolean questionSchemaChanged = !oldQuestionSnapshot.equals(questionSnapshot.toString());
+        String oldQuestionSnapshot = publicAtsQuestionSchemaFingerprint(job.optJSONArray("atsQuestions"));
+        boolean questionSchemaChanged = !oldQuestionSnapshot.equals(
+            publicAtsQuestionSchemaFingerprint(questionSnapshot));
         job.put("atsQuestions", questionSnapshot);
         job.put("atsQuestionCount", questionSnapshot.length());
         job.put("jobResolutionStatus", resolutionStatus);
@@ -1808,9 +1864,10 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void addPublicAtsQuestionPreview(LinearLayout panel, JSONArray questions) {
-        if (panel == null || questions == null || questions.length() == 0) return;
-        List<PublicAtsQuestionPreview.Question> preview = new ArrayList<>();
+
+    private List<PublicAtsQuestionPreview.Question> parsePublicAtsQuestions(JSONArray questions) {
+        List<PublicAtsQuestionPreview.Question> parsed = new ArrayList<>();
+        if (questions == null) return parsed;
         int questionLimit = Math.min(questions.length(), PublicAtsQuestionPreview.MAX_QUESTIONS);
         for (int i = 0; i < questionLimit; i++) {
             JSONObject question = questions.optJSONObject(i);
@@ -1824,6 +1881,7 @@ public class MainActivity extends Activity {
                 for (int j = 0; j < fieldLimit; j++) {
                     JSONObject field = fieldArray.optJSONObject(j);
                     if (field == null) continue;
+                    String name = field.optString("name", "").trim();
                     String type = field.optString("type", "").trim();
                     List<String> options = new ArrayList<>();
                     JSONArray values = field.optJSONArray("options");
@@ -1834,23 +1892,178 @@ public class MainActivity extends Activity {
                             if (!option.isEmpty()) options.add(option);
                         }
                     }
-                    fields.add(new PublicAtsQuestionPreview.Field(type, options));
+                    fields.add(new PublicAtsQuestionPreview.Field(name, type, options));
                 }
             }
-            preview.add(new PublicAtsQuestionPreview.Question(label,
+            parsed.add(new PublicAtsQuestionPreview.Question(label,
                 question.optBoolean("required", false), fields));
         }
-        String formatted = PublicAtsQuestionPreview.format(preview);
-        if (!formatted.isEmpty()) {
-            panel.addView(txt("Employer application questions · preview only", 12, true));
-            panel.addView(txt(formatted, 12, false));
-            panel.addView(txt("These are public form labels and choices, not answers. CareerPilot does not answer or submit employer questions.", 11, false));
+        return parsed;
+    }
+
+    private void addPublicAtsQuestionDraftEditor(LinearLayout panel, JSONArray questions,
+                                                  Map<String,String> profileFields,
+                                                  Map<String,EditText> editors) {
+        List<PublicAtsQuestionPreview.Question> parsed = parsePublicAtsQuestions(questions);
+        if (panel == null || parsed.isEmpty()) return;
+
+        LinearLayout section = new LinearLayout(this);
+        section.setOrientation(1);
+        section.setPadding(dp(14), dp(14), dp(14), dp(10));
+        section.setBackground(shape(SURFACE, 16));
+        section.setElevation(dp(1));
+        LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(-1, -2);
+        sectionParams.topMargin = dp(8);
+        sectionParams.bottomMargin = dp(10);
+        panel.addView(section, sectionParams);
+
+        TextView sectionTitle = txt("Employer questions · local draft", 14, true);
+        if (Build.VERSION.SDK_INT >= 28) sectionTitle.setAccessibilityHeading(true);
+        section.addView(sectionTitle);
+        section.addView(txt(
+            "Only exact contact fields can be suggested from your profile. You choose any listed single- or multiple-choice answers yourself. Unsupported and file-upload fields stay on the employer site; nothing is sent by CareerPilot.",
+            11, false));
+
+        for (int i = 0; i < parsed.size(); i++) {
+            PublicAtsQuestionPreview.Question question = parsed.get(i);
+            LinearLayout questionCard = new LinearLayout(this);
+            questionCard.setOrientation(1);
+            questionCard.setPadding(dp(12), dp(10), dp(12), dp(8));
+            questionCard.setBackground(shape(0xfff7f9ff, 12));
+            LinearLayout.LayoutParams questionParams = new LinearLayout.LayoutParams(-1, -2);
+            questionParams.topMargin = dp(8);
+            section.addView(questionCard, questionParams);
+
+            TextView questionTitle = txt(question.label
+                + (question.required ? " · Required" : " · Optional"), 13, true);
+            if (Build.VERSION.SDK_INT >= 28) questionTitle.setAccessibilityHeading(true);
+            questionCard.addView(questionTitle);
+
+            if (question.fields == null || question.fields.isEmpty()) {
+                questionCard.addView(txt(
+                    "No public field schema is available. Complete this question directly on the employer site.",
+                    11, false));
+                continue;
+            }
+
+            int fieldLimit = Math.min(question.fields.size(), PublicAtsQuestionPreview.MAX_FIELDS_PER_QUESTION);
+            for (int j = 0; j < fieldLimit; j++) {
+                PublicAtsQuestionPreview.Field fieldSchema = question.fields.get(j);
+                if (fieldSchema == null) continue;
+                String type = fieldSchema.type == null ? "" : fieldSchema.type.trim();
+                String fieldName = fieldSchema.name == null || fieldSchema.name.trim().isEmpty()
+                    ? "Answer " + (j + 1) : fieldSchema.name.trim().replace('_', ' ');
+                if (fieldName.length() > 100) fieldName = fieldName.substring(0, 100);
+                String key = PublicAtsQuestionDraft.answerKey(i, j);
+                String savedAnswer = profileFields == null ? "" : profileFields.get(key);
+
+                if (PublicAtsQuestionDraft.supportsChoiceAnswer(type)) {
+                    List<String> options = PublicAtsQuestionDraft.cleanOptions(fieldSchema.options);
+                    if (options.isEmpty()) {
+                        questionCard.addView(txt(fieldName
+                            + " · No usable public choices; complete this field on the employer site.", 11, false));
+                        continue;
+                    }
+                    boolean multiSelect = PublicAtsQuestionDraft.supportsMultiChoiceAnswer(type);
+                    EditText storedAnswer = new EditText(this);
+                    storedAnswer.setVisibility(android.view.View.GONE);
+                    List<String> selected = PublicAtsQuestionDraft.decodeSelection(savedAnswer, options, multiSelect);
+                    storedAnswer.setText(PublicAtsQuestionDraft.encodeSelection(selected, options, multiSelect));
+                    editors.put(key, storedAnswer);
+
+                    TextView fieldTitle = txt(fieldName
+                        + (multiSelect ? " · Select all that apply" : " · Select one"), 12, true);
+                    questionCard.addView(fieldTitle);
+
+                    if (!multiSelect) {
+                        RadioGroup choices = new RadioGroup(this);
+                        choices.setOrientation(RadioGroup.VERTICAL);
+                        for (String option : options) {
+                            RadioButton choice = new RadioButton(this);
+                            choice.setId(android.view.View.generateViewId());
+                            choice.setTag(option);
+                            choice.setText(option);
+                            choice.setTextSize(13);
+                            choice.setTextColor(INK);
+                            choices.addView(choice);
+                            if (selected.contains(option)) choice.setChecked(true);
+                        }
+                        choices.setOnCheckedChangeListener((group, checkedId) -> {
+                            RadioButton checked = group.findViewById(checkedId);
+                            Object tag = checked == null ? null : checked.getTag();
+                            List<String> chosen = tag == null
+                                ? Collections.emptyList() : Collections.singletonList(String.valueOf(tag));
+                            storedAnswer.setText(PublicAtsQuestionDraft.encodeSelection(chosen, options, false));
+                        });
+                        questionCard.addView(choices);
+                    } else {
+                        LinearLayout choices = new LinearLayout(this);
+                        choices.setOrientation(LinearLayout.VERTICAL);
+                        List<CheckBox> boxes = new ArrayList<>();
+                        for (String option : options) {
+                            CheckBox choice = new CheckBox(this);
+                            choice.setText(option);
+                            choice.setTextSize(13);
+                            choice.setTextColor(INK);
+                            choice.setChecked(selected.contains(option));
+                            boxes.add(choice);
+                            choices.addView(choice);
+                        }
+                        Runnable saveChoices = () -> {
+                            List<String> chosen = new ArrayList<>();
+                            for (int k = 0; k < boxes.size(); k++) {
+                                if (boxes.get(k).isChecked()) chosen.add(options.get(k));
+                            }
+                            storedAnswer.setText(PublicAtsQuestionDraft.encodeSelection(chosen, options, true));
+                        };
+                        for (CheckBox choice : boxes) choice.setOnCheckedChangeListener((button, checked) -> saveChoices.run());
+                        questionCard.addView(choices);
+                    }
+                    continue;
+                }
+
+                if (!PublicAtsQuestionDraft.supportsEditableAnswer(type)) {
+                    questionCard.addView(txt(fieldName + " · Complete directly on the employer site.", 11, false));
+                    continue;
+                }
+
+                String suggested = PublicAtsQuestionDraft.suggestedAnswer(fieldSchema.name, type, profileFields);
+                String initial = savedAnswer == null || savedAnswer.trim().isEmpty() ? suggested : savedAnswer;
+                boolean multiline = "input_textarea".equalsIgnoreCase(type) || "textarea".equalsIgnoreCase(type);
+                EditText answer = multiline ? multilineField("Enter your answer", 3) : field("Enter your answer");
+                if ("input_email".equalsIgnoreCase(type)) {
+                    answer.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+                } else if ("input_phone".equalsIgnoreCase(type)) {
+                    answer.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+                } else if (!multiline) {
+                    answer.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+                }
+                answer.setFilters(new android.text.InputFilter[] {
+                    new android.text.InputFilter.LengthFilter(2000)
+                });
+                answer.setText(initial == null ? "" : initial);
+                editors.put(key, answer);
+                addDialogField(questionCard, fieldName, answer);
+                if (!suggested.isEmpty() && (savedAnswer == null || savedAnswer.trim().isEmpty())) {
+                    questionCard.addView(txt(
+                        "Suggested from your saved contact profile · review before use", 10, false));
+                }
+            }
+            if (question.fields.size() > fieldLimit) {
+                questionCard.addView(txt("Additional fields must be completed on the employer site.", 11, false));
+            }
         }
     }
 
     private String publicAtsQuestionSnapshot(JSONObject job) {
         JSONArray questions = job == null ? null : job.optJSONArray("atsQuestions");
-        return questions == null ? "[]" : questions.toString();
+        return publicAtsQuestionSchemaFingerprint(questions);
+    }
+
+    private String publicAtsQuestionSchemaFingerprint(JSONArray questions) {
+        return PublicAtsQuestionDraft.schemaFingerprint(parsePublicAtsQuestions(questions));
     }
 
     private void copyPublicAtsMetadata(JSONObject source, JSONObject target) {
@@ -1892,9 +2105,9 @@ public class MainActivity extends Activity {
     private void openApplicationListing(JSONObject job) {
         String employerUrl = job.optString("applicationUrl", "").trim();
         String listingUrl = job.optString("url", "").trim();
-        boolean employerRouteVerified = ApplicationRoutePolicy.mayUseEmployerRoute(
-            employerUrl, "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource")));
-        String target = employerRouteVerified ? employerUrl : listingUrl;
+        String target = ApplicationHandoffPolicy.target(
+            employerUrl, listingUrl,
+            "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource")));
         if (!validHttpsUrl(target)) {
             updateApplicationStatus(job, "OPEN_FAILED", "No valid HTTPS application route is saved.");
             toast("No valid HTTPS application route is saved. Review the listing URL.");
@@ -1902,10 +2115,10 @@ public class MainActivity extends Activity {
         }
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target)));
-            updateApplicationStatus(job, "ROUTE_OPENED", "");
+            updateApplicationStatus(job, ApplicationHandoffPolicy.ROUTE_OPENED, "");
             toast("Application route opened. CareerPilot has not submitted an application.");
         } catch (Exception error) {
-            updateApplicationStatus(job, "OPEN_FAILED", "No browser or app could open the saved HTTPS route.");
+            updateApplicationStatus(job, ApplicationHandoffPolicy.OPEN_FAILED, "No browser or app could open the saved HTTPS route.");
             toast("Could not open the application route. You can retry from the job card.");
         }
     }
