@@ -57,3 +57,10 @@ No resume, candidate profile, application answers, cookies or third-party creden
 SmartRecruiters public postings are resolved only from direct `jobs.smartrecruiters.com` and `careers.smartrecruiters.com` URLs. The backend extracts the company identifier and numeric posting ID from the exact shared path and calls the fixed SmartRecruiters public Posting API host without API keys or OAuth credentials. The API response must match both the requested posting ID and company identifier; inactive postings are rejected. Job description, qualifications and additional-information sections are bounded and normalized. The resolver never uses authenticated access to internal postings. SmartRecruiters' Application API is a separate authenticated product and is not used for candidate submission. The original listing URL is retained by Android. The backend returns only bounded public job metadata.
 
 The resolver also requires the documented active field to be present as a JSON boolean and equal to true; missing or incorrectly typed status is treated as unverifiable, while false is reported as no longer active. This avoids accepting a posting when publication state cannot be confirmed.
+
+
+## Screenshot OCR API
+
+\`POST /api/v1/jobs/ocr\` accepts authenticated \`multipart/form-data\` with repeated \`screenshots\` PNG/JPEG fields. The endpoint uses the same \`Authorization: Bearer <CAREERPILOT_APP_TOKEN>\` gate as matching. Tesseract OCR runs locally inside this backend container (English language pack); no external OCR provider receives the images.
+
+Limits: 12 screenshots, 5 MiB per image, 24 MiB combined, and bounded OCR text. Images are decoded and normalized, then source, normalized and OCR output files are deleted from the temporary working directory after the request. The Android app asks the user to confirm the upload and displays the extracted text for review before saving. Configure Spring multipart limits in \`src/main/resources/application.properties\`. The Docker runtime installs \`tesseract-ocr\` and \`tesseract-ocr-eng\`; redeploy the backend image after merging this feature.
