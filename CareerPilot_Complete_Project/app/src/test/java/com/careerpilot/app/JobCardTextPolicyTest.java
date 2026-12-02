@@ -5,7 +5,7 @@ import static org.junit.Assert.*;
 
 public class JobCardTextPolicyTest {
     @Test public void keepsShortDescriptionAndNormalizesWhitespace() {
-        assertEquals("Java and Linux", JobCardTextPolicy.preview(" Java  and\\nLinux ", 40));
+        assertEquals("Java and Linux", JobCardTextPolicy.preview(" Java  and\nLinux ", 40));
     }
     @Test public void truncatesAtWordBoundary() {
         String value = JobCardTextPolicy.preview("Senior network engineer with Linux and TCP/IP experience", 25);
