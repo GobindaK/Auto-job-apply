@@ -2,6 +2,10 @@ package com.careerpilot.ai.api;
 
 import com.careerpilot.ai.service.AiMatchingService;
 import com.careerpilot.ai.service.PublicAtsJobResolver;
+import com.careerpilot.ai.service.ScreenshotOcrService;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
+import java.util.List;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -16,12 +20,14 @@ import java.security.MessageDigest;
 public class ApiController {
     private final AiMatchingService matching;
     private final PublicAtsJobResolver jobResolver;
+    private final ScreenshotOcrService screenshotOcr;
     private final byte[] expectedToken;
 
     public ApiController(AiMatchingService matching, PublicAtsJobResolver jobResolver,
-                         @Value("${CAREERPILOT_APP_TOKEN:}") String token) {
+                         ScreenshotOcrService screenshotOcr, @Value("${CAREERPILOT_APP_TOKEN:}") String token) {
         this.matching = matching;
         this.jobResolver = jobResolver;
+        this.screenshotOcr = screenshotOcr;
         this.expectedToken = token.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -44,6 +50,15 @@ public class ApiController {
                                          @Valid @RequestBody JobResolveRequest request) {
         authorize(authorization);
         return jobResolver.resolve(request.url());
+    }
+
+    /** OCRs explicitly selected job screenshots in temporary server files; images are deleted after processing. */
+    @PostMapping(value = "/jobs/ocr", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ScreenshotOcrService.Result ocrJobScreenshots(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestParam("screenshots") List<MultipartFile> screenshots) {
+        authorize(authorization);
+        return screenshotOcr.recognize(screenshots);
     }
 
     private void authorize(String authorization) {
