@@ -296,11 +296,21 @@ public class MainActivity extends Activity {
         head("Search job boards");
         String searchLocation=prefs.getString("location","").trim();
         helperText("Search terms · "+personalizedQuery()+(searchLocation.isEmpty()?"":" · "+searchLocation));
-        LinearLayout searchRow=new LinearLayout(this);searchRow.setOrientation(0);
-        LinearLayout.LayoutParams linkedinParams=new LinearLayout.LayoutParams(0,-2,1);linkedinParams.rightMargin=dp(4);
-        LinearLayout.LayoutParams naukriParams=new LinearLayout.LayoutParams(0,-2,1);naukriParams.leftMargin=dp(4);
-        searchRow.addView(btn("LinkedIn",()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location","")))),linkedinParams);
-        searchRow.addView(btn("Naukri",()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location","")))),naukriParams);
+        boolean stackedSearch=CareerPilotUiPolicy.usesStackedSearchActions(getResources().getConfiguration().fontScale);
+        LinearLayout searchRow=new LinearLayout(this);searchRow.setOrientation(stackedSearch?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams linkedinParams=stackedSearch
+            ?new LinearLayout.LayoutParams(-1,-2)
+            :new LinearLayout.LayoutParams(0,-2,1);
+        LinearLayout.LayoutParams naukriParams=stackedSearch
+            ?new LinearLayout.LayoutParams(-1,-2)
+            :new LinearLayout.LayoutParams(0,-2,1);
+        if(!stackedSearch){linkedinParams.rightMargin=dp(4);naukriParams.leftMargin=dp(4);}
+        Button linkedinSearch=btn(stackedSearch?"Search LinkedIn jobs":"LinkedIn",
+            ()->open(linkedinJobsUrl(personalizedQuery(),prefs.getString("location",""))));
+        Button naukriSearch=btn(stackedSearch?"Search Naukri jobs":"Naukri",
+            ()->open(naukriJobsUrl(personalizedQuery(),prefs.getString("location",""))));
+        searchRow.addView(linkedinSearch,linkedinParams);
+        searchRow.addView(naukriSearch,naukriParams);
         content.addView(searchRow);
         head("Imported jobs · "+results.size());
         if(results.isEmpty()){
