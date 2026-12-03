@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.18** (version code 41; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.17.md).
+Current main-branch release: **2.2.18** (version code 41; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.18.md).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
