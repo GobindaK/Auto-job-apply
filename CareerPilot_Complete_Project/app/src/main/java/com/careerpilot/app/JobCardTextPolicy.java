@@ -23,7 +23,7 @@ public final class JobCardTextPolicy {
      * remains in encrypted local storage and can be reviewed through Edit details.
      */
     public static String accessibilityPreview(String source) {
-        String text = source == null ? "" : source.trim().replaceAll("\\\\s+", " ");
+        String text = source == null ? "" : source.trim().replaceAll("\\s+", " ");
         if (text.isEmpty()) return "Job description not provided.";
         final int maxCodePoints = 520;
         int count = text.codePointCount(0, text.length());
