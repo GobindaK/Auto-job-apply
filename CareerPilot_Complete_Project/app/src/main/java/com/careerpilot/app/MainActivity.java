@@ -339,7 +339,11 @@ public class MainActivity extends Activity {
         LinearLayout card=new LinearLayout(this);card.setOrientation(1);
         card.setPadding(dp(16),dp(15),dp(16),dp(15));card.setBackground(shape(SURFACE,18));card.setElevation(dp(1));
         LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);cardParams.bottomMargin=dp(12);content.addView(card,cardParams);
-        TextView jobTitle=txt(j.optString("title","Job opening"),17,true);
+        String fullJobTitle=j.optString("title","Job opening");
+        TextView jobTitle=txt(fullJobTitle,17,true);
+        jobTitle.setMaxLines(JobCardTitlePolicy.maxVisibleLines());
+        jobTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        jobTitle.setContentDescription(JobCardTitlePolicy.accessibilityDescription(fullJobTitle));
         if(Build.VERSION.SDK_INT>=28)jobTitle.setAccessibilityHeading(true);
         card.addView(jobTitle);
         String company=j.optString("company","").trim();
