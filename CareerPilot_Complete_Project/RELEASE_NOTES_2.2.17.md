@@ -18,6 +18,10 @@ Version code: 40
 - No OpenAI credential is embedded in Android.
 
 ## Verification
-- Android CI is triggered by this main commit. The release is verified only after `testDebugUnitTest`, `assembleDebug`, APK metadata verification and artifact upload pass on this exact commit.
+- Exact main commit: `38afcfb00f73c83fdd84638205f7a6737f90941e`.
+- Android GitHub Actions run #326 [passed](https://github.com/GobindaK/Auto-job-apply/actions/runs/47012806045): unit/build project verification, debug APK assembly, package metadata validation, and artifact upload all succeeded on this commit.
+- Debug APK artifact ID: `15675911975`; size 12,250,681 bytes; SHA-256 of artifact ZIP: `c07d78ff16a7cf8186ffc6f1c2f7b156e786fcf88d46a3f124a759b322181ed6`; expires 3 March 2027.
+- Backend CI #130 [passed](https://github.com/GobindaK/Auto-job-apply/actions/runs/46953646409) on backend commit `276eabe64d492bc68bdba26341d7cc6d522bb397`; this Android-only change did not modify backend source.
+- Render's latest recorded deployment is live on backend commit `276eabe64d492bc68bdba26341d7cc6d522bb397`. Direct health-response probing was unavailable from this environment; deployment status is not a substitute for a successful health response.
 - Physical-device TalkBack, network interruption and end-to-end matching checks remain separate validation tasks.
 - Debug APK only; production release signing is not configured.
