@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.18** (version code 41; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.18.md).
+Current main-branch release: **2.2.19** (version code 42; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.18.md).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
@@ -20,6 +20,13 @@ Current main-branch release: **2.2.18** (version code 41; consent-based screensh
 - Application tracker with Saved, Reviewing, Applied, Interview, Rejected and Offer statuses; the 20-per-day applied limit is a tracker guard, not an automatic application feature.
 - Manual job entry and local persistence.
 - Application drafts and browser handoff are user-controlled. CareerPilot does not expose an inactive auto-apply preference or submit external applications; the user reviews and submits on the employer site.
+
+## 2.2.19 single-announcement AI match progress
+
+- Treat the active job's spinner and visible progress caption as one screen-reader focusable group.
+- Announce the job title/company and wait state once, rather than exposing the spinner and caption as duplicate accessibility nodes.
+- Use a polite live region for the transient progress state while preserving the visible caption.
+- Add policy tests for the contextual announcement and missing-field fallbacks.
 
 ## 2.2.18 contextual job-card accessibility
 

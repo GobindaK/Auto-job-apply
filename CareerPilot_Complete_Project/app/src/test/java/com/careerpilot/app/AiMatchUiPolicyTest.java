@@ -21,6 +21,13 @@ public class AiMatchUiPolicyTest {
         assertFalse(AiMatchUiPolicy.showProgress(false, true));
     }
 
+    @Test public void progressAnnouncementIdentifiesTheActiveJob() {
+        assertEquals("Matching your resume to Senior C developer at Niral Networks. Please wait.",
+            AiMatchUiPolicy.progressDescription("Senior C developer", "Niral Networks"));
+        assertEquals("Matching your resume to this job at the listed company. Please wait.",
+            AiMatchUiPolicy.progressDescription(" ", null));
+    }
+
     @Test public void descriptionsRemainJobSpecific() {
         assertTrue(AiMatchUiPolicy.actionDescription(false, false, false).endsWith("this job"));
         assertTrue(AiMatchUiPolicy.actionDescription(true, true, false).contains("this job"));

@@ -394,11 +394,18 @@ public class MainActivity extends Activity {
                 progressRow.setPadding(dp(2),dp(5),dp(2),dp(5));
                 ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
                 progress.setIndeterminate(true);
-                progress.setContentDescription("AI match in progress for this job");
-                progress.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                // The spinner and visible caption are one semantic progress group.
+                // Avoid duplicate TalkBack announcements from each child.
+                progress.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                progressRow.setScreenReaderFocusable(true);
+                progressRow.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                progressRow.setContentDescription(AiMatchUiPolicy.progressDescription(
+                    j.optString("title","Job opening"),j.optString("company","")));
+                progressRow.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 progressRow.addView(progress,new LinearLayout.LayoutParams(dp(24),dp(24)));
                 TextView progressLabel=txt("Matching your resume to this role…",12,false);
                 progressLabel.setTextColor(BRAND);
+                progressLabel.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 LinearLayout.LayoutParams labelParams=new LinearLayout.LayoutParams(-2,-2);
                 labelParams.leftMargin=dp(8);
                 progressRow.addView(progressLabel,labelParams);

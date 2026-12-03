@@ -13,6 +13,11 @@ public final class AiMatchUiPolicy {
         return busy && matchingThisJob;
     }
 
+    /** One concise, contextual announcement for the grouped progress indicator. */
+    public static String progressDescription(String title, String company) {
+        return "Matching your resume to " + context(title, company) + ". Please wait.";
+    }
+
     public static String actionDescription(boolean busy, boolean matchingThisJob, boolean hasScore) {
         if (busy && matchingThisJob) return "AI matching is in progress for this job";
         if (busy) return "AI matching is busy with another job; this action is temporarily unavailable";
