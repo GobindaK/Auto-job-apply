@@ -167,4 +167,21 @@ public class JobShareParserTest {
                 "https://www.linkedin.com/jobs/view/123456789?trackingId=abc%2Fdef"));
     }
 
+    @Test public void canonicalKeyTreatsSupportedMobileAndRegionalHostsAsSameListing() {
+        String linkedin = "https://www.linkedin.com/jobs/view/123456789?trackingId=mail";
+        assertEquals(JobShareParser.canonicalKey(linkedin),
+            JobShareParser.canonicalKey("https://m.linkedin.com/jobs/view/123456789?trackingId=mail"));
+        assertEquals(JobShareParser.canonicalKey(linkedin),
+            JobShareParser.canonicalKey("https://in.linkedin.com/jobs/view/123456789?trackingId=mail"));
+
+        String naukri = "https://www.naukri.com/job-listings-network-engineer-123";
+        assertEquals(JobShareParser.canonicalKey(naukri),
+            JobShareParser.canonicalKey("https://m.naukri.com/job-listings-network-engineer-123"));
+    }
+
+    @Test public void canonicalHostNormalizationDoesNotCollapseDifferentJobIds() {
+        assertNotEquals(JobShareParser.canonicalKey("https://m.linkedin.com/jobs/view/123"),
+            JobShareParser.canonicalKey("https://www.linkedin.com/jobs/view/456"));
+    }
+
 }
