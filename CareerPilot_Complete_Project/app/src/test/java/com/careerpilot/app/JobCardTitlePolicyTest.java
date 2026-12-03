@@ -24,7 +24,9 @@ public class JobCardTitlePolicyTest {
 
     @Test
     public void pathologicalTitleIsBoundedByCodePoints() {
-        String description = JobCardTitlePolicy.accessibilityDescription("😀".repeat(300));
+        StringBuilder source = new StringBuilder();
+        for (int i = 0; i < 300; i++) source.append("😀");
+        String description = JobCardTitlePolicy.accessibilityDescription(source.toString());
         assertTrue(description.codePointCount(0, description.length()) <= 252);
         assertTrue(description.endsWith("…"));
     }
