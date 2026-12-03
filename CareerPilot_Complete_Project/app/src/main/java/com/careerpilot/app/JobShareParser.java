@@ -173,7 +173,12 @@ final class JobShareParser {
             String host = uri.getHost();
             if (host == null) return value.trim().toLowerCase(Locale.ROOT);
             host = host.toLowerCase(Locale.ROOT);
-            if (host.startsWith("www.")) host = host.substring(4);
+            if (isDomain(host, "linkedin.com")) host = "linkedin.com";
+            else if (isDomain(host, "naukri.com")) host = "naukri.com";
+            else if (host.startsWith("www.")) host = host.substring(4);
+            // Mobile, regional and www hostnames on these supported job boards
+            // identify the same listing. Canonicalize only the duplicate key;
+            // never rewrite the original URL used for display or browser handoff.
             String path = uri.getPath() == null ? "" : uri.getPath();
             while (path.length() > 1 && path.endsWith("/")) path = path.substring(0, path.length() - 1);
             java.util.SortedSet<String> query = new java.util.TreeSet<>();
