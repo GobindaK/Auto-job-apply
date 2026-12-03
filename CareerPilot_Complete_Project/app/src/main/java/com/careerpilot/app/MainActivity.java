@@ -422,27 +422,36 @@ public class MainActivity extends Activity {
         }
         String applicationError=j.optString("applicationError","");
         if(!applicationError.isEmpty())card.addView(txt("Route error · "+applicationError,11,false));
-        if(!canSave)
-            card.addView(btn(j.optJSONObject("applicationDraft")==null?"Prepare application draft":"Review application draft",()->prepareApplication(j)));
+        if(!canSave){
+            boolean hasDraft=j.optJSONObject("applicationDraft")!=null;
+            Button draftButton=btn(hasDraft?"Review application draft":"Prepare application draft",()->prepareApplication(j));
+            draftButton.setContentDescription(AiMatchUiPolicy.draftDescription(hasDraft,
+                j.optString("title","Job opening"),j.optString("company","")));
+            card.addView(draftButton);
+        }
         LinearLayout row=new LinearLayout(this);row.setOrientation(0);
         LinearLayout.LayoutParams openParams=new LinearLayout.LayoutParams(0,-2,1);openParams.rightMargin=dp(4);
         LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(0,-2,1);actionParams.leftMargin=dp(4);actionParams.rightMargin=dp(4);
         LinearLayout.LayoutParams moreParams=new LinearLayout.LayoutParams(0,-2,1);moreParams.leftMargin=dp(4);
         Button openButton=btn("Open",()->open(j.optString("url")));
-        openButton.setContentDescription("Open original job listing");
+        openButton.setContentDescription(AiMatchUiPolicy.openOriginalDescription(
+            j.optString("title","Job opening"),j.optString("company","")));
         boolean alreadySaved=canSave&&containsJob(saved,j);
         Button actionButton;
         if(canSave){
             actionButton=btn(alreadySaved?"Saved":"Save",alreadySaved?()->{}:()->save(j));
             actionButton.setContentDescription(alreadySaved
-                ?"Already saved in Applications":"Save job to Applications");
+                ?AiMatchUiPolicy.alreadySavedDescription(j.optString("title","Job opening"),j.optString("company",""))
+                :AiMatchUiPolicy.saveDescription(j.optString("title","Job opening"),j.optString("company","")));
             if(alreadySaved){actionButton.setEnabled(false);actionButton.setAlpha(0.58f);}
         }else{
             actionButton=btn("Status",()->changeStatus(j));
-            actionButton.setContentDescription("Update application status");
+            actionButton.setContentDescription(AiMatchUiPolicy.statusDescription(
+                j.optString("title","Job opening"),j.optString("company","")));
         }
         Button more=btn("More",()->showJobActionsMenu(j,canSave));
-        more.setContentDescription("More job actions for "+j.optString("title","this job"));
+        more.setContentDescription(AiMatchUiPolicy.moreActionsDescription(
+            j.optString("title","Job opening"),j.optString("company","")));
         if(expandedNavigation){
             row.addView(openButton,openParams);
             row.addView(actionButton,actionParams);
