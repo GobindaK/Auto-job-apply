@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     String resumePath="", resumeText="", resumeName="", aiToken="";
     TextView status;
     boolean busy=false;
+    JSONObject matchingJob=null;
     boolean resumeMigrationBusy=false;
 
     static final int INK=0xff17243b, MUTED=0xff64748b, BRAND=0xff3157d5, BG=0xfff4f6fb, SURFACE=0xffffffff, BORDER=0xffe2e8f0;
@@ -384,9 +385,30 @@ public class MainActivity extends Activity {
             TextView descriptionPreview=txt(JobCardTextPolicy.preview(description,240),12,false);
             descriptionPreview.setContentDescription(description);
             card.addView(descriptionPreview);
-            String matchLabel=busy?"Matching…":j.has("aiScore")?"Refresh AI match":"Run AI match";
+            boolean matchingThisJob=busy&&matchingJob==j;
+            String matchLabel=AiMatchUiPolicy.actionLabel(busy,matchingThisJob,j.has("aiScore"));
+            if(AiMatchUiPolicy.showProgress(busy,matchingThisJob)){
+                LinearLayout progressRow=new LinearLayout(this);
+                progressRow.setOrientation(LinearLayout.HORIZONTAL);
+                progressRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                progressRow.setPadding(dp(2),dp(5),dp(2),dp(5));
+                ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
+                progress.setIndeterminate(true);
+                progress.setContentDescription("AI match in progress for this job");
+                progress.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                progressRow.addView(progress,new LinearLayout.LayoutParams(dp(24),dp(24)));
+                TextView progressLabel=txt("Matching your resume to this role…",12,false);
+                progressLabel.setTextColor(BRAND);
+                LinearLayout.LayoutParams labelParams=new LinearLayout.LayoutParams(-2,-2);
+                labelParams.leftMargin=dp(8);
+                progressRow.addView(progressLabel,labelParams);
+                card.addView(progressRow);
+            }
             Button match=primaryBtn(matchLabel,()->requestAiMatch(j));
-            match.setEnabled(!busy);card.addView(match);
+            match.setContentDescription(AiMatchUiPolicy.actionDescription(busy,matchingThisJob,j.has("aiScore")));
+            match.setEnabled(!busy);
+            if(Build.VERSION.SDK_INT>=30&&busy&&!matchingThisJob)match.setStateDescription("Unavailable while another job is being matched");
+            card.addView(match);
         }
         String applicationStatus=j.optString("applicationStatus","");
         if(!applicationStatus.isEmpty()){
@@ -2365,6 +2387,7 @@ public class MainActivity extends Activity {
         }
 
         busy=true;
+        matchingJob=job;
         setStatus("Matching in progress…",BRAND);
         show(returnTab);
         worker.execute(()->{
@@ -2395,6 +2418,7 @@ public class MainActivity extends Activity {
                 final boolean recommended=MatchEligibility.isRecommended(aiScore,response.optBoolean("recommended",false));
                 runOnUiThread(()->{
                     busy=false;
+                    matchingJob=null;
                     try{
                         JSONObject currentPayload=buildAiMatchRequestPayload(job);
                         String currentBase=ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl",""));
@@ -2436,6 +2460,7 @@ public class MainActivity extends Activity {
             }catch(Exception error){
                 runOnUiThread(()->{
                     busy=false;
+                    matchingJob=null;
                     String message=error.getMessage()==null||error.getMessage().trim().isEmpty()
                         ?"AI matching failed. Check your backend settings and try again."
                         :error.getMessage();

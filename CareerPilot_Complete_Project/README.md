@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.16** (version code 39; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.16.md).
+Current main-branch release: **2.2.17** (version code 39; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.16.md).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
@@ -20,6 +20,13 @@ Current main-branch release: **2.2.16** (version code 39; consent-based screensh
 - Application tracker with Saved, Reviewing, Applied, Interview, Rejected and Offer statuses; the 20-per-day applied limit is a tracker guard, not an automatic application feature.
 - Manual job entry and local persistence.
 - Application drafts and browser handoff are user-controlled. CareerPilot does not expose an inactive auto-apply preference or submit external applications; the user reviews and submits on the employer site.
+
+## 2.2.17 per-job AI matching progress
+
+- Show the spinner and “Matching…” state only on the job currently being matched.
+- Other cards explain that matching is busy instead of falsely appearing to be the active request.
+- Preserve the existing single-request guard, explicit resume-data consent, frozen request fingerprint and 70% recommendation threshold.
+- Add pure policy tests for active, blocked and idle cards.
 
 ## 2.2.16 grapheme-safe job-card previews
 
