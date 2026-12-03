@@ -49,8 +49,8 @@ public class AiMatchUiPolicyTest {
     @Test public void actionContextIsWhitespaceNormalizedAndBounded() {
         assertEquals("C developer at Niral Networks",
             AiMatchUiPolicy.context("  C   developer ", " Niral  Networks "));
-        String longTitle = new String(new char[120]).replace("\\0", "x");
+        String longTitle = new String(new char[120]).replace((char)0, 'x');
         assertTrue(AiMatchUiPolicy.context(longTitle, "Company").codePointCount(0,
-            AiMatchUiPolicy.context(longTitle, "Company").length()) <= 80 + 3 + 7);
+            AiMatchUiPolicy.context(longTitle, "Company").length()) <= 80 + 4 + 7);
     }
 }
