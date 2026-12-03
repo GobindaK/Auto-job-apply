@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.17** (version code 40; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.17.md).
+Current main-branch release: **2.2.18** (version code 41; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.17.md).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
@@ -20,6 +20,13 @@ Current main-branch release: **2.2.17** (version code 40; consent-based screensh
 - Application tracker with Saved, Reviewing, Applied, Interview, Rejected and Offer statuses; the 20-per-day applied limit is a tracker guard, not an automatic application feature.
 - Manual job entry and local persistence.
 - Application drafts and browser handoff are user-controlled. CareerPilot does not expose an inactive auto-apply preference or submit external applications; the user reviews and submits on the employer site.
+
+## 2.2.18 contextual job-card accessibility
+
+- Repeated Open, Save, Status, Draft and More controls now announce the relevant job title and company to TalkBack.
+- Normalize whitespace and cap contextual labels so imported long/malformed titles cannot create unbounded accessibility strings.
+- Keep visible button text compact and unchanged; only the accessibility description gains job context.
+- Add policy unit tests for action context, missing fields, whitespace and length bounds.
 
 ## 2.2.17 per-job AI matching progress
 
