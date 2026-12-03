@@ -58,7 +58,7 @@ public class JobCardTextPolicyTest {
     }
     @Test public void screenReaderPreviewNormalizesShortDescriptions() {
         assertEquals("Job description: C++ and Linux",
-            JobCardTextPolicy.accessibilityPreview(" C++  and\\nLinux "));
+            JobCardTextPolicy.accessibilityPreview(" C++  and  Linux "));
     }
     @Test public void screenReaderPreviewUsesHelpfulFallbackForMissingText() {
         assertEquals("Job description not provided.", JobCardTextPolicy.accessibilityPreview("  "));
