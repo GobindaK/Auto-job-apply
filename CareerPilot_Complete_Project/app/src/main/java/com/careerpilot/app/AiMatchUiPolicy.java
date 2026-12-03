@@ -52,7 +52,7 @@ public final class AiMatchUiPolicy {
     }
 
     private static String clean(String value, String fallback) {
-        String normalized = value == null ? "" : value.trim().replaceAll("\\\\s+", " ");
+        String normalized = value == null ? "" : value.trim().replaceAll("\\s+", " ");
         if (normalized.isEmpty()) return fallback;
         final int maxCodePoints = 80;
         int count = normalized.codePointCount(0, normalized.length());
