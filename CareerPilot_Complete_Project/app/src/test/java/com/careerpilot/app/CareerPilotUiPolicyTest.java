@@ -74,6 +74,12 @@ public class CareerPilotUiPolicyTest {
     }
 
     @Test
+    public void firstPageHeadingHasCompactTopSpacingAndSectionsKeepHierarchy() {
+        assertEquals(8, CareerPilotUiPolicy.sectionHeadingTopSpacingDp(true));
+        assertEquals(18, CareerPilotUiPolicy.sectionHeadingTopSpacingDp(false));
+    }
+
+    @Test
     public void expandedNavigationRowHeightGrowsForLargeFonts() {
         assertEquals(56, CareerPilotUiPolicy.navigationRowHeightDp(1.3f));
         assertEquals(72, CareerPilotUiPolicy.navigationRowHeightDp(2.0f));

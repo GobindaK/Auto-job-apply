@@ -238,7 +238,7 @@ public class MainActivity extends Activity {
         }
     }
     void show(String tab){currentTab=tab;content.removeAllViews();if(tab.equals("Discover"))discover();else if(tab.equals("Applications"))applications();else if(tab.equals("Resume"))resume();else profile();updateNavigation();if(scroller!=null)scroller.post(()->scroller.scrollTo(0,0));}
-    void head(String s){TextView h=txt(s,19,true);h.setPadding(0,dp(18),0,dp(9));if(Build.VERSION.SDK_INT>=28)h.setAccessibilityHeading(true);content.addView(h);}
+    void head(String s){boolean firstSection=content.getChildCount()==0;TextView h=txt(s,19,true);h.setPadding(0,dp(CareerPilotUiPolicy.sectionHeadingTopSpacingDp(firstSection)),0,dp(9));if(Build.VERSION.SDK_INT>=28)h.setAccessibilityHeading(true);content.addView(h);}
     void note(String s){TextView t=txt(s,13,false);t.setPadding(dp(14),dp(13),dp(14),dp(13));t.setBackground(shape(SURFACE,14));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);content.addView(t,p);}
     /** Compact supporting copy for secondary settings and handoff guidance. */
     void helperText(String s){TextView t=txt(s,12,false);t.setTextColor(MUTED);t.setPadding(dp(2),dp(2),dp(2),dp(8));content.addView(t,new LinearLayout.LayoutParams(-1,-2));}
@@ -282,14 +282,14 @@ public class MainActivity extends Activity {
     void gap(){Space v=new Space(this);content.addView(v,new LinearLayout.LayoutParams(1,dp(8)));}
     void discover(){
         head("Discover jobs");
-        helperText("Search using your profile and resume skills. Share a LinkedIn or Naukri listing to import it.");
+        helperText("Search by your target role and skills. Share a listing to import it.");
         content.addView(primaryBtn("Import job screenshots",this::pickJobScreenshots));
-        helperText("Select multiple PNG/JPEG screenshots in order. CareerPilot uploads them for server OCR, then lets you review the extracted text before saving.");
+        helperText("Choose job screenshots, then review the extracted text before saving.");
         if(hasGmailPreviewAccess()){
             helperText("Gmail previews enabled · visible notification text only.");
             content.addView(btn("Refresh job-alert previews",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
         }else{
-            helperText("Optional · Import visible Gmail job-alert previews. CareerPilot never reads your inbox.");
+            helperText("Optional · Gmail notification text only; inbox access is not used.");
             content.addView(btn("Set up Gmail previews",this::openNotificationAccessSettings));
         }
         long lastAlert=prefs.getLong("lastJobAlertAt",0L);
@@ -319,7 +319,7 @@ public class MainActivity extends Activity {
         head("Imported jobs · "+results.size());
         if(results.isEmpty()){
             emptyState(android.R.drawable.ic_menu_search,"No jobs imported yet",
-                "Share a LinkedIn or Naukri listing with CareerPilot. Only the text and links provided by Android Share are used.",
+                "Share a listing from LinkedIn or Naukri. CareerPilot uses only the text and URL Android shares.",
                 "How to share a job",this::showShareHelp);
             if(resumeText.trim().isEmpty())content.addView(btn("Add your resume",()->show("Resume")));
         }

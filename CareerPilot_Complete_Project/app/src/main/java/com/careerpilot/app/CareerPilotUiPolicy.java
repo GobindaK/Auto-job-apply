@@ -37,6 +37,11 @@ public final class CareerPilotUiPolicy {
         return usesExpandedNavigation(fontScale) ? 2 : 3;
     }
 
+    /** Tighten the first page heading; retain clear separation between later sections. */
+    public static int sectionHeadingTopSpacingDp(boolean firstSection) {
+        return firstSection ? 8 : 18;
+    }
+
     /** Row height keeps two-line tab labels readable at large accessibility font scales. */
     public static int navigationRowHeightDp(float fontScale) {
         float safeScale = Float.isNaN(fontScale) || Float.isInfinite(fontScale)

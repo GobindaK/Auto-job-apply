@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.21** (version code 44; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; exact CI and artifact evidence is recorded in [release notes](RELEASE_NOTES_2.2.21.md).
+Current main-branch release: **2.2.22** (version code 45; compact page-heading rhythm, concise Discover guidance, consent-based screenshot OCR, accessible job previews and contextual job actions). The APK is debug-signed; CI and artifact evidence will be recorded in [release notes](RELEASE_NOTES_2.2.22.md).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
@@ -20,6 +20,13 @@ Current main-branch release: **2.2.21** (version code 44; consent-based screensh
 - Application tracker with Saved, Reviewing, Applied, Interview, Rejected and Offer statuses; the 20-per-day applied limit is a tracker guard, not an automatic application feature.
 - Manual job entry and local persistence.
 - Application drafts and browser handoff are user-controlled. CareerPilot does not expose an inactive auto-apply preference or submit external applications; the user reviews and submits on the employer site.
+
+## 2.2.22 compact page headings and clearer Discover actions
+
+- Reduce the extra top inset on the first heading in each screen while retaining larger spacing between section headings.
+- Shorten repeated Discover explanations without removing screenshot OCR, Gmail notification previews, board search or Android Share intake.
+- Split GitHub Actions unit tests and APK assembly into separate named steps so the test result is visible and auditable.
+- Add policy regression coverage for the heading rhythm.
 
 ## 2.2.21 compact, accessible job-card titles
 
