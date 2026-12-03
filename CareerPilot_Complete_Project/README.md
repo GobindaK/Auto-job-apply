@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current feature release candidate: **2.2.20** (version code 43; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.20.md).
+Current main-branch release: **2.2.20** (version code 43; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.20.md).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
@@ -21,7 +21,7 @@ Current feature release candidate: **2.2.20** (version code 43; consent-based sc
 - Manual job entry and local persistence.
 - Application drafts and browser handoff are user-controlled. CareerPilot does not expose an inactive auto-apply preference or submit external applications; the user reviews and submits on the employer site.
 
-## 2.2.20 cross-host duplicate identity
+## 2.2.20 cross-host duplicate identity (merged to main)
 
 - Canonicalize supported LinkedIn and Naukri mobile/regional/www host aliases only for duplicate detection.
 - Preserve the exact user-shared URL for display and employer-site handoff.
