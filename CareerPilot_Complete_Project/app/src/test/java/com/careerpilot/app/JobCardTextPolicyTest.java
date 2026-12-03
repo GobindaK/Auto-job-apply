@@ -56,6 +56,30 @@ public class JobCardTextPolicyTest {
         assertEquals("ABCDE…", preview);
         assertTrue(preview.length() <= 10);
     }
+    @Test public void screenReaderPreviewNormalizesShortDescriptions() {
+        assertEquals("Job description: C++ and Linux",
+            JobCardTextPolicy.accessibilityPreview(" C++  and  Linux "));
+    }
+    @Test public void screenReaderPreviewUsesHelpfulFallbackForMissingText() {
+        assertEquals("Job description not provided.", JobCardTextPolicy.accessibilityPreview("  "));
+        assertEquals("Job description not provided.", JobCardTextPolicy.accessibilityPreview(null));
+    }
+    @Test public void screenReaderPreviewBoundsVeryLongTextAndExplainsEditPath() {
+        StringBuilder source = new StringBuilder();
+        for (int i = 0; i < 1200; i++) source.append("networking ");
+        String preview = JobCardTextPolicy.accessibilityPreview(source.toString());
+        assertTrue(preview.codePointCount(0, preview.length()) < 650);
+        assertTrue(preview.contains("Further text is available in Edit details."));
+        assertTrue(preview.startsWith("Job description preview: "));
+    }
+    @Test public void screenReaderPreviewNeverCutsInsideSupplementaryCharacter() {
+        StringBuilder source = new StringBuilder();
+        for (int i = 0; i < 519; i++) source.append('a');
+        source.append("😀tail");
+        String preview = JobCardTextPolicy.accessibilityPreview(source.toString());
+        assertTrue(preview.contains("… Further text"));
+        assertFalse(preview.contains("�"));
+    }
     @Test public void oneCharacterLimitReturnsEllipsis() {
         assertEquals("…", JobCardTextPolicy.preview("long text", 1));
     }

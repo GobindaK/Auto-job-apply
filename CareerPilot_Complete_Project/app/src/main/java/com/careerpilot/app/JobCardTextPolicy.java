@@ -19,6 +19,23 @@ public final class JobCardTextPolicy {
     }
 
     /**
+     * Bounds the screen-reader text for a long job card. The complete description
+     * remains in encrypted local storage and can be reviewed through Edit details.
+     */
+    public static String accessibilityPreview(String source) {
+        String text = source == null ? "" : source.trim().replaceAll("\\s+", " ");
+        if (text.isEmpty()) return "Job description not provided.";
+        final int maxCodePoints = 520;
+        int count = text.codePointCount(0, text.length());
+        if (count <= maxCodePoints) return "Job description: " + text;
+        int end = text.offsetByCodePoints(0, maxCodePoints - 1);
+        int boundary = text.lastIndexOf(' ', end);
+        if (boundary > 0 && text.codePointCount(0, boundary) >= maxCodePoints - 80) end = boundary;
+        return "Job description preview: " + text.substring(0, end).trim()
+            + "… Further text is available in Edit details.";
+    }
+
+    /**
      * Move a UTF-16 offset back across common grapheme components. This is a
      * conservative presentation safeguard, not a full Unicode UAX #29 segmenter.
      * Handles surrogate pairs, combining/variation marks, emoji modifiers,

@@ -387,7 +387,7 @@ public class MainActivity extends Activity {
             card.addView(details);
         }else{
             TextView descriptionPreview=txt(JobCardTextPolicy.preview(description,240),12,false);
-            descriptionPreview.setContentDescription(description);
+            descriptionPreview.setContentDescription(JobCardTextPolicy.accessibilityPreview(description));
             card.addView(descriptionPreview);
             boolean matchingThisJob=busy&&matchingJob==j;
             String matchLabel=AiMatchUiPolicy.actionLabel(busy,matchingThisJob,j.has("aiScore"));
