@@ -24,5 +24,5 @@ No LinkedIn or Naukri page retrieval was added. Android Share, local validated U
 - Squash merge to `main`: `6472c77030ccc9e79f9440ae3e324eaf9fdea436`
 - Package: `com.careerpilot.app`, version 2.2.23, version code 46.
 - APK is debug-signed, not Play Store release-signed.
-- Main-branch push run #356 for release-documentation commit `7e1369a6656735aa6a2ce7b5d2ebeb38fc808488`: unit tests, APK assembly, package metadata check, artifact upload and commit-status publication all passed; post-job cleanup was still in progress when checked.
-- Main artifact ID: 15780741196; size: 12,251,860 bytes; ZIP SHA-256: `d89a8d839ad812bfe622c5c424c3d8499dce02bba776e14fd28e934b24a4ed2f`.
+- Latest main-branch push run #358 on `ecc6889fc5672a90ffa85c76a2b2892511420726` (README release-link correction): `testDebugUnitTest`, `assembleDebug`, APK metadata verification, artifact upload and commit-status publication all completed successfully on 3 Dec 2026.
+- Latest main artifact ID: 15780253753; size: 12,251,860 bytes; artifact ZIP SHA-256: `3b2449fa6db1113d4352de617cced97cb84ae32b9a6ea339ca019a1fc951ab0e`.
