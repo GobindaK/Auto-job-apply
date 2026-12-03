@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.20** (version code 43; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.20.md).
+Current feature release: **2.2.21** (version code 44; consent-based screenshot OCR, grapheme-safe job previews, explicit Applied-status confirmation, public ATS job details, local question drafts and responsive accessibility). The APK is debug-signed; CI evidence and artifact checksum are recorded in [release notes](RELEASE_NOTES_2.2.20.md).
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
@@ -20,6 +20,14 @@ Current main-branch release: **2.2.20** (version code 43; consent-based screensh
 - Application tracker with Saved, Reviewing, Applied, Interview, Rejected and Offer statuses; the 20-per-day applied limit is a tracker guard, not an automatic application feature.
 - Manual job entry and local persistence.
 - Application drafts and browser handoff are user-controlled. CareerPilot does not expose an inactive auto-apply preference or submit external applications; the user reviews and submits on the employer site.
+
+## 2.2.21 compact, accessible job-card titles
+
+- Limit job-card titles to three visual lines so unusually long imported titles do not dominate the Discover and Applications feed.
+- Preserve the full normalized title in the accessibility description for ordinary listings; bound pathological titles to 240 Unicode code points.
+- Do not modify the saved title, original application URL, job description, matching inputs or application draft.
+- Add unit tests for line policy, whitespace, fallback and Unicode-safe bounds.
+- See [2.2.21 release notes](RELEASE_NOTES_2.2.21.md).
 
 ## 2.2.20 cross-host duplicate identity (merged to main)
 
