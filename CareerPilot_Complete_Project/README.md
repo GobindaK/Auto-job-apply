@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.27** (version code 50; scheme-less supported LinkedIn/Naukri share URLs are accepted after strict local validation). Android CI #373 passed unit tests, debug APK assembly, package metadata verification and artifact upload on main commit `7f97109763d91a38485a4a565703a7a340ee9706`. The APK remains debug-signed.
+Current main-branch release: **2.2.28** (version code 51; responsive job-card gutters adapt from 14dp on narrow windows to 24dp on wide windows). PR-head Android CI #376 passed unit tests, debug APK assembly, package metadata verification and artifact upload on exact source head `5fba173d3be66a80bf03bc9d52e41d6c6a7b411e`; it was merged as `0fb4a39408cb8cb7aa8193bcacf24e97d13c8780`. Main CI #377 is running after merge. The PR artifact ZIP SHA-256 is `c384f522e8dedcbd942da0c69346c02305d569a56a811b59095bf5f7f79b7779`; debug-signed.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
@@ -28,6 +28,14 @@ Current main-branch release: **2.2.27** (version code 50; scheme-less supported 
 - Keep local URL validation and duplicate identity separate; no listing fetch, redirect following, scraping or submission.
 - Add regression tests for LinkedIn, mobile Naukri and lookalike-domain rejection.
 - See [2.2.27 release notes](RELEASE_NOTES_2.2.27.md).
+
+## 2.2.28 responsive job-card gutters
+
+- Use 14dp horizontal inset below 360dp, 16dp below 600dp, 20dp below 840dp and 24dp otherwise.
+- Keep narrow windows compact and give wider job cards more text/action breathing room.
+- Preserve job fields, original URLs, match inputs, draft state and handoff behavior.
+- Add unit tests for representative widths and every breakpoint edge.
+- See [2.2.28 release notes](RELEASE_NOTES_2.2.28.md).
 
 ## 2.2.23 bounded job-description accessibility preview
 
