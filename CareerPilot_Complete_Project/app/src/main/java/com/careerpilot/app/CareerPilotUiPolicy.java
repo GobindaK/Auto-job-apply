@@ -42,6 +42,15 @@ public final class CareerPilotUiPolicy {
         return 3;
     }
 
+    /** Accessible single-focus summary for an Applications metric card. */
+    public static String applicationMetricAccessibilityLabel(String label, String value) {
+        String safeLabel = label == null ? "" : label.trim();
+        String safeValue = value == null ? "" : value.trim();
+        if (safeLabel.isEmpty()) safeLabel = "Application metric";
+        if (safeValue.isEmpty()) safeValue = "Not available";
+        return safeLabel + ": " + safeValue;
+    }
+
     /** Tighten the first page heading; retain clear separation between later sections. */
     public static int sectionHeadingTopSpacingDp(boolean firstSection) {
         return firstSection ? 8 : 18;

@@ -100,4 +100,24 @@ public class CareerPilotUiPolicyTest {
         assertEquals(56, CareerPilotUiPolicy.navigationRowHeightDp(Float.NaN));
         assertEquals(56, CareerPilotUiPolicy.navigationRowHeightDp(Float.POSITIVE_INFINITY));
     }
+    @Test
+    public void metricAccessibilityLabelCombinesCaptionAndValue() {
+        assertEquals("Applied today: 3 / 20",
+            CareerPilotUiPolicy.applicationMetricAccessibilityLabel("Applied today", "3 / 20"));
+    }
+
+    @Test
+    public void metricAccessibilityLabelNormalizesWhitespace() {
+        assertEquals("Interview count: 4",
+            CareerPilotUiPolicy.applicationMetricAccessibilityLabel("  Interview count ", "  4  "));
+    }
+
+    @Test
+    public void metricAccessibilityLabelHasFallbacksForMissingValues() {
+        assertEquals("Application metric: Not available",
+            CareerPilotUiPolicy.applicationMetricAccessibilityLabel(null, null));
+        assertEquals("Offers: Not available",
+            CareerPilotUiPolicy.applicationMetricAccessibilityLabel("Offers", "  "));
+    }
+
 }
