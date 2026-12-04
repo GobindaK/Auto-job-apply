@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  */
 final class JobShareParser {
     private static final Pattern URL_PATTERN =
-        Pattern.compile("https?://[^\\s<>\\\"']+", Pattern.CASE_INSENSITIVE);
+        Pattern.compile("(?:https?://)?(?:(?:www|m|[a-z]{2})\\.)?(?:linkedin\\.com|naukri\\.com)/[^\\s<>\\\"']+", Pattern.CASE_INSENSITIVE);
 
     private JobShareParser() { }
 
@@ -23,13 +23,20 @@ final class JobShareParser {
         String source = "";
         Matcher matcher = URL_PATTERN.matcher(sharedText);
         while (matcher.find()) {
-            String candidate = matcher.group().replaceAll("(?i)&amp;", "&")
+            String candidate = matcher.group();
+            // A few Android share providers omit the scheme. Accept only the
+            // constrained supported-board host pattern and normalize to HTTPS.
+            if (!candidate.regionMatches(true, 0, "https://", 0, 8)
+                && !candidate.regionMatches(true, 0, "http://", 0, 7)) {
+                candidate = "https://" + candidate;
+            }
+            candidate = candidate.replaceAll("(?i)&amp;", "&")
                 .replaceAll("(?i)&#0*38;", "&").replaceAll("(?i)&#x0*26;", "&")
                 .replaceAll("[),.?!;]+$", "");
             String resolvedJobUrl = resolveSharedJobUrl(candidate, 0);
             if (!resolvedJobUrl.isEmpty()) {
-                // Preserve exactly the user-shared URL for opening and display.
-                // The resolved URL is used only as a stable duplicate identity.
+                // Preserve the usable user-shared URL for opening and display.
+                // Only a missing scheme is normalized; identity remains separate.
                 originalUrl = candidate;
                 identityUrl = resolvedJobUrl;
                 source = sourceFor(resolvedJobUrl);
