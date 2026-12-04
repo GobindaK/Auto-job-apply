@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.29** (version code 52; responsive page gutters and centered tablet content). PR-head Android CI #376 passed unit tests, debug APK assembly, package metadata verification and artifact upload on exact source head `5fba173d3be66a80bf03bc9d52e41d6c6a7b411e`; it was merged as `0fb4a39408cb8cb7aa8193bcacf24e97d13c8780`. Main CI #377 passed on merge commit `0fb4a39408cb8cb7aa8193bcacf24e97d13c8780`: unit tests, APK assembly, metadata verification and artifact upload. Main artifact #15837298299 (12,252,371 bytes), ZIP SHA-256 `887484863d6004992abe85a12ab1059b0c976c326aca58df702ad8ef4cf3a1dd`. [Workflow](https://github.com/GobindaK/Auto-job-apply/actions/runs/47325159875) · [APK artifact](https://github.com/GobindaK/Auto-job-apply/actions/runs/47325159875/artifacts/15837298299). Debug-signed; no backend deployment.
+Current main-branch release: **2.2.30** (version code 53; responsive page gutters and centered tablet content now narrow to 720dp at Android font scale >= 1.3 on wide windows). PR-head Android CI #384 passed unit tests, debug APK assembly, package metadata verification and artifact upload on exact source head `55675cd1ea9f70d5b9a4192ef14b22d075cf6cb4`; it was merged as `82f513168d4e3faa4bb4dc1665920cf5bc7db174`. Main CI #385 passed on merge commit `82f513168d4e3faa4bb4dc1665920cf5bc7db174`: unit tests, APK assembly, metadata verification and artifact upload. Main artifact #15884609204 (12,252,696 bytes), ZIP SHA-256 `0bc46d5c0dca0957e6e7ea88beb1b2beff06dc3f928574f1f08f3c33580bf4c5`. [Workflow](https://github.com/GobindaK/Auto-job-apply/actions/runs/47419826912) · [APK artifact](https://github.com/GobindaK/Auto-job-apply/actions/runs/47419826912/artifacts/15884609204). Debug-signed; no backend deployment.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
@@ -28,6 +28,14 @@ Current main-branch release: **2.2.29** (version code 52; responsive page gutter
 - Keep local URL validation and duplicate identity separate; no listing fetch, redirect following, scraping or submission.
 - Add regression tests for LinkedIn, mobile Naukri and lookalike-domain rejection.
 - See [2.2.27 release notes](RELEASE_NOTES_2.2.27.md).
+
+## 2.2.30 accessibility-aware tablet content width
+
+- Keep the centered 840dp content column at normal system text scale on wide windows.
+- At Android font scale 1.3x or larger, narrow wide-window content to 720dp to improve reading line length.
+- Preserve phone gutters, navigation and all job/application data and workflows.
+- Add unit tests for large text, width boundaries and invalid font scales.
+- See [2.2.30 release notes](RELEASE_NOTES_2.2.30.md).
 
 ## 2.2.28 responsive job-card gutters
 
