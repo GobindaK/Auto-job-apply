@@ -84,4 +84,15 @@ public final class CareerPilotUiPolicy {
             ? 1f : Math.max(1f, Math.min(fontScale, 4f));
         return Math.max(56, (int) Math.ceil(30f * safeScale + 12f));
     }
+    /**
+     * Responsive horizontal inset for job cards. Keep narrow phones compact,
+     * while giving text and actions more breathing room on tablet-sized windows.
+     */
+    public static int jobCardHorizontalPaddingDp(int availableWidthDp) {
+        if (availableWidthDp < 360) return 14;
+        if (availableWidthDp < 600) return 16;
+        if (availableWidthDp < 840) return 20;
+        return 24;
+    }
+
 }
