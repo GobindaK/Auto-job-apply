@@ -44,11 +44,33 @@ public final class CareerPilotUiPolicy {
 
     /** Accessible single-focus summary for an Applications metric card. */
     public static String applicationMetricAccessibilityLabel(String label, String value) {
-        String safeLabel = label == null ? "" : label.trim();
-        String safeValue = value == null ? "" : value.trim();
+        String safeLabel = normalizeAccessibilityText(label);
+        String safeValue = normalizeAccessibilityText(value);
         if (safeLabel.isEmpty()) safeLabel = "Application metric";
         if (safeValue.isEmpty()) safeValue = "Not available";
         return safeLabel + ": " + safeValue;
+    }
+
+    /**
+     * Collapse Unicode whitespace/space separators so TalkBack reads a concise phrase,
+     * even when labels originate from localized or formatted values.
+     */
+    private static String normalizeAccessibilityText(String value) {
+        if (value == null || value.isEmpty()) return "";
+        StringBuilder normalized = new StringBuilder(value.length());
+        boolean pendingSpace = false;
+        for (int offset = 0; offset < value.length();) {
+            int codePoint = value.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            if (Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)) {
+                pendingSpace = normalized.length() > 0;
+            } else {
+                if (pendingSpace) normalized.append(' ');
+                normalized.appendCodePoint(codePoint);
+                pendingSpace = false;
+            }
+        }
+        return normalized.toString();
     }
 
     /** Tighten the first page heading; retain clear separation between later sections. */
