@@ -607,7 +607,10 @@ public class MainActivity extends Activity {
         card.addView(number);
         card.addView(caption);
         card.setFocusable(true);
-        card.setContentDescription(label+": "+value);
+        card.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        card.setContentDescription(CareerPilotUiPolicy.applicationMetricAccessibilityLabel(label,value));
+        number.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        caption.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1f);
         if(!first)params.leftMargin=dp(6);
         row.addView(card,params);
