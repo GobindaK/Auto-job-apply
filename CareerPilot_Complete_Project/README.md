@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.26** (version code 49; Applications metric TalkBack labels collapse repeated ASCII and Unicode whitespace). PR-head CI run #368 passed tests, APK assembly, metadata verification and artifact upload; the merged main commit is awaiting its own push workflow. The APK remains debug-signed.
+Current main-branch release: **2.2.26** (version code 49; Applications metric TalkBack labels collapse repeated ASCII and Unicode whitespace). A 2.2.27 candidate adds constrained scheme-less LinkedIn/Naukri URL intake; it is not merged or release-verified. The main APK remains debug-signed.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
@@ -21,7 +21,7 @@ Current main-branch release: **2.2.26** (version code 49; Applications metric Ta
 - Manual job entry and local persistence.
 - Application drafts and browser handoff are user-controlled. CareerPilot does not expose an inactive auto-apply preference or submit external applications; the user reviews and submits on the employer site.
 
-## 2.2.23 bounded job-description accessibility preview
+## 2.2.27 scheme-less supported-board share links (candidate)\n\n- Accept LinkedIn/Naukri job URLs from Android shared text when the scheme is omitted.\n- Match a constrained supported-host pattern and normalize the missing scheme to HTTPS before existing local validation.\n- Keep local URL validation and duplicate identity separate; no listing fetch, redirect following, scraping or submission.\n- Add regression tests for LinkedIn, mobile Naukri and lookalike-domain rejection. Candidate version code 50; CI required before merge.\n\n## 2.2.23 bounded job-description accessibility preview
 
 - Job cards no longer expose an entire potentially very long imported description as a single TalkBack announcement.
 - Normalize whitespace and limit the screen-reader preview to a bounded code-point-safe excerpt; the full description remains stored unchanged and editable from the job's More → Edit details action.

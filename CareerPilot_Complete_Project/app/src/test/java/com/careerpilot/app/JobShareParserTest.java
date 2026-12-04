@@ -184,4 +184,22 @@ public class JobShareParserTest {
             JobShareParser.canonicalKey("https://www.linkedin.com/jobs/view/456"));
     }
 
+    @Test public void acceptsSupportedSchemeLessLinkedInShareAndAddsHttps() {
+        String shared = "Senior Network Engineer\nwww.linkedin.com/jobs/view/123456789?trackingId=mail";
+        JobShareParser.ParsedJob job = JobShareParser.parse(shared, "");
+        assertNotNull(job);
+        assertEquals("https://www.linkedin.com/jobs/view/123456789?trackingId=mail", job.url);
+        assertEquals(JobShareParser.canonicalKey(job.url),
+            JobShareParser.canonicalKey("https://m.linkedin.com/jobs/view/123456789?trackingId=mail"));
+    }
+
+    @Test public void acceptsSchemeLessMobileNaukriButRejectsLookalikeHost() {
+        JobShareParser.ParsedJob naukri = JobShareParser.parse(
+            "Java Developer\nm.naukri.com/job-listings-java-developer-123", "");
+        assertNotNull(naukri);
+        assertEquals("https://m.naukri.com/job-listings-java-developer-123", naukri.url);
+        assertNull(JobShareParser.parse(
+            "Engineer\nlinkedin.com.evil.example/jobs/view/123456789", ""));
+    }
+
 }
