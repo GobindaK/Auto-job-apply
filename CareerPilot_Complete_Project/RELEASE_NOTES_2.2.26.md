@@ -25,4 +25,4 @@ No private-page scraping, password/OTP collection, cookie extraction, CAPTCHA by
 
 ## Validation
 
-Do not merge until exact PR-head GitHub Actions completes unit tests, APK assembly, metadata verification and artifact upload. Debug APK only; no Play Store release signing or backend deployment in this change.
+PR-head CI run #368 passed `testDebugUnitTest`, `assembleDebug`, APK metadata verification and artifact upload for exact head `a90919fa8ed8ec6e51f0b2d3a41f858d717f254a`; artifact #15809517222 (ZIP SHA-256 `31b341490a337ca7dff7314291fb947730afebaf605a7947fafac178feb05eea`). Squash-merged to main as `8a43cdc803fedf0ebe71e41b96f02e7ceb700019`. Main push CI run #369 was queued/in progress when this note was updated. Debug APK only; no Play Store release signing or backend deployment in this change.
