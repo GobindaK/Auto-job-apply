@@ -559,7 +559,8 @@ public class MainActivity extends Activity {
         }
         LinearLayout metrics=new LinearLayout(this);
         float fontScale=getResources().getConfiguration().fontScale;
-        if(CareerPilotUiPolicy.applicationMetricColumns(fontScale)==2){
+        int availableWidthDp=getResources().getConfiguration().screenWidthDp;
+        if(CareerPilotUiPolicy.applicationMetricColumns(fontScale,availableWidthDp)==2){
             metrics.setOrientation(LinearLayout.VERTICAL);
             LinearLayout firstRow=new LinearLayout(this);
             firstRow.setOrientation(LinearLayout.HORIZONTAL);
