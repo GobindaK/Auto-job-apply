@@ -22,6 +22,7 @@ public final class CareerPilotUiPolicy {
     public static int rippleColorFor(boolean primary) {
         return primary ? 0x33ffffff : 0x223157d5;
     }
+
     /** Use a two-row tab layout when system text scaling would crowd four equal-width tabs. */
     public static boolean usesExpandedNavigation(float fontScale) {
         return !Float.isNaN(fontScale) && !Float.isInfinite(fontScale) && fontScale >= 1.3f;
@@ -32,9 +33,13 @@ public final class CareerPilotUiPolicy {
         return usesExpandedNavigation(fontScale);
     }
 
-    /** Application metrics use fewer columns when system text is enlarged. */
-    public static int applicationMetricColumns(float fontScale) {
-        return usesExpandedNavigation(fontScale) ? 2 : 3;
+    /**
+     * Phone-width application metrics use two readable columns; wide windows may use three.
+     * Large text always takes precedence over width so captions remain legible.
+     */
+    public static int applicationMetricColumns(float fontScale, int availableWidthDp) {
+        if (usesExpandedNavigation(fontScale) || availableWidthDp < 560) return 2;
+        return 3;
     }
 
     /** Tighten the first page heading; retain clear separation between later sections. */
@@ -49,4 +54,3 @@ public final class CareerPilotUiPolicy {
         return Math.max(56, (int) Math.ceil(30f * safeScale + 12f));
     }
 }
-
