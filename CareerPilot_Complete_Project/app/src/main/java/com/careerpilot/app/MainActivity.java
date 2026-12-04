@@ -152,9 +152,10 @@ public class MainActivity extends Activity {
         });
         ScrollView sc=new ScrollView(this);scroller=sc;sc.setFillViewport(true);sc.setBackgroundColor(BG);
         int windowWidthDp=getResources().getConfiguration().screenWidthDp;
+        float fontScale=getResources().getConfiguration().fontScale;
         int pageGutterDp=CareerPilotUiPolicy.pageHorizontalPaddingDp(windowWidthDp);
         int innerWidthDp=Math.max(0,windowWidthDp-pageGutterDp*2);
-        int contentWidthDp=CareerPilotUiPolicy.maxContentWidthDp(innerWidthDp);
+        int contentWidthDp=CareerPilotUiPolicy.maxContentWidthDp(innerWidthDp,fontScale);
         int contentWidth=contentWidthDp<0?-1:dp(contentWidthDp);
         LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
         page.setPadding(dp(pageGutterDp),dp(18),dp(pageGutterDp),dp(28));sc.addView(page);
@@ -166,7 +167,6 @@ public class MainActivity extends Activity {
         content=new LinearLayout(this);content.setOrientation(1);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(contentWidth,-2);cp.topMargin=dp(4);page.addView(content,cp);
         root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         navigation=new LinearLayout(this);
-        float fontScale=getResources().getConfiguration().fontScale;
         expandedNavigation=CareerPilotUiPolicy.usesExpandedNavigation(fontScale);
         navigation.setOrientation(expandedNavigation?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         navigation.setGravity(android.view.Gravity.CENTER);
