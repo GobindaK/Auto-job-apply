@@ -162,8 +162,8 @@ public class MainActivity extends Activity {
         TextView title=txt("CareerPilot",22,true);title.setTextColor(BRAND);brand.addView(title);
         page.addView(brand,new LinearLayout.LayoutParams(contentWidth,-2));
         status=txt("",12,false);status.setPadding(dp(12),dp(10),dp(12),dp(10));status.setGravity(android.view.Gravity.CENTER_VERTICAL);status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);status.setBackground(shape(0xffeaf0ff,12));status.setVisibility(android.view.View.GONE);
-        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(10);page.addView(status,new LinearLayout.LayoutParams(contentWidth,-2));
-        content=new LinearLayout(this);content.setOrientation(1);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.topMargin=dp(4);page.addView(content,new LinearLayout.LayoutParams(contentWidth,-2));
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(contentWidth,-2);sp.topMargin=dp(10);page.addView(status,sp);
+        content=new LinearLayout(this);content.setOrientation(1);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(contentWidth,-2);cp.topMargin=dp(4);page.addView(content,cp);
         root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         navigation=new LinearLayout(this);
         float fontScale=getResources().getConfiguration().fontScale;
