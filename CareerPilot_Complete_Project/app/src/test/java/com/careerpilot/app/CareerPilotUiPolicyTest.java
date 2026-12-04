@@ -34,6 +34,7 @@ public class CareerPilotUiPolicyTest {
         assertEquals(0x33ffffff, CareerPilotUiPolicy.rippleColorFor(true));
         assertEquals(0x223157d5, CareerPilotUiPolicy.rippleColorFor(false));
     }
+
     @Test
     public void defaultFontScaleKeepsSingleRowNavigation() {
         assertEquals(false, CareerPilotUiPolicy.usesExpandedNavigation(1.0f));
@@ -56,21 +57,28 @@ public class CareerPilotUiPolicyTest {
     }
 
     @Test
-    public void applicationMetricsUseThreeColumnsAtDefaultFontScale() {
-        assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(1.0f));
-        assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(1.29f));
+    public void phoneWidthUsesTwoMetricColumnsAtNormalTextScale() {
+        assertEquals(2, CareerPilotUiPolicy.applicationMetricColumns(1.0f, 360));
+        assertEquals(2, CareerPilotUiPolicy.applicationMetricColumns(1.0f, 430));
+        assertEquals(2, CareerPilotUiPolicy.applicationMetricColumns(1.29f, 559));
     }
 
     @Test
-    public void applicationMetricsUseTwoColumnsForLargeFonts() {
-        assertEquals(2, CareerPilotUiPolicy.applicationMetricColumns(1.3f));
-        assertEquals(2, CareerPilotUiPolicy.applicationMetricColumns(2.0f));
+    public void wideWindowUsesThreeMetricColumnsAtNormalTextScale() {
+        assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(1.0f, 560));
+        assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(1.0f, 720));
     }
 
     @Test
-    public void invalidFontScaleKeepsThreeColumnApplicationMetrics() {
-        assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(Float.NaN));
-        assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(Float.POSITIVE_INFINITY));
+    public void largeTextUsesTwoMetricColumnsEvenOnWideWindow() {
+        assertEquals(2, CareerPilotUiPolicy.applicationMetricColumns(1.3f, 720));
+        assertEquals(2, CareerPilotUiPolicy.applicationMetricColumns(2.0f, 900));
+    }
+
+    @Test
+    public void invalidFontScaleUsesWidthAndFallsBackSafely() {
+        assertEquals(2, CareerPilotUiPolicy.applicationMetricColumns(Float.NaN, 400));
+        assertEquals(3, CareerPilotUiPolicy.applicationMetricColumns(Float.POSITIVE_INFINITY, 600));
     }
 
     @Test
@@ -93,4 +101,3 @@ public class CareerPilotUiPolicyTest {
         assertEquals(56, CareerPilotUiPolicy.navigationRowHeightDp(Float.POSITIVE_INFINITY));
     }
 }
-
