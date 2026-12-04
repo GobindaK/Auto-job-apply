@@ -185,7 +185,7 @@ public class JobShareParserTest {
     }
 
     @Test public void acceptsSupportedSchemeLessLinkedInShareAndAddsHttps() {
-        String shared = "Senior Network Engineer\\nwww.linkedin.com/jobs/view/123456789?trackingId=mail";
+        String shared = "Senior Network Engineer\nwww.linkedin.com/jobs/view/123456789?trackingId=mail";
         JobShareParser.ParsedJob job = JobShareParser.parse(shared, "");
         assertNotNull(job);
         assertEquals("https://www.linkedin.com/jobs/view/123456789?trackingId=mail", job.url);
@@ -195,11 +195,11 @@ public class JobShareParserTest {
 
     @Test public void acceptsSchemeLessMobileNaukriButRejectsLookalikeHost() {
         JobShareParser.ParsedJob naukri = JobShareParser.parse(
-            "Java Developer\\nm.naukri.com/job-listings-java-developer-123", "");
+            "Java Developer\nm.naukri.com/job-listings-java-developer-123", "");
         assertNotNull(naukri);
         assertEquals("https://m.naukri.com/job-listings-java-developer-123", naukri.url);
         assertNull(JobShareParser.parse(
-            "Engineer\\nlinkedin.com.evil.example/jobs/view/123456789", ""));
+            "Engineer\nlinkedin.com.evil.example/jobs/view/123456789", ""));
     }
 
 }
