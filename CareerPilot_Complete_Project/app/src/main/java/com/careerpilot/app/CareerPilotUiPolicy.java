@@ -105,7 +105,15 @@ public final class CareerPilotUiPolicy {
 
     /** Center the content column on large windows to avoid tablet-length reading lines. */
     public static int maxContentWidthDp(int availableWidthDp) {
-        return availableWidthDp > 840 ? 840 : -1;
+        return maxContentWidthDp(availableWidthDp, 1f);
+    }
+
+    /** Large accessibility text uses a narrower reading column on wide windows. */
+    public static int maxContentWidthDp(int availableWidthDp, float fontScale) {
+        if (availableWidthDp <= 840) return -1;
+        float safeScale = Float.isNaN(fontScale) || Float.isInfinite(fontScale)
+            ? 1f : Math.max(1f, Math.min(fontScale, 4f));
+        return safeScale >= 1.3f ? 720 : 840;
     }
 
 }
