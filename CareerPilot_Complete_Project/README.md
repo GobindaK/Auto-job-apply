@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.23** (version code 46; compact page-heading rhythm, concise Discover guidance, consent-based screenshot OCR, accessible job previews and contextual job actions). The APK is debug-signed; CI and artifact evidence are recorded in [release notes](RELEASE_NOTES_2.2.23.md).
+Current main-branch release: **2.2.25** (version code 48; accessible Applications metrics, responsive summary layout and accessible job-card content). Proposed next release: **2.2.26** (version code 49; consistent Unicode-whitespace normalization for metric TalkBack labels). The APK remains debug-signed; exact-head CI is required before merging the proposed release.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.

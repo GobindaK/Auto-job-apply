@@ -120,4 +120,18 @@ public class CareerPilotUiPolicyTest {
             CareerPilotUiPolicy.applicationMetricAccessibilityLabel("Offers", "  "));
     }
 
+    @Test
+    public void metricAccessibilityLabelCollapsesAsciiAndUnicodeWhitespace() {
+        assertEquals("Applied today: 3 / 20",
+            CareerPilotUiPolicy.applicationMetricAccessibilityLabel(
+                "Applied\t\ntoday", "3\u00a0  / 20"));
+    }
+
+    @Test
+    public void metricAccessibilityLabelDoesNotAddLeadingOrTrailingSpaces() {
+        assertEquals("Interview count: 4",
+            CareerPilotUiPolicy.applicationMetricAccessibilityLabel(
+                "\u2003 Interview count \u00a0", "\t4\n"));
+    }
+
 }
