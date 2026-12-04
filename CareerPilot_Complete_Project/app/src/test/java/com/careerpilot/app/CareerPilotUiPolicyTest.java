@@ -150,4 +150,20 @@ public class CareerPilotUiPolicyTest {
         assertEquals(24, CareerPilotUiPolicy.jobCardHorizontalPaddingDp(840));
     }
 
+    @Test
+    public void pageGuttersAdaptFromCompactPhonesToWideWindows() {
+        assertEquals(14, CareerPilotUiPolicy.pageHorizontalPaddingDp(320));
+        assertEquals(18, CareerPilotUiPolicy.pageHorizontalPaddingDp(400));
+        assertEquals(24, CareerPilotUiPolicy.pageHorizontalPaddingDp(700));
+        assertEquals(28, CareerPilotUiPolicy.pageHorizontalPaddingDp(900));
+    }
+
+    @Test
+    public void largeWindowsUseCenteredReadableContentWidth() {
+        assertEquals(-1, CareerPilotUiPolicy.maxContentWidthDp(320));
+        assertEquals(-1, CareerPilotUiPolicy.maxContentWidthDp(840));
+        assertEquals(840, CareerPilotUiPolicy.maxContentWidthDp(1000));
+        assertEquals(840, CareerPilotUiPolicy.maxContentWidthDp(1200));
+    }
+
 }

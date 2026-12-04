@@ -95,4 +95,17 @@ public final class CareerPilotUiPolicy {
         return 24;
     }
 
+    /** Outer page gutters scale with the usable window rather than hard-coded phone margins. */
+    public static int pageHorizontalPaddingDp(int windowWidthDp) {
+        if (windowWidthDp < 360) return 14;
+        if (windowWidthDp < 600) return 18;
+        if (windowWidthDp < 840) return 24;
+        return 28;
+    }
+
+    /** Center the content column on large windows to avoid tablet-length reading lines. */
+    public static int maxContentWidthDp(int availableWidthDp) {
+        return availableWidthDp > 840 ? 840 : -1;
+    }
+
 }
