@@ -337,7 +337,8 @@ public class MainActivity extends Activity {
     }
     void jobCard(JSONObject j,boolean canSave){
         LinearLayout card=new LinearLayout(this);card.setOrientation(1);
-        card.setPadding(dp(16),dp(15),dp(16),dp(15));card.setBackground(shape(SURFACE,18));card.setElevation(dp(1));
+        int cardGutter=CareerPilotUiPolicy.jobCardHorizontalPaddingDp(getResources().getConfiguration().screenWidthDp);
+        card.setPadding(dp(cardGutter),dp(15),dp(cardGutter),dp(15));card.setBackground(shape(SURFACE,18));card.setElevation(dp(1));
         LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);cardParams.bottomMargin=dp(12);content.addView(card,cardParams);
         String fullJobTitle=j.optString("title","Job opening");
         TextView jobTitle=txt(fullJobTitle,17,true);

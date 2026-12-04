@@ -134,4 +134,20 @@ public class CareerPilotUiPolicyTest {
                 "\u2003 Interview count \u00a0", "\t4\n"));
     }
 
+    @Test
+    public void jobCardGuttersAdaptToWindowWidth() {
+        assertEquals(14, CareerPilotUiPolicy.jobCardHorizontalPaddingDp(320));
+        assertEquals(16, CareerPilotUiPolicy.jobCardHorizontalPaddingDp(400));
+        assertEquals(20, CareerPilotUiPolicy.jobCardHorizontalPaddingDp(700));
+        assertEquals(24, CareerPilotUiPolicy.jobCardHorizontalPaddingDp(900));
+    }
+
+    @Test
+    public void jobCardGuttersHandleBreakpointBoundaries() {
+        assertEquals(14, CareerPilotUiPolicy.jobCardHorizontalPaddingDp(359));
+        assertEquals(16, CareerPilotUiPolicy.jobCardHorizontalPaddingDp(360));
+        assertEquals(20, CareerPilotUiPolicy.jobCardHorizontalPaddingDp(600));
+        assertEquals(24, CareerPilotUiPolicy.jobCardHorizontalPaddingDp(840));
+    }
+
 }
