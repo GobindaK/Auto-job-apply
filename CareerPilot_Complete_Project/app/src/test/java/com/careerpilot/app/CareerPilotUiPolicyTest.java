@@ -166,4 +166,18 @@ public class CareerPilotUiPolicyTest {
         assertEquals(840, CareerPilotUiPolicy.maxContentWidthDp(1200));
     }
 
+    @Test
+    public void largeAccessibilityTextUsesNarrowerTabletReadingColumn() {
+        assertEquals(720, CareerPilotUiPolicy.maxContentWidthDp(1000, 1.3f));
+        assertEquals(720, CareerPilotUiPolicy.maxContentWidthDp(1200, 2.0f));
+        assertEquals(840, CareerPilotUiPolicy.maxContentWidthDp(1200, 1.29f));
+        assertEquals(-1, CareerPilotUiPolicy.maxContentWidthDp(800, 2.0f));
+    }
+
+    @Test
+    public void invalidFontScaleKeepsDefaultWideContentWidth() {
+        assertEquals(840, CareerPilotUiPolicy.maxContentWidthDp(1000, Float.NaN));
+        assertEquals(840, CareerPilotUiPolicy.maxContentWidthDp(1000, Float.POSITIVE_INFINITY));
+    }
+
 }
