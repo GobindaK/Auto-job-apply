@@ -7,7 +7,7 @@ import static org.junit.Assert.assertTrue;
 public class JobCardTitlePolicyTest {
     @Test
     public void titleUsesConsistentThreeLineVisualLimit() {
-        assertEquals(3, JobCardTitlePolicy.maxVisibleLines());
+        assertEquals(3, JobCardTitlePolicy.maxVisibleLines(1.0f));
     }
 
     @Test
