@@ -13,13 +13,23 @@ public class ApplicationStatusChipPolicyTest {
         assertEquals("Offer", ApplicationStatusChipPolicy.label("Offer", false));
     }
 
-    @Test public void userConfirmationIsShownWithoutShouting() {
-        assertEquals("Applied · Confirmed", ApplicationStatusChipPolicy.label("Applied", true));
+    @Test public void statusWhitespaceAndCaseAreNormalizedConsistently() {
+        assertEquals("Applied · Confirmed", ApplicationStatusChipPolicy.label("  applied  ", true));
+        assertEquals(0xff18794e, ApplicationStatusChipPolicy.foreground(" APPLIED ", true));
+        assertEquals(0xff3157d5, ApplicationStatusChipPolicy.foreground(" applied ", false));
+        assertEquals("Reviewing", ApplicationStatusChipPolicy.label("REVIEWING", false));
+        assertEquals(0xffb45309, ApplicationStatusChipPolicy.foreground(" reviewing ", false));
     }
 
     @Test public void missingOrUnexpectedStatusFallsBackSafely() {
         assertEquals("Status", ApplicationStatusChipPolicy.label(null, false));
         assertEquals("Status", ApplicationStatusChipPolicy.label("unknown", false));
+        assertEquals(0xff3157d5, ApplicationStatusChipPolicy.foreground(null, false));
+        assertEquals(0xff3157d5, ApplicationStatusChipPolicy.foreground("unknown", false));
+    }
+
+    @Test public void userConfirmationIsShownWithoutShouting() {
+        assertEquals("Applied · Confirmed", ApplicationStatusChipPolicy.label("Applied", true));
     }
 
     @Test public void statusColorsCommunicateOutcome() {
