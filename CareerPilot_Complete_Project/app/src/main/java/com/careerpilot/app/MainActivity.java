@@ -471,7 +471,10 @@ public class MainActivity extends Activity {
         Button more=btn("More",()->showJobActionsMenu(j,canSave));
         more.setContentDescription(AiMatchUiPolicy.moreActionsDescription(
             j.optString("title","Job opening"),j.optString("company","")));
-        if(expandedNavigation){
+        boolean stackJobActions=CareerPilotUiPolicy.usesStackedJobActions(
+            getResources().getConfiguration().fontScale,
+            getResources().getConfiguration().screenWidthDp);
+        if(stackJobActions){
             row.addView(openButton,openParams);
             row.addView(actionButton,actionParams);
             card.addView(row);

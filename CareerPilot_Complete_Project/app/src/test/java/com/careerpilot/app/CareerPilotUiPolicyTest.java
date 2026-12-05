@@ -180,4 +180,14 @@ public class CareerPilotUiPolicyTest {
         assertEquals(840, CareerPilotUiPolicy.maxContentWidthDp(1000, Float.POSITIVE_INFINITY));
     }
 
+    @Test
+    public void compactPhonesStackJobCardActionsWithoutChangingNavigationPolicy() {
+        assertEquals(true, CareerPilotUiPolicy.usesStackedJobActions(1.0f, 320));
+        assertEquals(true, CareerPilotUiPolicy.usesStackedJobActions(1.0f, 359));
+        assertEquals(false, CareerPilotUiPolicy.usesStackedJobActions(1.0f, 360));
+        assertEquals(false, CareerPilotUiPolicy.usesStackedJobActions(1.0f, 430));
+        assertEquals(true, CareerPilotUiPolicy.usesStackedJobActions(1.3f, 430));
+        assertEquals(true, CareerPilotUiPolicy.usesStackedJobActions(Float.NaN, 320));
+    }
+
 }

@@ -33,6 +33,11 @@ public final class CareerPilotUiPolicy {
         return usesExpandedNavigation(fontScale);
     }
 
+    /** Stack the tertiary action below the primary pair when horizontal room is tight. */
+    public static boolean usesStackedJobActions(float fontScale, int windowWidthDp) {
+        return usesExpandedNavigation(fontScale) || windowWidthDp < 360;
+    }
+
     /**
      * Phone-width application metrics use two readable columns; wide windows may use three.
      * Large text always takes precedence over width so captions remain legible.
