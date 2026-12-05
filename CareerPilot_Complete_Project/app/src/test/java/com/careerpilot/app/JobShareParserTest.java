@@ -201,5 +201,16 @@ public class JobShareParserTest {
         assertNull(JobShareParser.parse(
             "Engineer\nlinkedin.com.evil.example/jobs/view/123456789", ""));
     }
+    @Test public void canonicalKeyDecodesTrackingParameterNamesBeforeFiltering() {
+        String ordinary = "https://www.linkedin.com/jobs/view/123456789?trackingId=abc&utm_source=email&trk=share";
+        String encoded = "https://m.linkedin.com/jobs/view/123456789?%74rackingId=other&utm%5Fsource=feed&TRK=mail";
+        assertEquals(JobShareParser.canonicalKey(ordinary), JobShareParser.canonicalKey(encoded));
+    }
+
+    @Test public void canonicalKeyKeepsMeaningfulEncodedQueryKeys() {
+        String first = "https://www.naukri.com/job/engineer?jobId=123&utm_source=alert";
+        String second = "https://www.naukri.com/job/engineer?jobId=456&utm%5Fsource=share";
+        assertNotEquals(JobShareParser.canonicalKey(first), JobShareParser.canonicalKey(second));
+    }
 
 }
