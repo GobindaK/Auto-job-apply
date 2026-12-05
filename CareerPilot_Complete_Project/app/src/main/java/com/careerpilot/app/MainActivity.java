@@ -368,12 +368,14 @@ public class MainActivity extends Activity {
             String jobStatus=j.optString("status","Saved");
             boolean userConfirmedSubmission="Applied".equals(jobStatus)
                 &&"USER_CONFIRMED".equals(j.optString("submissionConfirmation",""));
-            TextView state=txt("STATUS · "+jobStatus.toUpperCase(Locale.ROOT)
-                +(userConfirmedSubmission?" · CONFIRMED BY YOU":""),11,true);
+            TextView state=txt(ApplicationStatusChipPolicy.label(jobStatus,userConfirmedSubmission),11,true);
             state.setContentDescription("Application status: "+jobStatus
                 +(userConfirmedSubmission?", marked based on your confirmation":""));
-            state.setTextColor(BRAND);state.setPadding(dp(9),dp(5),dp(9),dp(5));
-            state.setBackground(shape(0xffeef2ff,10));card.addView(state);
+            int statusColor=ApplicationStatusChipPolicy.foreground(jobStatus,userConfirmedSubmission);
+            state.setTextColor(statusColor);state.setPadding(dp(8),dp(4),dp(8),dp(4));
+            state.setBackground(shape(CareerPilotUiPolicy.statusSurfaceFor(statusColor),10));
+            state.setMaxLines(1);state.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            card.addView(state);
         }
         if(j.has("aiScore")){
             int scoreValue=j.optInt("aiScore");
