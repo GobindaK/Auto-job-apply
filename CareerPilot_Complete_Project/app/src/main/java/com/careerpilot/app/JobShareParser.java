@@ -194,10 +194,11 @@ final class JobShareParser {
                 for (String pair : rawQuery.split("&")) {
                     if (pair.isEmpty()) continue;
                     String name = pair.contains("=") ? pair.substring(0, pair.indexOf('=')) : pair;
-                    String key = name.toLowerCase(Locale.ROOT);
-                    if (key.startsWith("utm_") || key.equals("trackingid") || key.equals("refid")
-                        || key.equals("trk") || key.equals("trkinfo") || key.equals("from")
-                        || key.equals("src") || key.equals("fbclid") || key.equals("gclid")) continue;
+                    // Decode only the parameter name for duplicate identity. Job-board
+                    // share providers sometimes percent-encode tracking keys; those aliases
+                    // must not create duplicate saved jobs. Values and meaningful keys stay intact.
+                    String key = decodeQueryPart(name).toLowerCase(Locale.ROOT);
+                    if (isTrackingParameter(key)) continue;
                     query.add(pair);
                 }
             }
@@ -206,6 +207,19 @@ final class JobShareParser {
         } catch (Exception ignored) {
             return value.trim().toLowerCase(Locale.ROOT);
         }
+    }
+
+    private static boolean isTrackingParameter(String key) {
+        if (key == null || key.isEmpty()) return false;
+        return key.startsWith("utm_")
+            || key.equals("trackingid") || key.equals("refid")
+            || key.equals("trk") || key.equals("trkinfo") || key.equals("trkemail")
+            || key.equals("from") || key.equals("src") || key.equals("sid") || key.equals("xp")
+            || key.equals("fbclid") || key.equals("gclid")
+            || key.equals("lipi") || key.equals("lici") || key.equals("litp")
+            || key.equals("midtoken") || key.equals("midsig")
+            || key.equals("originalsubdomain") || key.equals("position")
+            || key.equals("pagenum") || key.equals("ebp");
     }
 
     static String identityKey(String originalUrl, String identityUrl, String title, String company) {
