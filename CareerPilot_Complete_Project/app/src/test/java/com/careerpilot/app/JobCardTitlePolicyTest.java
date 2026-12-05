@@ -11,6 +11,18 @@ public class JobCardTitlePolicyTest {
     }
 
     @Test
+    public void visibleTitleLinesIncreaseForLargeAccessibilityText() {
+        assertEquals(3, JobCardTitlePolicy.maxVisibleLines(1.0f));
+        assertEquals(3, JobCardTitlePolicy.maxVisibleLines(1.29f));
+        assertEquals(4, JobCardTitlePolicy.maxVisibleLines(1.3f));
+        assertEquals(4, JobCardTitlePolicy.maxVisibleLines(1.99f));
+        assertEquals(5, JobCardTitlePolicy.maxVisibleLines(2.0f));
+        assertEquals(5, JobCardTitlePolicy.maxVisibleLines(3.0f));
+        assertEquals(3, JobCardTitlePolicy.maxVisibleLines(Float.NaN));
+        assertEquals(3, JobCardTitlePolicy.maxVisibleLines(Float.POSITIVE_INFINITY));
+    }
+
+    @Test
     public void accessibleTitleNormalizesWhitespaceWithoutLosingPunctuation() {
         assertEquals("Job title: Senior C++ Engineer — 5G Core",
             JobCardTitlePolicy.accessibilityDescription("  Senior C++ Engineer  —  5G Core  "));
