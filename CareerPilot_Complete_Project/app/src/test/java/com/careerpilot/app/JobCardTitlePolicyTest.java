@@ -7,7 +7,19 @@ import static org.junit.Assert.assertTrue;
 public class JobCardTitlePolicyTest {
     @Test
     public void titleUsesConsistentThreeLineVisualLimit() {
-        assertEquals(3, JobCardTitlePolicy.maxVisibleLines());
+        assertEquals(3, JobCardTitlePolicy.maxVisibleLines(1.0f));
+    }
+
+    @Test
+    public void visibleTitleLinesIncreaseForLargeAccessibilityText() {
+        assertEquals(3, JobCardTitlePolicy.maxVisibleLines(1.0f));
+        assertEquals(3, JobCardTitlePolicy.maxVisibleLines(1.29f));
+        assertEquals(4, JobCardTitlePolicy.maxVisibleLines(1.3f));
+        assertEquals(4, JobCardTitlePolicy.maxVisibleLines(1.99f));
+        assertEquals(5, JobCardTitlePolicy.maxVisibleLines(2.0f));
+        assertEquals(5, JobCardTitlePolicy.maxVisibleLines(3.0f));
+        assertEquals(3, JobCardTitlePolicy.maxVisibleLines(Float.NaN));
+        assertEquals(3, JobCardTitlePolicy.maxVisibleLines(Float.POSITIVE_INFINITY));
     }
 
     @Test
