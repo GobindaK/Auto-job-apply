@@ -39,6 +39,17 @@ public class ApplicationStatusChipPolicyTest {
         assertEquals(0xff18794e, ApplicationStatusChipPolicy.foreground("Applied", true));
     }
 
+    @Test public void confirmationMarkerMatchesNormalizedPersistedStatus() {
+        assertEquals(true, ApplicationStatusChipPolicy.isUserConfirmedApplied(
+            "  applied  ", " USER_CONFIRMED "));
+        assertEquals(false, ApplicationStatusChipPolicy.isUserConfirmedApplied(
+            "Applied", "AUTO_SUBMITTED"));
+        assertEquals(false, ApplicationStatusChipPolicy.isUserConfirmedApplied(
+            "Saved", "USER_CONFIRMED"));
+        assertEquals(false, ApplicationStatusChipPolicy.isUserConfirmedApplied(
+            null, "USER_CONFIRMED"));
+    }
+
     @Test public void unconfirmedAppliedDoesNotImplySuccess() {
         assertEquals(0xff3157d5, ApplicationStatusChipPolicy.foreground("Applied", false));
     }
