@@ -7,7 +7,11 @@ public final class JobCardTitlePolicy {
 
     private JobCardTitlePolicy() { }
 
-    public static int maxVisibleLines() {
+    /** Give job titles more visible room as system text grows, without making cards unbounded. */
+    public static int maxVisibleLines(float fontScale) {
+        if (Float.isNaN(fontScale) || Float.isInfinite(fontScale)) return MAX_VISIBLE_LINES;
+        if (fontScale >= 2.0f) return 5;
+        if (fontScale >= 1.3f) return 4;
         return MAX_VISIBLE_LINES;
     }
 
