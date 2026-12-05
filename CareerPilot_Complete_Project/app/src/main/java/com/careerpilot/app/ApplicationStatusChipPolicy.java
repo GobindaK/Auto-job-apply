@@ -26,6 +26,12 @@ public final class ApplicationStatusChipPolicy {
         }
     }
 
+    /** Normalize persisted state before checking the explicit user-confirmation marker. */
+    public static boolean isUserConfirmedApplied(String status, String confirmation) {
+        return "Applied".equals(canonicalStatus(status))
+            && "USER_CONFIRMED".equals(confirmation == null ? "" : confirmation.trim());
+    }
+
     public static String label(String status, boolean userConfirmedApplied) {
         String value = canonicalStatus(status);
         if (value.isEmpty()) return "Status";
