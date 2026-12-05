@@ -366,8 +366,8 @@ public class MainActivity extends Activity {
         sourceChip.setPadding(dp(9),dp(5),dp(9),dp(5));sourceChip.setBackground(shape(0xfff1f5f9,10));card.addView(sourceChip);
         if(!canSave){
             String jobStatus=j.optString("status","Saved");
-            boolean userConfirmedSubmission="Applied".equals(jobStatus)
-                &&"USER_CONFIRMED".equals(j.optString("submissionConfirmation",""));
+            boolean userConfirmedSubmission=ApplicationStatusChipPolicy.isUserConfirmedApplied(
+                jobStatus,j.optString("submissionConfirmation",""));
             TextView state=txt(ApplicationStatusChipPolicy.label(jobStatus,userConfirmedSubmission),11,true);
             state.setContentDescription("Application status: "+jobStatus
                 +(userConfirmedSubmission?", marked based on your confirmation":""));
