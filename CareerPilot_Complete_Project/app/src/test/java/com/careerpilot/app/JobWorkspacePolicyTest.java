@@ -6,6 +6,14 @@ import java.util.Collections;
 import static org.junit.Assert.*;
 
 public class JobWorkspacePolicyTest {
+    @Test public void repeatedProfileEditActionsHaveDistinctAccessibleNames() {
+        assertEquals("Edit target profile: Networking", TargetProfilePolicy.editActionLabel("  Networking  "));
+        assertEquals("Edit target profile: Linux Systems", TargetProfilePolicy.editActionLabel("Linux\\nSystems"));
+        assertEquals("Edit target profile", TargetProfilePolicy.editActionLabel(" "));
+        assertTrue(TargetProfilePolicy.editActionLabel("A very long profile name that needs a bounded accessibility label because imported text should not overwhelm TalkBack announcements")
+            .length() <= "Edit target profile: ".length() + 80);
+    }
+
     @Test public void jobAOcrAndProfileCannotOverwriteJobB() {
         JobWorkspacePolicy.JobRecord a = new JobWorkspacePolicy.JobRecord("A", "https://jobs.example/a", "", "", Collections.emptyList());
         JobWorkspacePolicy.JobRecord b = new JobWorkspacePolicy.JobRecord("B", "https://jobs.example/b", "", "", Collections.emptyList());
