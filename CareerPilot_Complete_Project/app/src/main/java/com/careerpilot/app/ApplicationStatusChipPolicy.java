@@ -39,6 +39,13 @@ public final class ApplicationStatusChipPolicy {
             ? "Applied · Confirmed" : value;
     }
 
+    /** Canonical screen-reader label; never exposes legacy raw persistence values. */
+    public static String accessibilityDescription(String status, boolean userConfirmedApplied) {
+        String spoken = label(status, userConfirmedApplied);
+        if ("Applied · Confirmed".equals(spoken)) spoken = "Applied · Confirmed by you";
+        return "Application status: " + spoken;
+    }
+
     public static int foreground(String status, boolean userConfirmedApplied) {
         String value = canonicalStatus(status);
         if ("Offer".equals(value)) return SUCCESS;
