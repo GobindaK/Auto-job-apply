@@ -64,6 +64,11 @@ public class PublicAtsQuestionDraftTest {
         profile.put("fullName", "  Gobinda Karmakar  ");
         assertEquals("Gobinda", PublicAtsQuestionDraft.suggestedAnswer("forename", "input_text", profile));
         assertEquals("Karmakar", PublicAtsQuestionDraft.suggestedAnswer("surname", "input_text", profile));
+        profile.put("fullName", "Gobinda\\r\\nKarmakar");
+        assertEquals("Gobinda Karmakar",
+            PublicAtsQuestionDraft.suggestedAnswer("full_name", "input_text", profile));
+        assertEquals("Gobinda", PublicAtsQuestionDraft.suggestedAnswer("forename", "input_text", profile));
+        assertEquals("Karmakar", PublicAtsQuestionDraft.suggestedAnswer("surname", "input_text", profile));
         profile.put("email", "gobinda\\r\\n@example.com");
         assertEquals("gobinda@example.com",
             PublicAtsQuestionDraft.suggestedAnswer("email", "input_email", profile));
