@@ -144,7 +144,7 @@ final class PublicAtsQuestionDraft {
             return namePart(profile.get("fullName"), false);
         } else return "";
 
-        return cleanProfileValue(profile.get(profileKey), 2000);
+        return cleanProfileValue(profile.get(profileKey), 2000, "full_name".equals(key));
     }
 
     /**
@@ -273,7 +273,7 @@ final class PublicAtsQuestionDraft {
 
     /** Derives first/last-name fields only from the user's saved full name. */
     private static String namePart(String fullName, boolean first) {
-        String clean = cleanProfileValue(fullName, 2000);
+        String clean = cleanProfileValue(fullName, 2000, true);
         if (clean.isEmpty()) return "";
         int split = clean.indexOf(' ');
         if (split < 0) return first ? clean : "";
@@ -282,14 +282,17 @@ final class PublicAtsQuestionDraft {
 
     /** Strips control characters (rather than inserting invalid spaces into email values)
      * and normalizes Unicode whitespace before local profile prefill. */
-    private static String cleanProfileValue(String value, int maxChars) {
+    private static String cleanProfileValue(String value, int maxChars, boolean controlsAsWhitespace) {
         if (value == null || value.isEmpty()) return "";
         StringBuilder clean = new StringBuilder(Math.min(value.length(), maxChars));
         boolean pendingSpace = false;
         for (int offset = 0; offset < value.length();) {
             int codePoint = value.codePointAt(offset);
             offset += Character.charCount(codePoint);
-            if (Character.isISOControl(codePoint)) continue;
+            if (Character.isISOControl(codePoint)) {
+                if (controlsAsWhitespace) pendingSpace = clean.length() > 0;
+                continue;
+            }
             if (Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)) {
                 pendingSpace = clean.length() > 0;
                 continue;
