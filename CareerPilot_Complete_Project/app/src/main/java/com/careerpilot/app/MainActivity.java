@@ -1389,11 +1389,8 @@ public class MainActivity extends Activity {
                 if(which==0)pickJobScreenshots(job,false);
                 else if(which==1)pickJobScreenshots(job,true);
                 else {
-                    JSONArray refs=job.optJSONArray("screenshotUris");
-                    StringBuilder list=new StringBuilder();
-                    if(refs!=null)for(int i=0;i<refs.length();i++)list.append(i+1).append(". ").append(refs.optString(i)).append("\n");
                     new AlertDialog.Builder(this).setTitle("Screenshots saved for this job")
-                        .setMessage(list.length()==0?"No screenshots saved yet.":"References remain private to this job record.")
+                        .setMessage(count==0?"No screenshots saved yet.":"This job has "+count+" screenshot reference(s). Use Add or Replace to update only this job.")
                         .setPositiveButton("Done",null).show();
                 }
             }).show();
@@ -1488,6 +1485,7 @@ public class MainActivity extends Activity {
         EditText location=field("Job location");location.setText(job.optString("location",""));
         EditText description=new EditText(this);description.setHint("Paste the full job description and requirements");description.setText(job.optString("description","").replaceAll("https?://[^\\s<>]+"," ").trim());description.setTextSize(14);description.setTextColor(INK);description.setHintTextColor(MUTED);description.setGravity(android.view.Gravity.TOP);description.setPadding(dp(14),dp(12),dp(14),dp(12));description.setMinLines(7);description.setMaxLines(12);description.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);description.setBackground(shape(SURFACE,12));
         addDialogField(form,"Job title",title);addDialogField(form,"Company",company);addDialogField(form,"Location",location);
+        form.addView(btn("Add or replace screenshots for this job",()->manageJobScreenshots(job)));
         form.addView(txt("Paste the responsibilities, required skills and qualifications. The original listing URL stays saved separately.",12,false));
         addDialogLabel(form,"Job description",description);
         LinearLayout.LayoutParams dpms=new LinearLayout.LayoutParams(-1,dp(190));dpms.topMargin=dp(4);dpms.bottomMargin=dp(8);form.addView(description,dpms);
