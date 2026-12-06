@@ -1166,7 +1166,8 @@ public class MainActivity extends Activity {
                 JSONArray a=targetProfilesJson();JSONObject p=existing;
                 try{if(p==null){p=new JSONObject();p.put("id",UUID.randomUUID().toString());a.put(p);}
                     p.put("name",n);p.put("role",r);p.put("skills",sk);prefs.edit().putString("targetProfiles",a.toString()).apply();
-                    toast("Target profile saved. Existing job selections are unchanged.");show("Profile");
+                    if(existing!=null)invalidateJobsUsingProfile(p.optString("id"));
+                    toast("Target profile saved. Jobs using changed criteria will be rematched.");show("Profile");
                 }catch(Exception e){toast("Could not save target profile.");}
             });
         if(existing!=null&&!master)builder.setNeutralButton("Remove",(d,w)->{
@@ -1182,6 +1183,11 @@ public class MainActivity extends Activity {
         builder.show();
     }
 
+    private void invalidateJobsUsingProfile(String profileId){
+        for(JSONObject j:saved)if(profileId.equals(j.optString("targetProfileId"))){invalidateApplicationDraft(j);invalidateAiMatch(j);}
+        for(JSONObject j:results)if(profileId.equals(j.optString("targetProfileId"))){invalidateApplicationDraft(j);invalidateAiMatch(j);}
+        persist();persistImportedJobs();
+    }
     private void clearDeletedProfileSelections(String profileId){
         for(JSONObject j:saved)if(profileId.equals(j.optString("targetProfileId"))){
             j.remove("targetProfileId");j.remove("targetProfileName");invalidateApplicationDraft(j);invalidateAiMatch(j);
@@ -1201,7 +1207,7 @@ public class MainActivity extends Activity {
         }
         if(profiles.isEmpty()){toast("Add a target profile in My Profile before matching.");show("Profile");return false;}
         String[] labels=new String[profiles.size()];int checked=-1;
-        for(int i=0;i<profiles.size();i++){TargetProfilePolicy.Profile p=profiles.get(i);labels[i]=p.name+" · "+p.role;if(p.id.equals(selected)||(!forceChoice&&decision.suggested!=null&&p.id.equals(decision.suggested.id)))checked=i;}
+        for(int i=0;i<profiles.size();i++){TargetProfilePolicy.Profile p=profiles.get(i);labels[i]=p.name+" · "+p.role+(p.skills.isEmpty()?"":" · "+bounded(p.skills,90));if(p.id.equals(selected)||(!forceChoice&&decision.suggested!=null&&p.id.equals(decision.suggested.id)))checked=i;}
         String title=decision.requiresChoice?"Choose the target profile":"Suggested profile · review";
         String message=decision.requiresChoice?"More than one profile may fit this job. Choose the one to use; CareerPilot will remember it for this job.": "CareerPilot found one clear profile match. You can confirm it or choose another.";
         final int[] choice={checked};
