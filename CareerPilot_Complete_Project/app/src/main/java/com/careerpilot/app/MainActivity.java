@@ -289,15 +289,16 @@ public class MainActivity extends Activity {
     void gap(){Space v=new Space(this);content.addView(v,new LinearLayout.LayoutParams(1,dp(8)));}
     void discover(){
         head("Discover jobs");
-        helperText("Search by your target role and skills. Share a listing to import it.");
-        content.addView(primaryBtn("Import job screenshots",this::pickJobScreenshots));
-        helperText("Choose job screenshots, then review the extracted text before saving.");
+        helperText("Find roles, import listings, and review matches.");
+        content.addView(primaryBtn("Import screenshots",this::pickJobScreenshots));
+        helperText("Review extracted text before saving an imported job.");
+        head("Job alerts");
         if(hasGmailPreviewAccess()){
-            helperText("Gmail previews enabled · visible notification text only.");
-            content.addView(btn("Refresh job-alert previews",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
+            helperText("Notification previews only · no inbox access.");
+            content.addView(btn("Refresh job alerts",()->{results.clear();loadImportedJobs();show("Discover");toast("Loaded "+results.size()+" imported jobs");}));
         }else{
-            helperText("Optional · Gmail notification text only; inbox access is not used.");
-            content.addView(btn("Set up Gmail previews",this::openNotificationAccessSettings));
+            helperText("Optional · CareerPilot reads visible job-alert notification text only.");
+            content.addView(btn("Enable job-alert previews",this::openNotificationAccessSettings));
         }
         long lastAlert=prefs.getLong("lastJobAlertAt",0L);
         if(lastAlert>0){
@@ -306,7 +307,7 @@ public class MainActivity extends Activity {
         }
         head("Search job boards");
         String searchLocation=prefs.getString("location","").trim();
-        helperText("Search terms · "+personalizedQuery()+(searchLocation.isEmpty()?"":" · "+searchLocation));
+        helperText("Personalized query · "+personalizedQuery()+(searchLocation.isEmpty()?"":" · "+searchLocation));
         boolean stackedSearch=CareerPilotUiPolicy.usesStackedSearchActions(getResources().getConfiguration().fontScale);
         LinearLayout searchRow=new LinearLayout(this);searchRow.setOrientation(stackedSearch?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams linkedinParams=stackedSearch
