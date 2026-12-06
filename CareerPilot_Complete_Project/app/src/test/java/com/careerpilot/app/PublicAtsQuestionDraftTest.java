@@ -59,6 +59,16 @@ public class PublicAtsQuestionDraftTest {
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("last_name", "input_text", profile));
     }
 
+    @Test public void prefillNormalizesUnicodeWhitespaceAndRemovesControlCharacters() {
+        Map<String,String> profile = profile();
+        profile.put("fullName", "  Gobinda Karmakar  ");
+        assertEquals("Gobinda", PublicAtsQuestionDraft.suggestedAnswer("forename", "input_text", profile));
+        assertEquals("Karmakar", PublicAtsQuestionDraft.suggestedAnswer("surname", "input_text", profile));
+        profile.put("email", "gobinda\\r\\n@example.com");
+        assertEquals("gobinda@example.com",
+            PublicAtsQuestionDraft.suggestedAnswer("email", "input_email", profile));
+    }
+
     @Test public void customEligibilityAndDemographicQuestionsRemainBlank() {
         Map<String,String> profile = profile();
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("work_authorization", "input_text", profile));
