@@ -136,6 +136,12 @@ final class PublicAtsQuestionDraft {
         } else if ("phone".equals(key) || "phone_number".equals(key)) {
             if (!("input_text".equals(normalizedType) || "input_phone".equals(normalizedType))) return "";
             profileKey = "phone";
+        } else if ("first_name".equals(key) || "firstname".equals(key) || "given_name".equals(key)) {
+            if (!isTextType(normalizedType)) return "";
+            return namePart(profile.get("fullName"), true);
+        } else if ("last_name".equals(key) || "lastname".equals(key) || "family_name".equals(key)) {
+            if (!isTextType(normalizedType)) return "";
+            return namePart(profile.get("fullName"), false);
         } else return "";
 
         String value = profile.get(profileKey);
@@ -267,6 +273,17 @@ final class PublicAtsQuestionDraft {
             cursor = end;
         }
         return parsed;
+    }
+
+    /** Derives first/last-name fields only from the user's saved full name. */
+    private static String namePart(String fullName, boolean first) {
+        if (fullName == null) return "";
+        String clean = fullName.replaceAll("[\\p{Cntrl}]", " ")
+            .replaceAll("\\s+", " ").trim();
+        if (clean.isEmpty()) return "";
+        int split = clean.indexOf(' ');
+        if (split < 0) return first ? clean : "";
+        return first ? clean.substring(0, split) : clean.substring(split + 1).trim();
     }
 
     private static boolean isTextType(String type) {
