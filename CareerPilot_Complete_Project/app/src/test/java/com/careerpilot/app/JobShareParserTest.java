@@ -215,8 +215,8 @@ public class JobShareParserTest {
 
 
     @Test public void parsesCrOnlyAndroidShareLineSeparators() {
-        String shared = "Senior Network Engineer\\rCisco · Bengaluru\\r"
-            + "Required: C, Linux and TCP/IP\\r"
+        String shared = "Senior Network Engineer\rCisco · Bengaluru\r"
+            + "Required: C, Linux and TCP/IP\r"
             + "https://www.linkedin.com/jobs/view/123456789";
         JobShareParser.ParsedJob job = JobShareParser.parse(shared, "");
         assertNotNull(job);
