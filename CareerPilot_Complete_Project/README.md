@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch version: **2.2.35** (version code 58; issue #57's job-specific screenshot OCR and target-profile workflow is merged). The merged source passed PR CI; the merge-commit APK workflow is the final release verification.
+Current main-branch release: **2.2.35** (version code 58; issue #57's job-specific screenshot OCR and target-profile workflow is merged). GitHub Actions verified the merge commit `63d64e8b8193f77524a0ba65ca2e0c6d42533cc9`: unit tests, debug APK assembly, package metadata and artifact upload passed.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
