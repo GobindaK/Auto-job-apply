@@ -367,6 +367,8 @@ public class MainActivity extends Activity {
         String source=j.optString("source","Job board");
         TextView sourceChip=txt(source,11,true);sourceChip.setContentDescription("Job source: "+source);sourceChip.setTextColor(MUTED);
         sourceChip.setPadding(dp(9),dp(5),dp(9),dp(5));sourceChip.setBackground(shape(0xfff1f5f9,10));card.addView(sourceChip);
+        if(!j.optString("targetProfileName","").trim().isEmpty())
+            card.addView(txt("Target profile · "+j.optString("targetProfileName"),12,true));
         if(!canSave){
             String jobStatus=j.optString("status","Saved");
             boolean userConfirmedSubmission=ApplicationStatusChipPolicy.isUserConfirmedApplied(
