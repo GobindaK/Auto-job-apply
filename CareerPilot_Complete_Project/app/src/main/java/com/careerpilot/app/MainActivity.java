@@ -1182,6 +1182,15 @@ public class MainActivity extends Activity {
         builder.show();
     }
 
+    private void clearDeletedProfileSelections(String profileId){
+        for(JSONObject j:saved)if(profileId.equals(j.optString("targetProfileId"))){
+            j.remove("targetProfileId");j.remove("targetProfileName");invalidateApplicationDraft(j);invalidateAiMatch(j);
+        }
+        for(JSONObject j:results)if(profileId.equals(j.optString("targetProfileId"))){
+            j.remove("targetProfileId");j.remove("targetProfileName");invalidateApplicationDraft(j);invalidateAiMatch(j);
+        }
+        persist();persistImportedJobs();
+    }
     private boolean ensureTargetProfileForJob(JSONObject job,boolean forceChoice,Runnable continuation){
         List<TargetProfilePolicy.Profile> profiles=targetProfiles();
         String selected=job.optString("targetProfileId","");
