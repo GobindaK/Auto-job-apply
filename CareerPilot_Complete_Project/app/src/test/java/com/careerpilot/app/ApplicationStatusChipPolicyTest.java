@@ -50,6 +50,15 @@ public class ApplicationStatusChipPolicyTest {
             null, "USER_CONFIRMED"));
     }
 
+    @Test public void accessibilityDescriptionUsesCanonicalLabelAndExplicitConfirmation() {
+        assertEquals("Application status: Applied · Confirmed by you",
+            ApplicationStatusChipPolicy.accessibilityDescription("  applied  ", true));
+        assertEquals("Application status: Reviewing",
+            ApplicationStatusChipPolicy.accessibilityDescription(" REVIEWING ", false));
+        assertEquals("Application status: Status",
+            ApplicationStatusChipPolicy.accessibilityDescription("legacy-unknown", false));
+    }
+
     @Test public void unconfirmedAppliedDoesNotImplySuccess() {
         assertEquals(0xff3157d5, ApplicationStatusChipPolicy.foreground("Applied", false));
     }
