@@ -41,7 +41,12 @@ final class JobWorkspacePolicy {
         if (job == null || !canCommitOcr(reviewedText)) return false;
         List<String> merged = mergeScreenshotUris(job.screenshotUris, selectedUris, replace);
         if (selectedUris == null || selectedUris.isEmpty()) return false;
-        job.ocrText = reviewedText.trim();
+        String reviewed = reviewedText.trim();
+        if (!replace && !job.ocrText.isEmpty() && !job.ocrText.contains(reviewed)) {
+            job.ocrText = job.ocrText + "\n\n[Additional screenshot OCR]\n" + reviewed;
+        } else {
+            job.ocrText = reviewed;
+        }
         job.screenshotUris.clear();
         job.screenshotUris.addAll(merged);
         return true;
