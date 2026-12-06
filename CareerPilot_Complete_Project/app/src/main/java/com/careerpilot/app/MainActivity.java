@@ -3058,8 +3058,12 @@ public class MainActivity extends Activity {
                     if(existing==null)job.put("jobId",UUID.randomUUID().toString());
                     job.put("title",title.getText().toString().trim().isEmpty()?"Job from screenshots":title.getText().toString().trim());
                     job.put("company",company.getText().toString().trim());
-                    if(!jobUrl.isEmpty())job.put("url",jobUrl);
-                    if(!job.has("identityUrl")||job.optString("identityUrl","").isEmpty())job.put("identityUrl",JobShareParser.identityUrlFor(job.optString("url","")));
+                    if(!jobUrl.isEmpty()){
+                        job.put("url",jobUrl);
+                        job.put("identityUrl",JobShareParser.identityUrlFor(jobUrl));
+                    }else if(!job.has("identityUrl")||job.optString("identityUrl","").isEmpty()){
+                        job.put("identityUrl",JobShareParser.identityUrlFor(job.optString("url","")));
+                    }
                     if(!job.has("location")||job.optString("location","").isEmpty())job.put("location",prefs.getString("location",""));
                     JobWorkspacePolicy.JobRecord workspace=workspaceFromJson(job);
                     List<String> uris=new ArrayList<>();for(Uri uri:selectedUris)if(uri!=null)uris.add(uri.toString());
