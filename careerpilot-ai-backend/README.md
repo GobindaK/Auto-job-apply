@@ -21,7 +21,7 @@ The Android app calls:
 - `POST /api/v1/match`
 - `POST /api/v1/jobs/resolve` after the user explicitly confirms a supported employer ATS route and consents to the lookup.
 
-The matching request and response records remain unchanged. `CAREERPILOT_APP_TOKEN` remains the only required runtime secret. No OpenAI or Gemini API key is needed by the current local matching engine.
+The response record is unchanged. The request accepts an optional `targetSkills` string (up to 3,000 characters) for the job's selected target profile; older clients remain compatible. After explicit matching consent, recognized user-entered profile skills are combined with evidence from the single saved resume for required-skill coverage. `CAREERPILOT_APP_TOKEN` remains the only required runtime secret. No OpenAI or Gemini API key is needed by the current local matching engine.
 
 ## Local development
 
