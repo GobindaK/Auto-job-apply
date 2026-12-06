@@ -42,6 +42,23 @@ public class PublicAtsQuestionDraftTest {
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("phone", "input_email", profile));
     }
 
+    @Test public void mapsSplitNameFieldsOnlyFromSavedFullName() {
+        Map<String,String> profile = profile();
+        assertEquals("Gobinda", PublicAtsQuestionDraft.suggestedAnswer("first_name", "input_text", profile));
+        assertEquals("Karmakar", PublicAtsQuestionDraft.suggestedAnswer("last_name", "input_text", profile));
+        assertEquals("Gobinda", PublicAtsQuestionDraft.suggestedAnswer("given_name", "textarea", profile));
+        assertEquals("Karmakar", PublicAtsQuestionDraft.suggestedAnswer("family_name", "input_textarea", profile));
+        assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("first_name", "input_email", profile));
+        assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("last_name", "multi_value_single_select", profile));
+
+        profile.put("fullName", "SingleName");
+        assertEquals("SingleName", PublicAtsQuestionDraft.suggestedAnswer("first_name", "input_text", profile));
+        assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("last_name", "input_text", profile));
+        profile.put("fullName", "   ");
+        assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("first_name", "input_text", profile));
+        assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("last_name", "input_text", profile));
+    }
+
     @Test public void customEligibilityAndDemographicQuestionsRemainBlank() {
         Map<String,String> profile = profile();
         assertEquals("", PublicAtsQuestionDraft.suggestedAnswer("work_authorization", "input_text", profile));
