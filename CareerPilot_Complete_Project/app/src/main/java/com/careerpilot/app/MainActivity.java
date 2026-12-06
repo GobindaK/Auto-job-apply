@@ -369,8 +369,8 @@ public class MainActivity extends Activity {
             boolean userConfirmedSubmission=ApplicationStatusChipPolicy.isUserConfirmedApplied(
                 jobStatus,j.optString("submissionConfirmation",""));
             TextView state=txt(ApplicationStatusChipPolicy.label(jobStatus,userConfirmedSubmission),11,true);
-            state.setContentDescription("Application status: "+jobStatus
-                +(userConfirmedSubmission?", marked based on your confirmation":""));
+            state.setContentDescription(ApplicationStatusChipPolicy.accessibilityDescription(
+                jobStatus,userConfirmedSubmission));
             int statusColor=ApplicationStatusChipPolicy.foreground(jobStatus,userConfirmedSubmission);
             state.setTextColor(statusColor);state.setPadding(dp(8),dp(4),dp(8),dp(4));
             state.setBackground(shape(CareerPilotUiPolicy.statusSurfaceFor(statusColor),10));
