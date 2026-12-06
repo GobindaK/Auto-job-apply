@@ -1149,7 +1149,7 @@ public class MainActivity extends Activity {
             labels.addView(txt(p.optString("name","Target profile"),14,true));
             labels.addView(txt((p.optString("role","").isEmpty()?"Role not set":p.optString("role"))+" · "+p.optString("skills",""),12,false));
             row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-            if(!"master-default".equals(p.optString("id")))row.addView(btn("Edit",()->editTargetProfile(p)));
+            if(!"master-default".equals(p.optString("id"))){Button edit=btn("Edit",()->editTargetProfile(p));edit.setContentDescription(TargetProfilePolicy.editActionLabel(p.optString("name","")));row.addView(edit);}
             LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(6);content.addView(row,rp);
         }
         content.addView(btn("Add target profile",()->editTargetProfile(null)));
