@@ -1,4 +1,4 @@
-# CareerPilot 2.2.35 candidate — Issue #57
+# CareerPilot 2.2.35 — Issue #57
 
 - Fix screenshot OCR import being detached from the job record: stable per-job IDs and stored screenshot references.
 - Add/review/replace screenshots from that job's details actions; OCR review commits only to the selected job and keeps its original URL when unchanged.
