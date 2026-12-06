@@ -312,8 +312,8 @@ final class JobShareParser {
     private static String normalizeSharedText(String value) {
         if (value == null) return "";
         // Normalize all Android share line endings before extracting fields.
-        String text = value.replace("\\r\\n", "\\n").replace('\\r', '\\n');
-        text = value.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ");
+        String text = value.replace("\r\n", "\n").replace('\r', '\n');
+        text = text.replaceAll("(?is)<(script|style)[^>]*>.*?</\1>", " ");
         text = text.replaceAll("(?i)<br\\s*/?>", "\n");
         text = text.replaceAll("(?i)</(p|div|li|h[1-6]|section|article|tr)>", "\n");
         text = text.replaceAll("(?i)<[^>]+>", " ");
