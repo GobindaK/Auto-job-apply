@@ -2565,8 +2565,6 @@ public class MainActivity extends Activity {
                 selected==null?prefs.getString("skills",""):selected.skills,resumeSnapshot);
         payload.put("targetRole",bounded(targetRole,300));
         payload.put("targetSkills",bounded(targetSkills,3000));
-        payload.put("targetProfileId",job.optString("targetProfileId",""));
-        payload.put("targetProfileName",job.optString("targetProfileName",""));
         payload.put("preferredLocation",bounded(prefs.getString("location",""),120));
         payload.put("experience",bounded(prefs.getString("experience",""),80));
         payload.put("expectedSalary",bounded(prefs.getString("expectedCtc",""),80));
