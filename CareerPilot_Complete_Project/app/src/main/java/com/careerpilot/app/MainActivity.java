@@ -1210,7 +1210,7 @@ public class MainActivity extends Activity {
         prefs.edit().putString("targetProfiles",a.toString()).apply();
     }
     private void setJobProfile(JSONObject job,TargetProfilePolicy.Profile p){
-        try{if(!p.id.equals(job.optString("targetProfileId","")))invalidateApplicationDraft(job);
+        try{if(!p.id.equals(job.optString("targetProfileId",""))){invalidateApplicationDraft(job);invalidateAiMatch(job);}
             job.put("targetProfileId",p.id);job.put("targetProfileName",p.name);
             job.put("targetProfileSuggestedAt",System.currentTimeMillis());}catch(Exception ignored){}
     }
