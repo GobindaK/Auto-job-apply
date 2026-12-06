@@ -8,7 +8,7 @@ import static org.junit.Assert.*;
 public class JobWorkspacePolicyTest {
     @Test public void repeatedProfileEditActionsHaveDistinctAccessibleNames() {
         assertEquals("Edit target profile: Networking", TargetProfilePolicy.editActionLabel("  Networking  "));
-        assertEquals("Edit target profile: Linux Systems", TargetProfilePolicy.editActionLabel("Linux\\nSystems"));
+        assertEquals("Edit target profile: Linux Systems", TargetProfilePolicy.editActionLabel("Linux\nSystems"));
         assertEquals("Edit target profile", TargetProfilePolicy.editActionLabel(" "));
         assertTrue(TargetProfilePolicy.editActionLabel("A very long profile name that needs a bounded accessibility label because imported text should not overwhelm TalkBack announcements")
             .length() <= "Edit target profile: ".length() + 80);
