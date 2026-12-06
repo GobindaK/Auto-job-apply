@@ -136,19 +136,15 @@ final class PublicAtsQuestionDraft {
         } else if ("phone".equals(key) || "phone_number".equals(key)) {
             if (!("input_text".equals(normalizedType) || "input_phone".equals(normalizedType))) return "";
             profileKey = "phone";
-        } else if ("first_name".equals(key) || "firstname".equals(key) || "given_name".equals(key)) {
+        } else if ("first_name".equals(key) || "firstname".equals(key) || "given_name".equals(key) || "givenname".equals(key) || "forename".equals(key)) {
             if (!isTextType(normalizedType)) return "";
             return namePart(profile.get("fullName"), true);
-        } else if ("last_name".equals(key) || "lastname".equals(key) || "family_name".equals(key)) {
+        } else if ("last_name".equals(key) || "lastname".equals(key) || "family_name".equals(key) || "familyname".equals(key) || "surname".equals(key)) {
             if (!isTextType(normalizedType)) return "";
             return namePart(profile.get("fullName"), false);
         } else return "";
 
-        String value = profile.get(profileKey);
-        if (value == null) return "";
-        String clean = value.trim();
-        if (clean.length() > 2000) clean = clean.substring(0, 2000);
-        return clean;
+        return cleanProfileValue(profile.get(profileKey), 2000);
     }
 
     /**
@@ -277,13 +273,36 @@ final class PublicAtsQuestionDraft {
 
     /** Derives first/last-name fields only from the user's saved full name. */
     private static String namePart(String fullName, boolean first) {
-        if (fullName == null) return "";
-        String clean = fullName.replaceAll("[\\p{Cntrl}]", " ")
-            .replaceAll("\\s+", " ").trim();
+        String clean = cleanProfileValue(fullName, 2000);
         if (clean.isEmpty()) return "";
         int split = clean.indexOf(' ');
         if (split < 0) return first ? clean : "";
         return first ? clean.substring(0, split) : clean.substring(split + 1).trim();
+    }
+
+    /** Removes control characters and normalizes Unicode whitespace before local form prefill. */
+    private static String cleanProfileValue(String value, int maxChars) {
+        if (value == null || value.isEmpty()) return "";
+        StringBuilder clean = new StringBuilder(Math.min(value.length(), maxChars));
+        boolean pendingSpace = false;
+        for (int offset = 0; offset < value.length();) {
+            int codePoint = value.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            if (Character.isISOControl(codePoint) || Character.isWhitespace(codePoint)
+                    || Character.isSpaceChar(codePoint)) {
+                pendingSpace = clean.length() > 0;
+                continue;
+            }
+            if (pendingSpace) {
+                if (clean.length() >= maxChars) break;
+                clean.append(' ');
+                pendingSpace = false;
+            }
+            int chars = Character.charCount(codePoint);
+            if (clean.length() + chars > maxChars) break;
+            clean.appendCodePoint(codePoint);
+        }
+        return clean.toString().trim();
     }
 
     private static boolean isTextType(String type) {
