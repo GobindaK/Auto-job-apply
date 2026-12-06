@@ -56,9 +56,9 @@ public class JobWorkspacePolicyTest {
     @Test public void ambiguousProfilesRequireExplicitChoiceAndChosenIdIsStable() {
         TargetProfilePolicy.Profile network = new TargetProfilePolicy.Profile("network", "Networking", "Network Engineer", "C Linux 5G protocol DHCP");
         TargetProfilePolicy.Profile linux = new TargetProfilePolicy.Profile("linux", "Linux Systems", "Linux Systems Engineer", "C Linux kernel networking");
-        TargetProfilePolicy.Decision ambiguous = TargetProfilePolicy.decide(Arrays.asList(network, linux), "Linux Networking Engineer", "C Linux networking kernel protocol", "");
+        TargetProfilePolicy.Decision ambiguous = TargetProfilePolicy.decide(Arrays.asList(network, linux), "Network Engineer Linux Systems Engineer", "C Linux kernel networking protocol DHCP 5G", "");
         assertTrue(ambiguous.requiresChoice);
-        TargetProfilePolicy.Decision selected = TargetProfilePolicy.decide(Arrays.asList(network, linux), "Linux Networking Engineer", "C Linux networking kernel protocol", "linux");
+        TargetProfilePolicy.Decision selected = TargetProfilePolicy.decide(Arrays.asList(network, linux), "Network Engineer Linux Systems Engineer", "C Linux kernel networking protocol DHCP 5G", "linux");
         assertFalse(selected.requiresChoice);
         assertEquals("linux", selected.suggested.id);
     }
