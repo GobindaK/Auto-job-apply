@@ -213,4 +213,16 @@ public class JobShareParserTest {
         assertNotEquals(JobShareParser.canonicalKey(first), JobShareParser.canonicalKey(second));
     }
 
+
+    @Test public void parsesCrOnlyAndroidShareLineSeparators() {
+        String shared = "Senior Network Engineer\\rCisco · Bengaluru\\r"
+            + "Required: C, Linux and TCP/IP\\r"
+            + "https://www.linkedin.com/jobs/view/123456789";
+        JobShareParser.ParsedJob job = JobShareParser.parse(shared, "");
+        assertNotNull(job);
+        assertEquals("Senior Network Engineer", job.title);
+        assertEquals("Cisco", job.company);
+        assertEquals("Bengaluru", job.location);
+        assertTrue(job.description.contains("Required: C, Linux and TCP/IP"));
+    }
 }
