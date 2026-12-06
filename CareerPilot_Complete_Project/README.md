@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.34** (version code 57). Issue #57's job-workspace/profile redesign is being verified in PR #58; the 2.2.35 candidate is not a main release until its exact-head build passes.
+Current main-branch version: **2.2.35** (version code 58; issue #57's job-specific screenshot OCR and target-profile workflow is merged). The merged source passed PR CI; the merge-commit APK workflow is the final release verification.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
@@ -110,7 +110,7 @@ Current main-branch release: **2.2.34** (version code 57). Issue #57's job-works
 - Add boundary regression tests. This is a conservative safeguard, not a complete Unicode UAX #29 segmenter.
 - See [2.2.16 release notes](RELEASE_NOTES_2.2.16.md).
 
-## Issue #57 · job-scoped screenshots and target profiles (2.2.35 candidate)
+## 2.2.35 · issue #57 job-scoped screenshots and target profiles
 
 - Candidate contact details and the encrypted master resume remain a single saved profile. Target profiles store only a role name and user-entered skills; no resume copies are created.
 - Every imported job receives a stable record ID and retains its original listing URL, screenshot content-URI references, reviewed OCR description and selected target-profile ID/name.
