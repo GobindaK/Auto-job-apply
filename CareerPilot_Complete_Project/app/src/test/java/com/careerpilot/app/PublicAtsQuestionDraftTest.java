@@ -67,20 +67,20 @@ public class PublicAtsQuestionDraftTest {
         assertEquals("Gobinda", PublicAtsQuestionDraft.suggestedAnswer("forename", "input_text", profile));
         assertEquals("Karmakar", PublicAtsQuestionDraft.suggestedAnswer("surname", "input_text", profile));
 
-        profile.put("fullName", "Gobinda\\r\\nKarmakar");
+        profile.put("fullName", "Gobinda\r\nKarmakar");
         assertEquals("Gobinda Karmakar",
             PublicAtsQuestionDraft.suggestedAnswer("full_name", "input_text", profile));
         assertEquals("Gobinda", PublicAtsQuestionDraft.suggestedAnswer("givenname", "input_text", profile));
         assertEquals("Karmakar", PublicAtsQuestionDraft.suggestedAnswer("familyname", "input_text", profile));
 
-        profile.put("email", "gobinda\\r\\n@example.com");
+        profile.put("email", "gobinda\r\n@example.com");
         assertEquals("gobinda@example.com",
             PublicAtsQuestionDraft.suggestedAnswer("email", "input_email", profile));
         profile.put("email", "gobinda\u00a0@example.com");
         assertEquals("gobinda@example.com",
             PublicAtsQuestionDraft.suggestedAnswer("email", "input_email", profile));
 
-        profile.put("phone", "+91\\r\\n90000\u00a000000");
+        profile.put("phone", "+91\r\n90000\u00a000000");
         assertEquals("+91 90000 00000",
             PublicAtsQuestionDraft.suggestedAnswer("phone_number", "input_phone", profile));
     }
