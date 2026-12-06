@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.34** (version code 57; Discover's import and job-alert controls now use a shorter, clearer hierarchy). This UI-copy refinement does not change data handling, permissions, job matching, or application handoff.
+Current main-branch release: **2.2.34** (version code 57). Issue #57's job-workspace/profile redesign is being verified in PR #58; the 2.2.35 candidate is not a main release until its exact-head build passes.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
@@ -109,6 +109,16 @@ Current main-branch release: **2.2.34** (version code 57; Discover's import and 
 - Keep previews bounded and presentation-only; the full stored job description remains unchanged.
 - Add boundary regression tests. This is a conservative safeguard, not a complete Unicode UAX #29 segmenter.
 - See [2.2.16 release notes](RELEASE_NOTES_2.2.16.md).
+
+## Issue #57 · job-scoped screenshots and target profiles (2.2.35 candidate)
+
+- Candidate contact details and the encrypted master resume remain a single saved profile. Target profiles store only a role name and user-entered skills; no resume copies are created.
+- Every imported job receives a stable record ID and retains its original listing URL, screenshot content-URI references, reviewed OCR description and selected target-profile ID/name.
+- From that job's More/Edit details actions, users can add or replace screenshots. OCR text is reviewed before commit; add mode appends reviewed text and replace mode replaces that job's screenshot set and text.
+- A uniquely clear role/skill match can be suggested. Overlapping or low-confidence target profiles require an explicit choice, persisted for that job. Changing/removing a profile invalidates that job's stale match and application draft.
+- OCR failure saves no description or screenshot metadata and offers retry or manual entry. Empty/short text cannot be committed.
+- Regression tests cover job A/B isolation, add/replace, failed OCR and profile ambiguity. This feature requires the backend image with the optional `targetSkills` match-request field; redeploy the backend to use selected-profile skill evidence.
+- No direct LinkedIn/Naukri API access or scraping is added; screenshot/link import remains explicitly user-shared. Final application submission remains user-controlled.
 
 ## 2.2.15 consent-based screenshot OCR
 
