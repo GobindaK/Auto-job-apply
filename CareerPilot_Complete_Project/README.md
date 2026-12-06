@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.33** (version code 56; canonical application-status accessibility announcements now use the same normalized label as the visible chip, and distinguish a user-confirmed Applied state as “Confirmed by you” without implying employer receipt). Main CI #404 passed on exact release commit `b20730effe6b763b81b952acb18efcd0e8ee7969`: project verification, unit tests, debug APK assembly, metadata verification and artifact upload. Artifact #15956538056 (12,254,743 bytes), ZIP SHA-256 `131c2f4a83f654e9acf1da18f4aa61b3515fb3301297f26ae6a3b0fce29526d2`. [Workflow](https://github.com/GobindaK/Auto-job-apply/actions/runs/47577615137) · [APK artifact](https://github.com/GobindaK/Auto-job-apply/actions/runs/47577615137/artifacts/15956538056). Debug-signed; no backend deployment.
+Current main-branch release: **2.2.34** (version code 57; Discover's import and job-alert controls now use a shorter, clearer hierarchy). This UI-copy refinement does not change data handling, permissions, job matching, or application handoff.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
