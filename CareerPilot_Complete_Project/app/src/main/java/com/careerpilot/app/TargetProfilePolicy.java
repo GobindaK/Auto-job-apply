@@ -22,6 +22,14 @@ final class TargetProfilePolicy {
             this.skills = clean(skills);
         }
     }
+    /** Contextual TalkBack label for repeated Edit buttons in the target-profile list. */
+    static String editActionLabel(String profileName) {
+        String name = profileName == null ? "" : profileName.replaceAll("\\s+", " ").trim();
+        if (name.isEmpty()) return "Edit target profile";
+        if (name.length() > 80) name = name.substring(0, 80).trim();
+        return "Edit target profile: " + name;
+    }
+
     static final class Decision {
         final Profile suggested;
         final boolean requiresChoice;
