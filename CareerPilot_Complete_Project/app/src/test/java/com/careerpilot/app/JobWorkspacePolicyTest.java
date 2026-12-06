@@ -1,0 +1,58 @@
+package com.careerpilot.app;
+
+import org.junit.Test;
+import java.util.Arrays;
+import java.util.Collections;
+import static org.junit.Assert.*;
+
+public class JobWorkspacePolicyTest {
+    @Test public void jobAOcrAndProfileCannotOverwriteJobB() {
+        JobWorkspacePolicy.JobRecord a = new JobWorkspacePolicy.JobRecord("A", "https://jobs.example/a", "", "", Collections.emptyList());
+        JobWorkspacePolicy.JobRecord b = new JobWorkspacePolicy.JobRecord("B", "https://jobs.example/b", "", "", Collections.emptyList());
+        assertTrue(JobWorkspacePolicy.commitReviewedOcr(a, "Networking role responsibilities and required skills", Arrays.asList("content://a/1"), true));
+        b.selectedProfileId = "linux";
+        assertTrue(JobWorkspacePolicy.commitReviewedOcr(b, "Linux systems role responsibilities and required skills", Arrays.asList("content://b/1"), true));
+        assertEquals("A", a.id); assertEquals("https://jobs.example/a", a.originalUrl);
+        assertEquals("networking role responsibilities and required skills", a.ocrText.toLowerCase());
+        assertEquals("B", b.id); assertEquals("linux", b.selectedProfileId);
+        assertEquals("content://a/1", a.screenshotUris.get(0));
+        assertEquals("content://b/1", b.screenshotUris.get(0));
+    }
+
+    @Test public void replaceScreenshotsIsScopedToProvidedRecordAndAddDeduplicates() {
+        JobWorkspacePolicy.JobRecord a = new JobWorkspacePolicy.JobRecord("A", "", "", "", Arrays.asList("u1"));
+        JobWorkspacePolicy.JobRecord b = new JobWorkspacePolicy.JobRecord("B", "", "", "", Arrays.asList("u2"));
+        assertTrue(JobWorkspacePolicy.commitReviewedOcr(a, "Enough reviewed OCR text to safely commit this job description", Arrays.asList("u3"), true));
+        assertEquals(Arrays.asList("u3"), a.screenshotUris);
+        assertEquals(Arrays.asList("u2"), b.screenshotUris);
+        assertEquals(Arrays.asList("u3","u4"), JobWorkspacePolicy.mergeScreenshotUris(a.screenshotUris, Arrays.asList("u3","u4"), false));
+    }
+
+    @Test public void failedOrEmptyOcrNeverCommitsDescriptionOrScreenshots() {
+        JobWorkspacePolicy.JobRecord job = new JobWorkspacePolicy.JobRecord("A", "https://jobs.example/a", "existing valid description", "profile-a", Arrays.asList("old"));
+        assertFalse(JobWorkspacePolicy.commitReviewedOcr(job, "", Arrays.asList("new"), true));
+        assertFalse(JobWorkspacePolicy.commitReviewedOcr(job, "too short", Arrays.asList("new"), true));
+        assertEquals("existing valid description", job.ocrText);
+        assertEquals(Arrays.asList("old"), job.screenshotUris);
+        assertEquals("profile-a", job.selectedProfileId);
+    }
+
+    @Test public void ambiguousProfilesRequireExplicitChoiceAndChosenIdIsStable() {
+        TargetProfilePolicy.Profile network = new TargetProfilePolicy.Profile("network", "Networking", "Network Engineer", "C Linux 5G protocol DHCP");
+        TargetProfilePolicy.Profile linux = new TargetProfilePolicy.Profile("linux", "Linux Systems", "Linux Systems Engineer", "C Linux kernel networking");
+        TargetProfilePolicy.Decision ambiguous = TargetProfilePolicy.decide(Arrays.asList(network, linux), "Linux Networking Engineer", "C Linux networking kernel protocol", "");
+        assertTrue(ambiguous.requiresChoice);
+        TargetProfilePolicy.Decision selected = TargetProfilePolicy.decide(Arrays.asList(network, linux), "Linux Networking Engineer", "C Linux networking kernel protocol", "linux");
+        assertFalse(selected.requiresChoice);
+        assertEquals("linux", selected.suggested.id);
+    }
+
+    @Test public void uniquelyClearProfileCanBeSuggestedButLowConfidenceCannot() {
+        TargetProfilePolicy.Profile network = new TargetProfilePolicy.Profile("network", "Networking", "5G Protocol Engineer", "PFCP GTP DHCP UPF SMF");
+        TargetProfilePolicy.Profile linux = new TargetProfilePolicy.Profile("linux", "Linux", "Linux Systems Engineer", "kernel drivers systemd");
+        TargetProfilePolicy.Decision clear = TargetProfilePolicy.decide(Arrays.asList(network, linux), "5G Core Protocol Developer", "PFCP GTP DHCP UPF SMF 5G networking", "");
+        assertFalse(clear.requiresChoice);
+        assertEquals("network", clear.suggested.id);
+        assertTrue(TargetProfilePolicy.decide(Arrays.asList(network, linux), "General Engineer", "team communication", "").requiresChoice);
+    }
+}
