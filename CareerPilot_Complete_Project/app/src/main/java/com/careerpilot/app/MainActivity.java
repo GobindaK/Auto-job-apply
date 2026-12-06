@@ -1105,6 +1105,7 @@ public class MainActivity extends Activity {
             .putString("aiBackendUrl",backendUrl)
             .remove("autoApplyOptIn")
             .remove("autoApplyMinimumScore").apply();
+            syncMasterTargetProfile(role.getText().toString().trim(),skills.getText().toString().trim());
             if(draftProfileChanged)invalidateAllApplicationDrafts();
             if(matchingProfileChanged)invalidateAllAiMatches();
             toast(draftProfileChanged||matchingProfileChanged
@@ -1158,7 +1159,7 @@ public class MainActivity extends Activity {
         LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(16),dp(8),dp(16),0);
         addDialogField(form,"Profile name",name);addDialogField(form,"Target role",role);addDialogField(form,"Skills",skills);
         if(master)form.addView(txt("The main target profile follows the role and skills in My Profile.",12,false));
-        new AlertDialog.Builder(this).setTitle(existing==null?"Add target profile":"Edit target profile").setView(form)
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(existing==null?"Add target profile":"Edit target profile").setView(form)
             .setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
                 String n=name.getText().toString().trim(),r=role.getText().toString().trim(),sk=skills.getText().toString().trim();
                 if(n.isEmpty()||(r.isEmpty()&&sk.isEmpty())){toast("Enter a name and at least a target role or skill.");return;}
@@ -1167,24 +1168,24 @@ public class MainActivity extends Activity {
                     p.put("name",n);p.put("role",r);p.put("skills",sk);prefs.edit().putString("targetProfiles",a.toString()).apply();
                     toast("Target profile saved. Existing job selections are unchanged.");show("Profile");
                 }catch(Exception e){toast("Could not save target profile.");}
-            }).show();
-        if(existing!=null&&!master)new AlertDialog.Builder(this).setTitle("Remove target profile?")
-            .setMessage("Jobs using this profile will ask you to choose another profile before matching.")
-            .setNegativeButton("Keep",null).setPositiveButton("Remove",(d,w)->{
-                JSONArray a=targetProfilesJson(),next=new JSONArray();for(int i=0;i<a.length();i++){JSONObject p=a.optJSONObject(i);if(p!=null&&!existing.optString("id").equals(p.optString("id")))next.put(p);}
-                prefs.edit().putString("targetProfiles",next.toString()).apply();
-                clearDeletedProfileSelections(existing.optString("id"));show("Profile");
-            }).show();
+            });
+        if(existing!=null&&!master)builder.setNeutralButton("Remove",(d,w)->{
+            new AlertDialog.Builder(this).setTitle("Remove target profile?")
+                .setMessage("Jobs using this profile will ask you to choose another profile before matching.")
+                .setNegativeButton("Keep",null).setPositiveButton("Remove",(dialog,which)->{
+                    JSONArray a=targetProfilesJson(),next=new JSONArray();
+                    for(int i=0;i<a.length();i++){JSONObject p=a.optJSONObject(i);if(p!=null&&!existing.optString("id").equals(p.optString("id")))next.put(p);}
+                    prefs.edit().putString("targetProfiles",next.toString()).apply();
+                    clearDeletedProfileSelections(existing.optString("id"));show("Profile");
+                }).show();
+        });
+        builder.show();
     }
-    private void clearDeletedProfileSelections(String profileId){
-        for(JSONObject j:saved)if(profileId.equals(j.optString("targetProfileId"))){j.remove("targetProfileId");j.remove("targetProfileName");}
-        for(JSONObject j:results)if(profileId.equals(j.optString("targetProfileId"))){j.remove("targetProfileId");j.remove("targetProfileName");}
-        persist();persistImportedJobs();
-    }
+
     private boolean ensureTargetProfileForJob(JSONObject job,boolean forceChoice,Runnable continuation){
         List<TargetProfilePolicy.Profile> profiles=targetProfiles();
         String selected=job.optString("targetProfileId","");
-        for(TargetProfilePolicy.Profile p:profiles)if(p.id.equals(selected))return true;
+        for(TargetProfilePolicy.Profile p:profiles)if(p.id.equals(selected)&&!forceChoice)return true;
         TargetProfilePolicy.Decision decision=TargetProfilePolicy.decide(profiles,job.optString("title",""),job.optString("description",""),selected);
         if(!forceChoice&&!decision.requiresChoice&&decision.suggested!=null){
             setJobProfile(job,decision.suggested);persistJobWorkspace(job);return true;
@@ -1202,6 +1203,11 @@ public class MainActivity extends Activity {
                 setJobProfile(job,profiles.get(choice[0]));persistJobWorkspace(job);show(currentTab);
                 if(continuation!=null)continuation.run();
             }).create();dialog.show();return false;
+    }
+    private void syncMasterTargetProfile(String role,String skills){
+        JSONArray a=targetProfilesJson();for(int i=0;i<a.length();i++){JSONObject p=a.optJSONObject(i);
+            if(p!=null&&"master-default".equals(p.optString("id"))){try{p.put("role",role);p.put("skills",skills);}catch(Exception ignored){}break;}}
+        prefs.edit().putString("targetProfiles",a.toString()).apply();
     }
     private void setJobProfile(JSONObject job,TargetProfilePolicy.Profile p){
         try{if(!p.id.equals(job.optString("targetProfileId","")))invalidateApplicationDraft(job);
@@ -1693,6 +1699,7 @@ public class MainActivity extends Activity {
         panel.addView(txt("Job · " + job.optString("title", "Job opening")
             + " at " + job.optString("company", "Company not provided"), 14, true));
         panel.addView(txt("Location · " + job.optString("location", "Not provided"), 12, false));
+        panel.addView(txt("Target profile · "+job.optString("targetProfileName","Not selected"),12,true));
         String route = fields.get("applicationUrl");
         boolean savedEmployerRouteVerified = ApplicationRoutePolicy.mayUseEmployerRoute(
             route, "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource")));
