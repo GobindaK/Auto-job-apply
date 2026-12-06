@@ -43,6 +43,8 @@ public class HybridMatchingEngine {
         String target = safe(input.targetRole());
         Set<String> required = extractSkills(job + " " + title);
         Set<String> candidate = extractSkills(resume);
+        Set<String> selectedProfileSkills = extractSkills(safe(input.targetSkills()));
+        candidate.addAll(selectedProfileSkills);
         Set<String> matched = new TreeSet<>(required);
         matched.retainAll(candidate);
         Set<String> missing = new TreeSet<>(required);
@@ -65,6 +67,9 @@ public class HybridMatchingEngine {
 
         List<String> reasons = new ArrayList<>();
         reasons.add("Required-skill coverage: " + matched.size() + " of " + required.size() + " detected skills.");
+        if (!selectedProfileSkills.isEmpty())
+            reasons.add("The selected job target profile contributed " + selectedProfileSkills.size()
+                + " user-entered skills alongside the single saved resume.");
         reasons.add(semanticModelAvailable
             ? "Semantic similarity: " + Math.round(semantic * 100) + "% using the local MiniLM model."
             : "Semantic similarity used a local lexical fallback because the MiniLM model was unavailable.");

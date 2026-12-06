@@ -28,6 +28,8 @@ import java.util.concurrent.*;
 public class MainActivity extends Activity {
     static final int PICK_PDF=41, PICK_JOB_IMAGES=42, LIMIT=20;
     private static final int MAX_JOB_SCREENSHOTS=12;
+    private String screenshotTargetJobId="";
+    private boolean screenshotReplaceMode=false;
     SharedPreferences prefs, securePrefs;
     LinearLayout content, navigation;
     final ArrayList<TextView> navigationItems = new ArrayList<>();
@@ -120,7 +122,7 @@ public class MainActivity extends Activity {
         resumePath=prefs.getString("resumePath","");
         resumeText=prefs.getString("resumeText","");
         resumeName=prefs.getString("resumeName",resumePath.isEmpty()?"":new File(resumePath).getName());
-        load();loadImportedJobs();if(backfillStoredIdentityUrls()){persist();persistImportedJobs();}recoverInterruptedPublicAtsLookups();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();consumeIncomingShare(getIntent());
+        load();loadImportedJobs();targetProfilesJson();if(backfillStoredIdentityUrls()){persist();persistImportedJobs();}recoverInterruptedPublicAtsLookups();render();clearTemporaryResumeShares();cleanupResumeImportTemps();migrateLegacyResumeFile();consumeIncomingShare(getIntent());
     }
     private void recoverInterruptedPublicAtsLookups() {
         boolean changed = false;
@@ -365,6 +367,8 @@ public class MainActivity extends Activity {
         String source=j.optString("source","Job board");
         TextView sourceChip=txt(source,11,true);sourceChip.setContentDescription("Job source: "+source);sourceChip.setTextColor(MUTED);
         sourceChip.setPadding(dp(9),dp(5),dp(9),dp(5));sourceChip.setBackground(shape(0xfff1f5f9,10));card.addView(sourceChip);
+        if(!j.optString("targetProfileName","").trim().isEmpty())
+            card.addView(txt("Target profile · "+j.optString("targetProfileName"),12,true));
         if(!canSave){
             String jobStatus=j.optString("status","Saved");
             boolean userConfirmedSubmission=ApplicationStatusChipPolicy.isUserConfirmedApplied(
@@ -496,6 +500,12 @@ public class MainActivity extends Activity {
         ArrayList<Runnable> actions = new ArrayList<>();
         labels.add("Edit details");
         actions.add(() -> editImportedJob(job));
+        JSONArray jobScreenshots=job.optJSONArray("screenshotUris");
+        labels.add("Screenshots · "+(jobScreenshots==null?0:jobScreenshots.length()));
+        actions.add(() -> manageJobScreenshots(job));
+        String selectedProfileName=job.optString("targetProfileName","Choose profile");
+        labels.add("Target profile · "+selectedProfileName);
+        actions.add(() -> chooseTargetProfile(job,true,null));
         if (fromDiscover) {
             labels.add(job.optJSONObject("applicationDraft") == null
                 ? "Prepare application draft" : "Review application draft");
@@ -1004,6 +1014,7 @@ public class MainActivity extends Activity {
         addLabeledField("Target role",role);addLabeledField("Preferred location",loc);addLabeledField("Experience (years)",exp);
         addLabeledField("Current CTC (LPA)",current);addLabeledField("Expected CTC (LPA)",expected);addLabeledField("Notice period (days)",notice);
         addLabeledField("Skills",skills);
+        renderTargetProfiles();
         head("Matching backend");
         helperText("Optional · Connect your HTTPS matching backend. MiniLM runs server-side; no OpenAI key is used in this build. Token storage is encrypted.");
         addLabeledField("Backend HTTPS URL",aiUrl);
@@ -1096,12 +1107,159 @@ public class MainActivity extends Activity {
             .putString("aiBackendUrl",backendUrl)
             .remove("autoApplyOptIn")
             .remove("autoApplyMinimumScore").apply();
+            syncMasterTargetProfile(role.getText().toString().trim(),skills.getText().toString().trim());
             if(draftProfileChanged)invalidateAllApplicationDrafts();
             if(matchingProfileChanged)invalidateAllAiMatches();
             toast(draftProfileChanged||matchingProfileChanged
                 ?"Profile saved. Changed details may require draft or match review."
                 :"Profile saved.");
         }));
+    }
+    private JSONArray targetProfilesJson(){
+        JSONArray array;
+        try{array=new JSONArray(prefs.getString("targetProfiles","[]"));}catch(Exception e){array=new JSONArray();}
+        if(array.length()==0){
+            try{JSONObject p=new JSONObject();p.put("id","master-default");p.put("name","Main target profile");
+                p.put("role",prefs.getString("role",""));p.put("skills",prefs.getString("skills",""));
+                array.put(p);prefs.edit().putString("targetProfiles",array.toString()).apply();}catch(Exception ignored){}
+        }
+        return array;
+    }
+    private List<TargetProfilePolicy.Profile> targetProfiles(){
+        JSONArray array=targetProfilesJson();List<TargetProfilePolicy.Profile> list=new ArrayList<>();
+        for(int i=0;i<array.length();i++){JSONObject p=array.optJSONObject(i);if(p!=null)
+            list.add(new TargetProfilePolicy.Profile(p.optString("id"),p.optString("name"),p.optString("role"),p.optString("skills")));}
+        return list;
+    }
+    private JSONObject profileJsonById(String id){
+        JSONArray a=targetProfilesJson();for(int i=0;i<a.length();i++){JSONObject p=a.optJSONObject(i);if(p!=null&&id.equals(p.optString("id")))return p;}return null;
+    }
+    private TargetProfilePolicy.Profile profileForJob(JSONObject job){
+        JSONObject p=profileJsonById(job.optString("targetProfileId",""));
+        return p==null?null:new TargetProfilePolicy.Profile(p.optString("id"),p.optString("name"),p.optString("role"),p.optString("skills"));
+    }
+    private void renderTargetProfiles(){
+        head("Target profiles");
+        helperText("Create role-focused profiles once. Your master resume and contact details stay shared; each job remembers its selected target.");
+        JSONArray profiles=targetProfilesJson();
+        for(int i=0;i<profiles.length();i++){
+            JSONObject p=profiles.optJSONObject(i);if(p==null)continue;
+            LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            LinearLayout labels=new LinearLayout(this);labels.setOrientation(LinearLayout.VERTICAL);
+            labels.addView(txt(p.optString("name","Target profile"),14,true));
+            labels.addView(txt((p.optString("role","").isEmpty()?"Role not set":p.optString("role"))+" · "+p.optString("skills",""),12,false));
+            row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+            if(!"master-default".equals(p.optString("id")))row.addView(btn("Edit",()->editTargetProfile(p)));
+            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(6);content.addView(row,rp);
+        }
+        content.addView(btn("Add target profile",()->editTargetProfile(null)));
+    }
+    private void editTargetProfile(JSONObject existing){
+        boolean master=existing!=null&&"master-default".equals(existing.optString("id"));
+        EditText name=field("Profile name"),role=field("Target role"),skills=multilineField("Role-specific skills",3);
+        if(existing!=null){name.setText(existing.optString("name",""));role.setText(existing.optString("role",""));skills.setText(existing.optString("skills",""));}
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(16),dp(8),dp(16),0);
+        addDialogField(form,"Profile name",name);addDialogField(form,"Target role",role);addDialogField(form,"Skills",skills);
+        if(master)form.addView(txt("The main target profile follows the role and skills in My Profile.",12,false));
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(existing==null?"Add target profile":"Edit target profile").setView(form)
+            .setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
+                String n=name.getText().toString().trim(),r=role.getText().toString().trim(),sk=skills.getText().toString().trim();
+                if(n.isEmpty()||(r.isEmpty()&&sk.isEmpty())){toast("Enter a name and at least a target role or skill.");return;}
+                JSONArray a=targetProfilesJson();JSONObject p=existing;
+                try{if(p==null){p=new JSONObject();p.put("id",UUID.randomUUID().toString());a.put(p);}
+                    p.put("name",n);p.put("role",r);p.put("skills",sk);prefs.edit().putString("targetProfiles",a.toString()).apply();
+                    if(existing!=null)invalidateJobsUsingProfile(p.optString("id"));
+                    toast("Target profile saved. Jobs using changed criteria will be rematched.");show("Profile");
+                }catch(Exception e){toast("Could not save target profile.");}
+            });
+        if(existing!=null&&!master)builder.setNeutralButton("Remove",(d,w)->{
+            new AlertDialog.Builder(this).setTitle("Remove target profile?")
+                .setMessage("Jobs using this profile will ask you to choose another profile before matching.")
+                .setNegativeButton("Keep",null).setPositiveButton("Remove",(dialog,which)->{
+                    JSONArray a=targetProfilesJson(),next=new JSONArray();
+                    for(int i=0;i<a.length();i++){JSONObject p=a.optJSONObject(i);if(p!=null&&!existing.optString("id").equals(p.optString("id")))next.put(p);}
+                    prefs.edit().putString("targetProfiles",next.toString()).apply();
+                    clearDeletedProfileSelections(existing.optString("id"));show("Profile");
+                }).show();
+        });
+        builder.show();
+    }
+
+    private void invalidateJobsUsingProfile(String profileId){
+        for(JSONObject j:saved)if(profileId.equals(j.optString("targetProfileId"))){invalidateApplicationDraft(j);invalidateAiMatch(j);}
+        for(JSONObject j:results)if(profileId.equals(j.optString("targetProfileId"))){invalidateApplicationDraft(j);invalidateAiMatch(j);}
+        persist();persistImportedJobs();
+    }
+    private void clearDeletedProfileSelections(String profileId){
+        for(JSONObject j:saved)if(profileId.equals(j.optString("targetProfileId"))){
+            j.remove("targetProfileId");j.remove("targetProfileName");invalidateApplicationDraft(j);invalidateAiMatch(j);
+        }
+        for(JSONObject j:results)if(profileId.equals(j.optString("targetProfileId"))){
+            j.remove("targetProfileId");j.remove("targetProfileName");invalidateApplicationDraft(j);invalidateAiMatch(j);
+        }
+        persist();persistImportedJobs();
+    }
+    private boolean ensureTargetProfileForJob(JSONObject job,boolean forceChoice,Runnable continuation){
+        List<TargetProfilePolicy.Profile> profiles=targetProfiles();
+        String selected=job.optString("targetProfileId","");
+        for(TargetProfilePolicy.Profile p:profiles)if(p.id.equals(selected)&&!forceChoice)return true;
+        TargetProfilePolicy.Decision decision=TargetProfilePolicy.decide(profiles,job.optString("title",""),job.optString("description",""),selected);
+        if(!forceChoice&&!decision.requiresChoice&&decision.suggested!=null){
+            setJobProfile(job,decision.suggested);persistJobWorkspace(job);return true;
+        }
+        if(profiles.isEmpty()){toast("Add a target profile in My Profile before matching.");show("Profile");return false;}
+        String[] labels=new String[profiles.size()];int checked=-1;
+        for(int i=0;i<profiles.size();i++){TargetProfilePolicy.Profile p=profiles.get(i);labels[i]=p.name+" · "+p.role+(p.skills.isEmpty()?"":" · "+bounded(p.skills,90));if(p.id.equals(selected)||(!forceChoice&&decision.suggested!=null&&p.id.equals(decision.suggested.id)))checked=i;}
+        String title=decision.requiresChoice?"Choose the target profile":"Suggested profile · review";
+        String message=decision.requiresChoice?"More than one profile may fit this job. Choose the one to use; CareerPilot will remember it for this job.": "CareerPilot found one clear profile match. You can confirm it or choose another.";
+        final int[] choice={checked};
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title).setMessage(message)
+            .setSingleChoiceItems(labels,checked,(d,which)->choice[0]=which)
+            .setNegativeButton("Cancel",null).setPositiveButton("Use profile",(d,w)->{
+                if(choice[0]<0){toast("Choose a target profile first.");return;}
+                setJobProfile(job,profiles.get(choice[0]));persistJobWorkspace(job);show(currentTab);
+                if(continuation!=null)continuation.run();
+            }).create();dialog.show();return false;
+    }
+    private void syncMasterTargetProfile(String role,String skills){
+        JSONArray a=targetProfilesJson();for(int i=0;i<a.length();i++){JSONObject p=a.optJSONObject(i);
+            if(p!=null&&"master-default".equals(p.optString("id"))){try{p.put("role",role);p.put("skills",skills);}catch(Exception ignored){}break;}}
+        prefs.edit().putString("targetProfiles",a.toString()).apply();
+    }
+    private void setJobProfile(JSONObject job,TargetProfilePolicy.Profile p){
+        try{if(!p.id.equals(job.optString("targetProfileId",""))){invalidateApplicationDraft(job);invalidateAiMatch(job);}
+            job.put("targetProfileId",p.id);job.put("targetProfileName",p.name);
+            job.put("targetProfileSuggestedAt",System.currentTimeMillis());}catch(Exception ignored){}
+    }
+    private void chooseTargetProfile(JSONObject job,boolean force,Runnable continuation){
+        ensureTargetProfileForJob(job,force,continuation);
+    }
+    private String ensureJobRecordId(JSONObject job){
+        String id=job.optString("jobId","").trim();if(!id.isEmpty())return id;
+        id=UUID.randomUUID().toString();try{job.put("jobId",id);}catch(Exception ignored){}return id;
+    }
+    private JobWorkspacePolicy.JobRecord workspaceFromJson(JSONObject job){
+        List<String> uris=new ArrayList<>();JSONArray a=job.optJSONArray("screenshotUris");
+        if(a!=null)for(int i=0;i<a.length();i++)uris.add(a.optString(i));
+        return new JobWorkspacePolicy.JobRecord(ensureJobRecordId(job),job.optString("url",""),job.optString("description",""),job.optString("targetProfileId",""),uris);
+    }
+    private void persistJobWorkspace(JSONObject job){
+        String id=ensureJobRecordId(job);
+        for(JSONObject copy:saved)if(id.equals(copy.optString("jobId")))copyWorkspaceFields(job,copy);
+        for(JSONObject copy:results)if(id.equals(copy.optString("jobId")))copyWorkspaceFields(job,copy);
+        if(saved.contains(job))persist();
+        if(results.contains(job))persistImportedJobs();
+    }
+    private void copyWorkspaceFields(JSONObject from,JSONObject to){
+        String[] keys={"jobId","url","identityUrl","title","company","location","description","skills","source","screenshotUris","targetProfileId","targetProfileName","targetProfileSuggestedAt"};
+        for(String key:keys)try{if(from.has(key))to.put(key,from.get(key));else to.remove(key);}catch(Exception ignored){}
+    }
+    private void promptOcrFailure(ArrayList<Uri> selected,String context,String targetId,boolean replace){
+        new AlertDialog.Builder(this).setTitle("Screenshot OCR failed")
+            .setMessage("No job data was saved. Retry with clearer screenshots, or enter the job description manually. Your profile and other jobs were not changed.")
+            .setNegativeButton("Close",null)
+            .setNeutralButton("Manual edit",(d,w)->showScreenshotReview("",context,selected.size(),targetId,selected,replace))
+            .setPositiveButton("Retry OCR",(d,w)->processJobScreenshots(selected,context,targetId,replace)).show();
     }
     void promptForBackendToken() {
         if (securePrefs == null) {
@@ -1228,13 +1386,31 @@ public class MainActivity extends Activity {
             }
         });
     }
-    private void pickJobScreenshots(){
+    private void pickJobScreenshots(){ pickJobScreenshots(null,false); }
+    private void pickJobScreenshots(JSONObject job,boolean replace){
+        screenshotTargetJobId=job==null?"":ensureJobRecordId(job);
+        screenshotReplaceMode=replace;
         Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         picker.setType("image/*");picker.addCategory(Intent.CATEGORY_OPENABLE);
         picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try{startActivityForResult(picker,PICK_JOB_IMAGES);}
-        catch(Exception error){toast("Could not open the screenshot picker.");}
+        catch(Exception error){screenshotTargetJobId="";screenshotReplaceMode=false;toast("Could not open the screenshot picker.");}
+    }
+    private void manageJobScreenshots(JSONObject job){
+        JSONArray current=job.optJSONArray("screenshotUris");
+        int count=current==null?0:current.length();
+        String[] options={"Add screenshots","Replace screenshots", "View saved screenshot references"};
+        new AlertDialog.Builder(this).setTitle("Job screenshots · "+count)
+            .setItems(options,(d,which)->{
+                if(which==0)pickJobScreenshots(job,false);
+                else if(which==1)pickJobScreenshots(job,true);
+                else {
+                    new AlertDialog.Builder(this).setTitle("Screenshots saved for this job")
+                        .setMessage(count==0?"No screenshots saved yet.":"This job has "+count+" screenshot reference(s). Use Add or Replace to update only this job.")
+                        .setPositiveButton("Done",null).show();
+                }
+            }).show();
     }
 
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
@@ -1249,7 +1425,10 @@ public class MainActivity extends Activity {
                 }
             }else if(data.getData()!=null)images.add(data.getData());
             if(images.isEmpty()){toast("Choose image screenshots to import.");return;}
-            processJobScreenshots(images,"");return;
+            int grantFlags=data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION;
+            for(Uri uri:images)try{getContentResolver().takePersistableUriPermission(uri,grantFlags);}catch(Exception ignored){}
+            processJobScreenshots(images,"",screenshotTargetJobId,screenshotReplaceMode);
+            screenshotTargetJobId="";screenshotReplaceMode=false;return;
         }
         if(requestCode!=PICK_PDF||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
         final Uri selectedUri=data.getData();
@@ -1323,6 +1502,7 @@ public class MainActivity extends Activity {
         EditText location=field("Job location");location.setText(job.optString("location",""));
         EditText description=new EditText(this);description.setHint("Paste the full job description and requirements");description.setText(job.optString("description","").replaceAll("https?://[^\\s<>]+"," ").trim());description.setTextSize(14);description.setTextColor(INK);description.setHintTextColor(MUTED);description.setGravity(android.view.Gravity.TOP);description.setPadding(dp(14),dp(12),dp(14),dp(12));description.setMinLines(7);description.setMaxLines(12);description.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);description.setBackground(shape(SURFACE,12));
         addDialogField(form,"Job title",title);addDialogField(form,"Company",company);addDialogField(form,"Location",location);
+        form.addView(btn("Add or replace screenshots for this job",()->manageJobScreenshots(job)));
         form.addView(txt("Paste the responsibilities, required skills and qualifications. The original listing URL stays saved separately.",12,false));
         addDialogLabel(form,"Job description",description);
         LinearLayout.LayoutParams dpms=new LinearLayout.LayoutParams(-1,dp(190));dpms.topMargin=dp(4);dpms.bottomMargin=dp(8);form.addView(description,dpms);
@@ -1506,6 +1686,7 @@ public class MainActivity extends Activity {
     }
 
     void prepareApplication(JSONObject job) {
+        if(!ensureTargetProfileForJob(job,false,()->prepareApplication(job)))return;
         Map<String,String> profile = applicationProfile();
         Map<String,String> jobValues = applicationJob(job);
         LinkedHashMap<String,String> fields = ApplicationDraftBuilder.build(profile, jobValues);
@@ -1533,6 +1714,7 @@ public class MainActivity extends Activity {
         panel.addView(txt("Job · " + job.optString("title", "Job opening")
             + " at " + job.optString("company", "Company not provided"), 14, true));
         panel.addView(txt("Location · " + job.optString("location", "Not provided"), 12, false));
+        panel.addView(txt("Target profile · "+job.optString("targetProfileName","Not selected"),12,true));
         String route = fields.get("applicationUrl");
         boolean savedEmployerRouteVerified = ApplicationRoutePolicy.mayUseEmployerRoute(
             route, "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource")));
@@ -2337,6 +2519,7 @@ public class MainActivity extends Activity {
 
     void requestAiMatch(JSONObject job){
         if(busy){toast("An AI match is already running.");return;}
+        if(!ensureTargetProfileForJob(job,false,()->requestAiMatch(job)))return;
         String base=ApplicationRoutePolicy.normalizeBackendBaseUrl(prefs.getString("aiBackendUrl",""));
         if(base.isEmpty()){toast("Set your deployed matching backend URL in Profile first.");show("Profile");return;}
         if(!ApplicationRoutePolicy.isSafeBackendBaseUrl(base)){
@@ -2373,10 +2556,15 @@ public class MainActivity extends Activity {
         JSONObject payload=new JSONObject();
         String resumeSnapshot=resumeText;
         payload.put("resumeText",resumeSnapshot.substring(0,Math.min(12000,resumeSnapshot.length())));
-        String targetRole=prefs.getString("role","").trim();
+        TargetProfilePolicy.Profile selected=profileForJob(job);
+        String targetRole=selected==null?"":selected.role;
+        String targetSkills=selected==null?"":selected.skills;
+        if(targetRole.isEmpty())targetRole=prefs.getString("role","").trim();
         if(targetRole.isEmpty())
-            targetRole=CandidateSearchProfile.inferredRole(prefs.getString("skills",""),resumeSnapshot);
+            targetRole=CandidateSearchProfile.inferredRole(
+                selected==null?prefs.getString("skills",""):selected.skills,resumeSnapshot);
         payload.put("targetRole",bounded(targetRole,300));
+        payload.put("targetSkills",bounded(targetSkills,3000));
         payload.put("preferredLocation",bounded(prefs.getString("location",""),120));
         payload.put("experience",bounded(prefs.getString("experience",""),80));
         payload.put("expectedSalary",bounded(prefs.getString("expectedCtc",""),80));
@@ -2587,7 +2775,7 @@ public class MainActivity extends Activity {
         panel.addView(title);
     }
 
-    void loadImportedJobs(){try{JSONArray a=new JSONArray(prefs.getString("importedJobs","[]"));for(int i=0;i<a.length();i++)results.add(a.getJSONObject(i));}catch(Exception ignored){}}
+    void loadImportedJobs(){try{JSONArray a=new JSONArray(prefs.getString("importedJobs","[]"));boolean changed=false;for(int i=0;i<a.length();i++){JSONObject j=a.getJSONObject(i);if(j.optString("jobId","").isEmpty()){ensureJobRecordId(j);changed=true;}results.add(j);}if(changed)persistImportedJobs();}catch(Exception ignored){}}
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         setIntent(intent);
@@ -2675,6 +2863,7 @@ public class MainActivity extends Activity {
         }
         try{
             JSONObject job=new JSONObject();
+            job.put("jobId",UUID.randomUUID().toString());
             job.put("title",parsed.title);
             job.put("company",parsed.company);
             job.put("url",parsed.url);
@@ -2726,7 +2915,11 @@ public class MainActivity extends Activity {
     }
 
     private void processJobScreenshots(ArrayList<Uri> images,String sharedContext){
+        processJobScreenshots(images,sharedContext,"",false);
+    }
+    private void processJobScreenshots(ArrayList<Uri> images,String sharedContext,String targetJobId,boolean replace){
         if(images==null||images.isEmpty())return;
+        final String scopedJobId=targetJobId==null?"":targetJobId;
         if(images.size()>MAX_JOB_SCREENSHOTS){
             images=new ArrayList<>(images.subList(0,MAX_JOB_SCREENSHOTS));
             toast("For this import, only the first 12 screenshots will be processed.");
@@ -2753,12 +2946,13 @@ public class MainActivity extends Activity {
                         runOnUiThread(()->{
                             setStatus("Server OCR complete · "+extracted.length()+" characters from "
                                 +selected.size()+" screenshot(s)",0xff18794e);
-                            showScreenshotReview(extracted,sharedContext,selected.size());
+                            showScreenshotReview(extracted,sharedContext,selected.size(),scopedJobId,selected,replace);
                         });
                     }catch(Exception error){
                         runOnUiThread(()->{
                             setStatus("Screenshot upload or OCR failed · no job was saved",0xffb42318);
                             toast("CareerPilot could not process these screenshots. Check your connection and try clearer PNG/JPEG images.");
+                            promptOcrFailure(selected,sharedContext,scopedJobId,replace);
                         });
                     }
                 });
@@ -2827,48 +3021,66 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showScreenshotReview(String extracted,String sharedContext,int imageCount){
+    private void showScreenshotReview(String extracted,String sharedContext,int imageCount,
+                                      String targetJobId,ArrayList<Uri> selectedUris,boolean replaceScreenshots){
+        JSONObject existing=targetJobId==null||targetJobId.isEmpty()?null:findJobById(targetJobId);
+        if(!targetJobId.isEmpty()&&existing==null){toast("This job was removed before OCR finished. Nothing was saved.");return;}
         JobShareParser.ParsedJob parsed=JobShareParser.parse(sharedContext,"");
-        String suggestedTitle=parsed==null||parsed.title==null||parsed.title.trim().isEmpty()
-            ?"Job from screenshots":parsed.title;
-        String suggestedCompany=parsed==null?"":parsed.company;
-        String suggestedUrl=parsed==null?"":parsed.url;
-        LinearLayout form=new LinearLayout(this);form.setOrientation(1);
-        form.setPadding(dp(8),dp(8),dp(8),0);
+        String suggestedTitle=existing!=null?existing.optString("title","Job opening")
+            :parsed==null||parsed.title==null||parsed.title.trim().isEmpty()?"Job from screenshots":parsed.title;
+        String suggestedCompany=existing!=null?existing.optString("company",""):parsed==null?"":parsed.company;
+        String suggestedUrl=existing!=null?existing.optString("url",""):parsed==null?"":parsed.url;
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(8),dp(8),dp(8),0);
         EditText title=field("Job title");title.setText(suggestedTitle);
         EditText company=field("Company");company.setText(suggestedCompany);
-        EditText url=field("Job listing URL (optional)");url.setText(suggestedUrl);
-        EditText description=multilineField("Extracted job description",12);
-        description.setText(extracted);description.setMaxLines(24);
-        addDialogField(form,"Job title",title);
-        addDialogField(form,"Company",company);
-        addDialogField(form,"Job listing URL (optional)",url);
-        form.addView(txt("Review the server-extracted text carefully. The selected screenshots are uploaded for OCR and temporary server files are deleted; only the text you save is retained.",12,false));
-        addDialogLabel(form,"Extracted description · "+imageCount+" screenshot(s)",description);
-        LinearLayout.LayoutParams descParams=new LinearLayout.LayoutParams(-1,dp(280));
-        descParams.topMargin=dp(4);descParams.bottomMargin=dp(8);form.addView(description,descParams);
+        EditText url=field("Original job listing URL");url.setText(suggestedUrl);
+        EditText description=multilineField("Review or manually enter the job description",12);
+        String current=existing==null?"":existing.optString("description","");
+        String initial=extracted==null?"":extracted.trim();
+        if(existing!=null&&!replaceScreenshots&&!current.isEmpty()&&!initial.isEmpty())initial=current+"\n\n[Additional screenshot OCR]\n"+initial;
+        else if(existing!=null&&initial.isEmpty())initial=current;
+        description.setText(initial);description.setMaxLines(24);
+        addDialogField(form,"Job title",title);addDialogField(form,"Company",company);addDialogField(form,"Original listing URL",url);
+        form.addView(txt("Review OCR before saving. The original URL and screenshots belong only to this job; your master resume/profile is not changed.",12,false));
+        addDialogLabel(form,"Job description · "+imageCount+" screenshot(s)",description);
+        LinearLayout.LayoutParams descParams=new LinearLayout.LayoutParams(-1,dp(280));descParams.topMargin=dp(4);descParams.bottomMargin=dp(8);form.addView(description,descParams);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(form);
-        new AlertDialog.Builder(this).setTitle("Review screenshot text").setView(scroll)
+        new AlertDialog.Builder(this).setTitle(existing==null?"Review imported job":"Review screenshots for this job").setView(scroll)
             .setNegativeButton("Discard",(d,w)->setStatus("Screenshot import discarded",MUTED))
-            .setPositiveButton("Save job",(d,w)->{
-                String desc=description.getText().toString().trim();
-                String jobUrl=url.getText().toString().trim();
-                if(desc.length()<30){toast("Please keep the full job description. Add more screenshot text before saving.");return;}
-                if(!jobUrl.isEmpty()&&!validHttpUrl(jobUrl)){toast("Enter a valid HTTPS or HTTP job link, or leave it blank.");return;}
+            .setPositiveButton("Save job details",(d,w)->{
+                String desc=description.getText().toString().trim(),jobUrl=url.getText().toString().trim();
+                if(!JobWorkspacePolicy.canCommitOcr(desc)){toast("Add at least 30 characters of reviewed job text. Nothing was saved.");return;}
+                if(!jobUrl.isEmpty()&&!validHttpUrl(jobUrl)){toast("Enter a valid listing URL or keep the existing link.");return;}
                 try{
-                    JSONObject job=new JSONObject();
+                    JSONObject job=existing==null?new JSONObject():existing;
+                    if(existing==null)job.put("jobId",UUID.randomUUID().toString());
                     job.put("title",title.getText().toString().trim().isEmpty()?"Job from screenshots":title.getText().toString().trim());
                     job.put("company",company.getText().toString().trim());
-                    job.put("url",jobUrl);
-                    job.put("identityUrl",JobShareParser.identityUrlFor(jobUrl));
-                    job.put("location",prefs.getString("location",""));
-                    job.put("description",desc);job.put("skills",desc);
-                    job.put("source","Screenshot OCR");job.put("status","New");
-                    results.add(0,job);persistImportedJobs();show("Discover");
-                    toast("Screenshot job saved. Review the full description, then run AI Match.");
-                    if(!MatchEligibility.hasSufficientJobDescription(desc))promptForMissingJobDetails(job);
-                }catch(Exception error){toast("Could not save the screenshot job.");}
+                    if(!jobUrl.isEmpty()){
+                        job.put("url",jobUrl);
+                        job.put("identityUrl",JobShareParser.identityUrlFor(jobUrl));
+                    }else if(!job.has("identityUrl")||job.optString("identityUrl","").isEmpty()){
+                        job.put("identityUrl",JobShareParser.identityUrlFor(job.optString("url","")));
+                    }
+                    if(!job.has("location")||job.optString("location","").isEmpty())job.put("location",prefs.getString("location",""));
+                    JobWorkspacePolicy.JobRecord workspace=workspaceFromJson(job);
+                    List<String> uris=new ArrayList<>();for(Uri uri:selectedUris)if(uri!=null)uris.add(uri.toString());
+                    if(!JobWorkspacePolicy.commitReviewedOcr(workspace,desc,uris,replaceScreenshots)){toast("Could not save OCR to this job. Try again.");return;}
+                    job.put("jobId",workspace.id);job.put("description",workspace.ocrText);job.put("skills",workspace.ocrText);
+                    JSONArray savedUris=new JSONArray();for(String uri:workspace.screenshotUris)savedUris.put(uri);job.put("screenshotUris",savedUris);
+                    job.put("source","Screenshot OCR");if(!job.has("status"))job.put("status","New");
+                    if(existing==null)results.add(0,job);
+                    ensureTargetProfileForJob(job,false,null);
+                    persistJobWorkspace(job);persistImportedJobs();persist();
+                    show(currentTab.equals("Applications")?"Applications":"Discover");
+                    toast(existing==null?"Job saved with its own screenshots and profile selection.":"Screenshots and reviewed OCR saved to this job.");
+                }catch(Exception error){toast("Could not save the reviewed job details.");}
             }).show();
+    }
+    private JSONObject findJobById(String id){
+        for(JSONObject j:results)if(id.equals(j.optString("jobId")))return j;
+        for(JSONObject j:saved)if(id.equals(j.optString("jobId")))return j;
+        return null;
     }
 
     private void promptForMissingJobDetails(JSONObject job){
@@ -3001,7 +3213,7 @@ String bounded(String value,int max){if(value==null)return "";String clean=value
             return "The matching backend could not complete this request. Check its health and server logs.";
         return "Matching backend returned HTTP "+code+". Check Profile settings and try again.";
     }
-    void load(){try{JSONArray a=new JSONArray(prefs.getString("jobs","[]"));for(int i=0;i<a.length();i++)saved.add(a.getJSONObject(i));}catch(Exception e){}}
+    void load(){try{JSONArray a=new JSONArray(prefs.getString("jobs","[]"));boolean changed=false;for(int i=0;i<a.length();i++){JSONObject j=a.getJSONObject(i);if(j.optString("jobId","").isEmpty()){ensureJobRecordId(j);changed=true;}saved.add(j);}if(changed)persist();}catch(Exception e){}}
     void persist(){JSONArray a=new JSONArray();for(JSONObject j:saved)a.put(j);prefs.edit().putString("jobs",a.toString()).apply();}
     protected void onDestroy(){super.onDestroy();worker.shutdownNow();}
 }
