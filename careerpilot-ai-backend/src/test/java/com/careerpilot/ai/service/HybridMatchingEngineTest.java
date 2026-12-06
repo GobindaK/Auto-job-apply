@@ -10,6 +10,22 @@ import static org.mockito.Mockito.*;
 
 class HybridMatchingEngineTest {
     @Test
+    void usesSkillsFromSelectedTargetProfileWithoutDuplicatingTheResume() {
+        LocalMiniLmEncoder encoder = mock(LocalMiniLmEncoder.class);
+        when(encoder.similarity(anyString(), anyString())).thenReturn(0.80);
+        HybridMatchingEngine engine = new HybridMatchingEngine(encoder);
+        MatchRequest request = new MatchRequest(
+            "C developer with Linux experience.", "5G Protocol Engineer", null, "3 years", null,
+            "5G Core Developer", null, null, "PFCP, GTP, DHCP, UPF and Linux required.",
+            "PFCP, GTP, DHCP, UPF"
+        );
+        MatchResponse response = engine.match(request);
+        assertTrue(response.matchedSkills().contains("5G Core"));
+        assertTrue(response.matchedSkills().contains("DHCP"));
+        assertTrue(response.reasons().stream().anyMatch(reason -> reason.contains("selected job target profile")));
+    }
+
+    @Test
     void doesNotTreatSubstringsInsideJavaScriptNoSqlOrDigitalAsSkills() {
         LocalMiniLmEncoder encoder = mock(LocalMiniLmEncoder.class);
         when(encoder.similarity(anyString(), anyString())).thenReturn(0.90);
