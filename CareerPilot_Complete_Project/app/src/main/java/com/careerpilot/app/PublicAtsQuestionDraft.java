@@ -136,19 +136,17 @@ final class PublicAtsQuestionDraft {
         } else if ("phone".equals(key) || "phone_number".equals(key)) {
             if (!("input_text".equals(normalizedType) || "input_phone".equals(normalizedType))) return "";
             profileKey = "phone";
-        } else if ("first_name".equals(key) || "firstname".equals(key) || "given_name".equals(key)) {
+        } else if ("first_name".equals(key) || "firstname".equals(key) || "given_name".equals(key) || "givenname".equals(key) || "forename".equals(key)) {
             if (!isTextType(normalizedType)) return "";
             return namePart(profile.get("fullName"), true);
-        } else if ("last_name".equals(key) || "lastname".equals(key) || "family_name".equals(key)) {
+        } else if ("last_name".equals(key) || "lastname".equals(key) || "family_name".equals(key) || "familyname".equals(key) || "surname".equals(key)) {
             if (!isTextType(normalizedType)) return "";
             return namePart(profile.get("fullName"), false);
         } else return "";
 
         String value = profile.get(profileKey);
-        if (value == null) return "";
-        String clean = value.trim();
-        if (clean.length() > 2000) clean = clean.substring(0, 2000);
-        return clean;
+        if ("email".equals(profileKey)) return cleanEmail(value, 2000);
+        return cleanProfileText(value, 2000);
     }
 
     /**
@@ -277,13 +275,49 @@ final class PublicAtsQuestionDraft {
 
     /** Derives first/last-name fields only from the user's saved full name. */
     private static String namePart(String fullName, boolean first) {
-        if (fullName == null) return "";
-        String clean = fullName.replaceAll("[\\p{Cntrl}]", " ")
-            .replaceAll("\\s+", " ").trim();
+        String clean = cleanProfileText(fullName, 2000);
         if (clean.isEmpty()) return "";
         int split = clean.indexOf(' ');
         if (split < 0) return first ? clean : "";
         return first ? clean.substring(0, split) : clean.substring(split + 1).trim();
+    }
+
+    /** Normalizes Unicode whitespace/control separators for names and readable contact fields. */
+    private static String cleanProfileText(String value, int maxChars) {
+        if (value == null || value.isEmpty()) return "";
+        StringBuilder clean = new StringBuilder(Math.min(value.length(), maxChars));
+        boolean pendingSpace = false;
+        for (int offset = 0; offset < value.length();) {
+            int cp = value.codePointAt(offset);
+            offset += Character.charCount(cp);
+            if (Character.isISOControl(cp) || Character.isWhitespace(cp) || Character.isSpaceChar(cp)) {
+                pendingSpace = clean.length() > 0;
+                continue;
+            }
+            if (pendingSpace) {
+                if (clean.length() >= maxChars) break;
+                clean.append(' ');
+                pendingSpace = false;
+            }
+            int count = Character.charCount(cp);
+            if (clean.length() + count > maxChars) break;
+            clean.appendCodePoint(cp);
+        }
+        return clean.toString().trim();
+    }
+
+    /** Email values must not acquire spaces from CR/LF, NBSP or other formatting separators. */
+    private static String cleanEmail(String value, int maxChars) {
+        if (value == null || value.isEmpty()) return "";
+        StringBuilder clean = new StringBuilder(Math.min(value.length(), maxChars));
+        for (int offset = 0; offset < value.length();) {
+            int cp = value.codePointAt(offset);
+            offset += Character.charCount(cp);
+            if (Character.isISOControl(cp) || Character.isWhitespace(cp) || Character.isSpaceChar(cp)) continue;
+            if (clean.length() + Character.charCount(cp) > maxChars) break;
+            clean.appendCodePoint(cp);
+        }
+        return clean.toString();
     }
 
     private static boolean isTextType(String type) {
