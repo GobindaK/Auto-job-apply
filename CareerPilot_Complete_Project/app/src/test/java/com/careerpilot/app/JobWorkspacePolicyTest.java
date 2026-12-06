@@ -28,6 +28,22 @@ public class JobWorkspacePolicyTest {
         assertEquals(Arrays.asList("u3","u4"), JobWorkspacePolicy.mergeScreenshotUris(a.screenshotUris, Arrays.asList("u3","u4"), false));
     }
 
+    @Test public void addingScreenshotsAppendsReviewedTextButReplaceReplacesIt() {
+        JobWorkspacePolicy.JobRecord job = new JobWorkspacePolicy.JobRecord("A", "https://jobs.example/a",
+            "Existing description with responsibilities and required skills.", "network", Arrays.asList("old"));
+        assertTrue(JobWorkspacePolicy.commitReviewedOcr(job,
+            "Existing description with responsibilities and required skills.\\n\\n[Additional screenshot OCR]\\nNew OCR section with more required job skills and details.",
+            Arrays.asList("new"), false));
+        assertTrue(job.ocrText.contains("Existing description"));
+        assertTrue(job.ocrText.contains("New OCR section"));
+        assertEquals(Arrays.asList("old","new"), job.screenshotUris);
+        assertTrue(JobWorkspacePolicy.commitReviewedOcr(job,
+            "Replacement job description contains enough reviewed responsibilities and required skills.",
+            Arrays.asList("replacement"), true));
+        assertFalse(job.ocrText.contains("Existing description"));
+        assertEquals(Arrays.asList("replacement"), job.screenshotUris);
+    }
+
     @Test public void failedOrEmptyOcrNeverCommitsDescriptionOrScreenshots() {
         JobWorkspacePolicy.JobRecord job = new JobWorkspacePolicy.JobRecord("A", "https://jobs.example/a", "existing valid description", "profile-a", Arrays.asList("old"));
         assertFalse(JobWorkspacePolicy.commitReviewedOcr(job, "", Arrays.asList("new"), true));
