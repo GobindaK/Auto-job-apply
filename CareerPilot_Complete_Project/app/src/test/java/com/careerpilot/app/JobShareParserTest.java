@@ -4,6 +4,29 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class JobShareParserTest {
+    @Test public void ignoresAndroidShareSubjectBoilerplateAndUsesSharedJobTitle() {
+        String payload = "Senior Protocol Engineer\nNiral Networks · Bengaluru\n"
+            + "C, Linux, 5G Core\nhttps://www.linkedin.com/jobs/view/123456789";
+        JobShareParser.ParsedJob linkedin = JobShareParser.parse(payload, "Job from LinkedIn");
+        assertNotNull(linkedin);
+        assertEquals("Senior Protocol Engineer", linkedin.title);
+        assertEquals("Niral Networks", linkedin.company);
+        assertEquals("Bengaluru", linkedin.location);
+
+        JobShareParser.ParsedJob naukri = JobShareParser.parse(
+            "Network Software Engineer\nAcme · Remote\nhttps://www.naukri.com/job-listings-network-123",
+            "Shared job from Naukri");
+        assertNotNull(naukri);
+        assertEquals("Network Software Engineer", naukri.title);
+    }
+
+    @Test public void preservesRealTitlesContainingJobBoardNames() {
+        JobShareParser.ParsedJob job = JobShareParser.parse(
+            "https://www.linkedin.com/jobs/view/123456789", "LinkedIn Software Engineer");
+        assertNotNull(job);
+        assertEquals("LinkedIn Software Engineer", job.title);
+    }
+
     @Test public void parsesHtmlSharePayloadLocallyAndPreservesTheListingUrl() {
         String url = "https://www.linkedin.com/jobs/view/123456789";
         String html = "<div><a href=\"" + url + "\">Senior Java Developer</a></div>"

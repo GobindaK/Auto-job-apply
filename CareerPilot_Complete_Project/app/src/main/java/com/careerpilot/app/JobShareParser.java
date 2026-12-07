@@ -251,6 +251,13 @@ final class JobShareParser {
         title = title.replaceAll("(?i)\\s*[-|·]\\s*(linkedin|naukri)(\\.com)?\\s*$", "").trim();
         String lower = title.toLowerCase(Locale.ROOT);
         if (lower.isEmpty() || lower.equals("share") || lower.equals("linkedin") || lower.equals("naukri")
+            || lower.equals("job") || lower.equals("job opportunity")
+            || lower.equals("linkedin job") || lower.equals("naukri job")
+            || lower.equals("job from linkedin") || lower.equals("job from naukri")
+            || lower.equals("job on linkedin") || lower.equals("job on naukri")
+            || lower.equals("shared from linkedin") || lower.equals("shared from naukri")
+            || lower.equals("shared job from linkedin") || lower.equals("shared job from naukri")
+            || lower.equals("job opportunity on linkedin") || lower.equals("job opportunity on naukri")
             || lower.contains("job alert") || lower.contains("jobs for you")
             || lower.contains("job recommendations")) return "";
         return title;
