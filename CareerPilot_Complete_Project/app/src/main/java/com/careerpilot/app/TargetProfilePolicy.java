@@ -42,10 +42,16 @@ final class TargetProfilePolicy {
     static Decision decide(List<Profile> profiles, String title, String description, String selectedId) {
         if (profiles == null || profiles.isEmpty()) return new Decision(null, true, 0, 0);
         if (selectedId != null) for (Profile p : profiles)
-            if (selectedId.equals(p.id)) return new Decision(p, false, 100, 100);
+            if (p != null && selectedId.equals(p.id)) return new Decision(p, false, 100, 100);
         List<Profile> valid = new ArrayList<>();
         for (Profile p : profiles) if (p != null) valid.add(p);
-        if (valid.size() == 1) return new Decision(valid.get(0), false, score(valid.get(0), title, description), 100);
+        if (valid.size() == 1) {
+            Profile only = valid.get(0);
+            int onlyScore = score(only, title, description);
+            // A sole profile is not automatically a match when the job text provides no
+            // evidence for it. Keep the candidate visible, but require confirmation.
+            return new Decision(only, onlyScore < MIN_CLEAR_SCORE, onlyScore, 100);
+        }
         Profile first = null, second = null; int top = -1, next = -1;
         for (Profile p : valid) {
             int value = score(p, title, description);
