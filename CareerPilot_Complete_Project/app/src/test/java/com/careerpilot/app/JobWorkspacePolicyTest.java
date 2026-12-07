@@ -77,6 +77,28 @@ public class JobWorkspacePolicyTest {
         assertEquals("linux", selected.suggested.id);
     }
 
+    @Test public void singleProfileWithWeakEvidenceStillRequiresConfirmation() {
+        TargetProfilePolicy.Profile network = new TargetProfilePolicy.Profile("network", "Networking", "5G Protocol Engineer", "PFCP GTP DHCP UPF");
+        TargetProfilePolicy.Decision weak = TargetProfilePolicy.decide(
+            Collections.singletonList(network), "General Engineer", "team communication", "");
+        assertTrue(weak.requiresChoice);
+        assertEquals("network", weak.suggested.id);
+        TargetProfilePolicy.Decision strong = TargetProfilePolicy.decide(
+            Collections.singletonList(network), "5G Protocol Engineer", "PFCP GTP DHCP UPF", "");
+        assertFalse(strong.requiresChoice);
+    }
+
+    @Test public void nullProfileEntryDoesNotBreakPersistedSelectionLookup() {
+        TargetProfilePolicy.Profile network = new TargetProfilePolicy.Profile("network", "Networking", "Network Engineer", "C DHCP");
+        TargetProfilePolicy.Decision selected = TargetProfilePolicy.decide(
+            Arrays.asList((TargetProfilePolicy.Profile) null, network), "Network Engineer", "DHCP", "network");
+        assertFalse(selected.requiresChoice);
+        assertEquals("network", selected.suggested.id);
+        TargetProfilePolicy.Decision fallback = TargetProfilePolicy.decide(
+            Arrays.asList((TargetProfilePolicy.Profile) null, network), "General role", "unrelated", "missing-id");
+        assertTrue(fallback.requiresChoice);
+    }
+
     @Test public void uniquelyClearProfileCanBeSuggestedButLowConfidenceCannot() {
         TargetProfilePolicy.Profile network = new TargetProfilePolicy.Profile("network", "Networking", "5G Protocol Engineer", "PFCP GTP DHCP UPF SMF");
         TargetProfilePolicy.Profile linux = new TargetProfilePolicy.Profile("linux", "Linux", "Linux Systems Engineer", "kernel drivers systemd");
