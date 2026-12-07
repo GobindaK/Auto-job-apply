@@ -5,7 +5,7 @@ import static org.junit.Assert.*;
 
 public class JobShareParserTest {
     @Test public void rejectsGenericBoardSharePhrasesAndFallsBackToPayloadTitle() {
-        String payload = "Staff Network Engineer\\nAcme · Bengaluru\\n"
+        String payload = "Staff Network Engineer\nAcme · Bengaluru\n"
             + "Linux, C, packet processing\\nhttps://www.linkedin.com/jobs/view/123456789";
         String[] genericSubjects = {
             "Check out this job on LinkedIn", "View this role via Naukri",
