@@ -15,12 +15,12 @@ public class JobWorkspacePolicyTest {
     }
 
     @Test public void jobAOcrAndProfileCannotOverwriteJobB() {
-        JobWorkspacePolicy.JobRecord a = new JobWorkspacePolicy.JobRecord("A", "https://jobs.example/a", "", "", Collections.emptyList());
-        JobWorkspacePolicy.JobRecord b = new JobWorkspacePolicy.JobRecord("B", "https://jobs.example/b", "", "", Collections.emptyList());
+        JobWorkspacePolicy.JobRecord a = new JobWorkspacePolicy.JobRecord("A", "https://jobs.example/a", "", "network", Collections.emptyList());
+        JobWorkspacePolicy.JobRecord b = new JobWorkspacePolicy.JobRecord("B", "https://jobs.example/b", "", "linux", Collections.emptyList());
         assertTrue(JobWorkspacePolicy.commitReviewedOcr(a, "Networking role responsibilities and required skills", Arrays.asList("content://a/1"), true));
-        b.selectedProfileId = "linux";
         assertTrue(JobWorkspacePolicy.commitReviewedOcr(b, "Linux systems role responsibilities and required skills", Arrays.asList("content://b/1"), true));
         assertEquals("A", a.id); assertEquals("https://jobs.example/a", a.originalUrl);
+        assertEquals("network", a.selectedProfileId);
         assertEquals("networking role responsibilities and required skills", a.ocrText.toLowerCase());
         assertEquals("B", b.id); assertEquals("linux", b.selectedProfileId);
         assertEquals("content://a/1", a.screenshotUris.get(0));
@@ -40,7 +40,7 @@ public class JobWorkspacePolicyTest {
         JobWorkspacePolicy.JobRecord job = new JobWorkspacePolicy.JobRecord("A", "https://jobs.example/a",
             "Existing description with responsibilities and required skills.", "network", Arrays.asList("old"));
         assertTrue(JobWorkspacePolicy.commitReviewedOcr(job,
-            "Existing description with responsibilities and required skills.\\n\\n[Additional screenshot OCR]\\nNew OCR section with more required job skills and details.",
+            "Existing description with responsibilities and required skills.\n\n[Additional screenshot OCR]\nNew OCR section with more required job skills and details.",
             Arrays.asList("new"), false));
         assertTrue(job.ocrText.contains("Existing description"));
         assertTrue(job.ocrText.contains("New OCR section"));
@@ -56,6 +56,12 @@ public class JobWorkspacePolicyTest {
         JobWorkspacePolicy.JobRecord job = new JobWorkspacePolicy.JobRecord("A", "https://jobs.example/a", "existing valid description", "profile-a", Arrays.asList("old"));
         assertFalse(JobWorkspacePolicy.commitReviewedOcr(job, "", Arrays.asList("new"), true));
         assertFalse(JobWorkspacePolicy.commitReviewedOcr(job, "too short", Arrays.asList("new"), true));
+        assertFalse(JobWorkspacePolicy.commitReviewedOcr(job,
+            "A sufficiently long reviewed description that must not commit without a selected screenshot URI",
+            Arrays.asList(" ", "\t"), true));
+        assertFalse(JobWorkspacePolicy.commitReviewedOcr(job,
+            "A sufficiently long reviewed description that must not commit when screenshot selection is empty",
+            Collections.emptyList(), true));
         assertEquals("existing valid description", job.ocrText);
         assertEquals(Arrays.asList("old"), job.screenshotUris);
         assertEquals("profile-a", job.selectedProfileId);
