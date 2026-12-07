@@ -26,6 +26,21 @@ public class JobWorkspacePolicyTest {
         assertEquals(100, match.score);
     }
 
+    @Test public void unicodeCombiningMarksStayInsideBengaliWords() {
+        TargetProfilePolicy.Profile profile = new TargetProfilePolicy.Profile(
+            "bn", "বাংলা", "নেটওয়ার্ক", "");
+        assertEquals(100, TargetProfilePolicy.score(profile, "নেটওয়ার্ক", ""));
+        // Prefix fragments must not create a misleading partial skill match.
+        assertEquals(0, TargetProfilePolicy.score(profile, "নেটওয়ার্কিং", ""));
+    }
+
+    @Test public void unicodeNormalizationMatchesCanonicallyEquivalentText() {
+        String decomposed = java.text.Normalizer.normalize("নেটওয়ার্ক", java.text.Normalizer.Form.NFD);
+        TargetProfilePolicy.Profile profile = new TargetProfilePolicy.Profile(
+            "bn-nfd", "বাংলা", decomposed, "");
+        assertEquals(100, TargetProfilePolicy.score(profile, "নেটওয়ার্ক", ""));
+    }
+
     @Test public void repeatedProfileEditActionsHaveDistinctAccessibleNames() {
         assertEquals("Edit target profile: Networking", TargetProfilePolicy.editActionLabel("  Networking  "));
         assertEquals("Edit target profile: Linux Systems", TargetProfilePolicy.editActionLabel("Linux\nSystems"));
