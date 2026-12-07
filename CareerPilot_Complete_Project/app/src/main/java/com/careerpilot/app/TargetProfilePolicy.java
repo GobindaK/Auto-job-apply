@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.text.Normalizer;
 
 /** Candidate-target profile suggestions; the single master resume is never copied or mutated. */
 final class TargetProfilePolicy {
@@ -78,11 +79,34 @@ final class TargetProfilePolicy {
         int found = 0; for (String token : expected) if (actual.contains(token)) found++;
         return (int)Math.round(100.0 * found / expected.size());
     }
+    /**
+     * Tokenize Unicode role/skill text without dropping meaningful one-letter
+     * language names such as C and R. The previous ASCII-only expression also
+     * made profiles written in Bengali and other scripts score as empty.
+     */
     private static Set<String> tokens(String value) {
         Set<String> result = new LinkedHashSet<>();
-        for (String token : value.split("[^a-z0-9+#.]+"))
-            if (token.length() > 1) result.add(token);
+        String normalized = Normalizer.normalize(value, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+        StringBuilder token = new StringBuilder();
+        for (int offset = 0; offset < normalized.length();) {
+            int codePoint = normalized.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            if (Character.isLetterOrDigit(codePoint) || codePoint == '+' || codePoint == '#') {
+                token.appendCodePoint(codePoint);
+            } else {
+                addToken(result, token);
+            }
+        }
+        addToken(result, token);
         return result;
+    }
+
+    private static void addToken(Set<String> result, StringBuilder token) {
+        if (token.length() == 0) return;
+        String value = token.toString();
+        // Keep C/R and their language variants; discard ordinary one-letter noise.
+        if (value.length() > 1 || "c".equals(value) || "r".equals(value)) result.add(value);
+        token.setLength(0);
     }
     private static String clean(String value) { return value == null ? "" : value.trim(); }
     private static String safe(String value) { return value == null ? "" : value; }
