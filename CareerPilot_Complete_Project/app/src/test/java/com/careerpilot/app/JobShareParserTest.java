@@ -4,6 +4,28 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class JobShareParserTest {
+    @Test public void rejectsGenericBoardSharePhrasesAndFallsBackToPayloadTitle() {
+        String payload = "Staff Network Engineer\nAcme · Bengaluru\n"
+            + "Linux, C, packet processing\nhttps://www.linkedin.com/jobs/view/123456789";
+        String[] genericSubjects = {
+            "Check out this job on LinkedIn", "View this role via Naukri",
+            "Job shared on LinkedIn.com", "Opportunity posted from Naukri"
+        };
+        for (String subject : genericSubjects) {
+            JobShareParser.ParsedJob job = JobShareParser.parse(payload, subject);
+            assertNotNull(subject, job);
+            assertEquals(subject, "Staff Network Engineer", job.title);
+        }
+    }
+
+    @Test public void doesNotRejectActualRoleTitlesThatMentionBoardWords() {
+        JobShareParser.ParsedJob job = JobShareParser.parse(
+            "https://www.linkedin.com/jobs/view/123456789", "Naukri Integration Engineer");
+        assertNotNull(job);
+        assertEquals("Naukri Integration Engineer", job.title);
+    }
+
+
     @Test public void ignoresAndroidShareSubjectBoilerplateAndUsesSharedJobTitle() {
         String payload = "Senior Protocol Engineer\nNiral Networks · Bengaluru\n"
             + "C, Linux, 5G Core\nhttps://www.linkedin.com/jobs/view/123456789";
