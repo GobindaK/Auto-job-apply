@@ -50,7 +50,7 @@ final class TargetProfilePolicy {
             int onlyScore = score(only, title, description);
             // A sole profile is not automatically a match when the job text provides no
             // evidence for it. Keep the candidate visible, but require confirmation.
-            return new Decision(only, onlyScore >= MIN_CLEAR_SCORE, onlyScore, 100);
+            return new Decision(only, onlyScore < MIN_CLEAR_SCORE, onlyScore, 100);
         }
         Profile first = null, second = null; int top = -1, next = -1;
         for (Profile p : valid) {
