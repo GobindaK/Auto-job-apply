@@ -245,12 +245,23 @@ final class JobShareParser {
         return host.equals(domain) || host.endsWith("." + domain);
     }
 
+    /** Strictly recognize generic share captions without rejecting real role names. */
+    private static boolean isGenericBoardShareSubject(String value) {
+        if (value == null) return false;
+        String normalized = value.toLowerCase(Locale.ROOT)
+            .replaceAll("[\\p{Z}\\s]+", " ")
+            .replaceAll("[.!?]+$", "").trim();
+        return normalized.matches("^(?:(?:check out|view|see|open|discover) (?:this )?(?:job|role|opportunity)|(?:job|role|opportunity) (?:shared|posted|found|listed)) (?:on|at|via|from) (?:linkedin|naukri)(?:\\.com)?$")
+            || normalized.matches("^(?:shared|recommended) (?:job|role|opportunity) (?:on|at|via|from) (?:linkedin|naukri)(?:\\.com)?$");
+    }
+
     private static String cleanTitle(String value) {
         if (value == null) return "";
         String title = URL_PATTERN.matcher(normalizeSharedText(value)).replaceAll(" ").trim();
         title = title.replaceAll("(?i)\\s*[-|·]\\s*(linkedin|naukri)(\\.com)?\\s*$", "").trim();
         String lower = title.toLowerCase(Locale.ROOT);
-        if (lower.isEmpty() || lower.equals("share") || lower.equals("linkedin") || lower.equals("naukri")
+        if (isGenericBoardShareSubject(title)
+            || lower.isEmpty() || lower.equals("share") || lower.equals("linkedin") || lower.equals("naukri")
             || lower.equals("job") || lower.equals("job opportunity")
             || lower.equals("linkedin job") || lower.equals("naukri job")
             || lower.equals("job from linkedin") || lower.equals("job from naukri")
@@ -334,6 +345,7 @@ final class JobShareParser {
         String candidate = URL_PATTERN.matcher(normalizeSharedText(line)).replaceAll(" ").trim();
         String lower = candidate.toLowerCase(Locale.ROOT);
         if (candidate.isEmpty() || lower.equals("share") || lower.equals("linkedin") || lower.equals("naukri")
+            || isGenericBoardShareSubject(candidate)
             || lower.contains("job alert") || lower.contains("jobs for you") || lower.contains("job recommendations")
             || lower.equals("view job") || lower.equals("view job on linkedin") || lower.equals("view job on naukri")
             || lower.equals("unsubscribe") || lower.equals("open in app")) return "";
