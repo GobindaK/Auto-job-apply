@@ -91,7 +91,9 @@ final class TargetProfilePolicy {
         for (int offset = 0; offset < normalized.length();) {
             int codePoint = normalized.codePointAt(offset);
             offset += Character.charCount(codePoint);
-            if (Character.isLetterOrDigit(codePoint) || codePoint == '+' || codePoint == '#') {
+            if (Character.isLetterOrDigit(codePoint)
+                    || (isCombiningMark(codePoint) && token.length() > 0)
+                    || codePoint == '+' || codePoint == '#') {
                 token.appendCodePoint(codePoint);
             } else {
                 addToken(result, token);
@@ -101,11 +103,23 @@ final class TargetProfilePolicy {
         return result;
     }
 
+    private static boolean isCombiningMark(int codePoint) {
+        int type = Character.getType(codePoint);
+        return type == Character.NON_SPACING_MARK
+            || type == Character.COMBINING_SPACING_MARK
+            || type == Character.ENCLOSING_MARK;
+    }
+
     private static void addToken(Set<String> result, StringBuilder token) {
         if (token.length() == 0) return;
         String value = token.toString();
-        // Keep C/R and their language variants; discard ordinary one-letter noise.
-        if (value.length() > 1 || "c".equals(value) || "r".equals(value)) result.add(value);
+        int count = value.codePointCount(0, value.length());
+        Character.UnicodeScript script = Character.UnicodeScript.of(value.codePointAt(0));
+        // Keep C/R and non-Latin single-code-point words; discard ordinary Latin noise.
+        if (count > 1 || "c".equals(value) || "r".equals(value)
+                || (script != Character.UnicodeScript.LATIN
+                    && script != Character.UnicodeScript.COMMON
+                    && script != Character.UnicodeScript.INHERITED)) result.add(value);
         token.setLength(0);
     }
     private static String clean(String value) { return value == null ? "" : value.trim(); }
