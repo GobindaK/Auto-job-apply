@@ -1257,7 +1257,7 @@ public class MainActivity extends Activity {
     private void promptOcrFailure(ArrayList<Uri> selected,String context,String targetId,boolean replace){
         new AlertDialog.Builder(this).setTitle("Screenshot OCR failed")
             .setMessage("No job data was saved. Retry with clearer screenshots, or enter the job description manually. Your profile and other jobs were not changed.")
-            .setNegativeButton("Close",null)
+            .setNegativeButton("Close",(d,w)->releaseUncommittedScreenshotGrants(selected,targetId))
             .setNeutralButton("Manual edit",(d,w)->showScreenshotReview("",context,selected.size(),targetId,selected,replace))
             .setPositiveButton("Retry OCR",(d,w)->processJobScreenshots(selected,context,targetId,replace)).show();
     }
@@ -2962,7 +2962,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
             .setTitle("Upload screenshots for OCR?")
             .setMessage("CareerPilot will upload "+selected.size()+" selected PNG/JPEG screenshot(s) to your configured backend to extract the job text. Images are processed in temporary files and deleted after OCR. Only the text you review and save is kept. Continue?")
-            .setNegativeButton("Cancel",(dialog,which)->setStatus("Screenshot import cancelled",MUTED))
+            .setNegativeButton("Cancel",(dialog,which)->{releaseUncommittedScreenshotGrants(selected,scopedJobId);setStatus("Screenshot import cancelled",MUTED);})
             .setPositiveButton("Upload & extract",(dialog,which)->{
                 setStatus("Uploading selected screenshots securely for server OCR…",BRAND);
                 worker.execute(()->{
@@ -3073,11 +3073,11 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams descParams=new LinearLayout.LayoutParams(-1,dp(280));descParams.topMargin=dp(4);descParams.bottomMargin=dp(8);form.addView(description,descParams);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(form);
         new AlertDialog.Builder(this).setTitle(existing==null?"Review imported job":"Review screenshots for this job").setView(scroll)
-            .setNegativeButton("Discard",(d,w)->setStatus("Screenshot import discarded",MUTED))
+            .setNegativeButton("Discard",(d,w)->{releaseUncommittedScreenshotGrants(selectedUris,targetJobId);setStatus("Screenshot import discarded",MUTED);})
             .setPositiveButton("Save job details",(d,w)->{
                 String desc=description.getText().toString().trim(),jobUrl=url.getText().toString().trim();
-                if(!JobWorkspacePolicy.canCommitOcr(desc)){toast("Add at least 30 characters of reviewed job text. Nothing was saved.");return;}
-                if(!jobUrl.isEmpty()&&!validHttpUrl(jobUrl)){toast("Enter a valid listing URL or keep the existing link.");return;}
+                if(!JobWorkspacePolicy.canCommitOcr(desc)){releaseUncommittedScreenshotGrants(selectedUris,targetJobId);toast("Add at least 30 characters of reviewed job text. Nothing was saved; reselect screenshots to retry.");return;}
+                if(!jobUrl.isEmpty()&&!validHttpUrl(jobUrl)){releaseUncommittedScreenshotGrants(selectedUris,targetJobId);toast("Enter a valid listing URL. No screenshots were saved; reselect them to retry.");return;}
                 try{
                     JSONObject job=existing==null?new JSONObject():existing;
                     if(existing==null)job.put("jobId",UUID.randomUUID().toString());
@@ -3090,20 +3090,46 @@ public class MainActivity extends Activity {
                         job.put("identityUrl",JobShareParser.identityUrlFor(job.optString("url","")));
                     }
                     if(!job.has("location")||job.optString("location","").isEmpty())job.put("location",prefs.getString("location",""));
+                    List<String> previousScreenshotUris=jobScreenshotUris(job);
                     JobWorkspacePolicy.JobRecord workspace=workspaceFromJson(job);
                     List<String> uris=new ArrayList<>();for(Uri uri:selectedUris)if(uri!=null)uris.add(uri.toString());
-                    if(!JobWorkspacePolicy.commitReviewedOcr(workspace,desc,uris,replaceScreenshots)){toast("Could not save OCR to this job. Try again.");return;}
+                    if(!JobWorkspacePolicy.commitReviewedOcr(workspace,desc,uris,replaceScreenshots)){releaseUncommittedScreenshotGrants(selectedUris,targetJobId);toast("Could not save OCR to this job. Reselect screenshots and try again.");return;}
                     job.put("jobId",workspace.id);job.put("description",workspace.ocrText);job.put("skills",workspace.ocrText);
                     JSONArray savedUris=new JSONArray();for(String uri:workspace.screenshotUris)savedUris.put(uri);job.put("screenshotUris",savedUris);
                     job.put("source","Screenshot OCR");if(!job.has("status"))job.put("status","New");
                     if(existing==null)results.add(0,job);
                     ensureTargetProfileForJob(job,false,null);
                     persistJobWorkspace(job);persistImportedJobs();persist();
+                    releaseScreenshotGrantsNoLongerReferenced(previousScreenshotUris);
                     show(currentTab.equals("Applications")?"Applications":"Discover");
                     toast(existing==null?"Job saved with its own screenshots and profile selection.":"Screenshots and reviewed OCR saved to this job.");
                 }catch(Exception error){toast("Could not save the reviewed job details.");}
             }).show();
     }
+    private List<String> jobScreenshotUris(JSONObject job){
+        List<String> values=new ArrayList<>();
+        JSONArray array=job==null?null:job.optJSONArray("screenshotUris");
+        if(array!=null)for(int i=0;i<array.length();i++){String value=array.optString(i,"").trim();if(!value.isEmpty())values.add(value);}
+        return values;
+    }
+
+    /** Release only screenshot URI grants no longer referenced by a saved or imported job. */
+    private void releaseScreenshotGrantsNoLongerReferenced(List<String> candidates){
+        if(candidates==null||candidates.isEmpty())return;
+        Set<String> retained=new HashSet<>();
+        for(JSONObject job:saved)retained.addAll(jobScreenshotUris(job));
+        for(JSONObject job:results)retained.addAll(jobScreenshotUris(job));
+        for(String value:ScreenshotGrantCleanupPolicy.unreferencedUris(candidates,retained)){
+            try{getContentResolver().releasePersistableUriPermission(Uri.parse(value),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+        }
+    }
+
+    private void releaseUncommittedScreenshotGrants(List<Uri> selected,String targetJobId){
+        List<String> candidates=new ArrayList<>();
+        if(selected!=null)for(Uri uri:selected)if(uri!=null)candidates.add(uri.toString());
+        releaseScreenshotGrantsNoLongerReferenced(candidates);
+    }
+
     private JSONObject findJobById(String id){
         for(JSONObject j:results)if(id.equals(j.optString("jobId")))return j;
         for(JSONObject j:saved)if(id.equals(j.optString("jobId")))return j;
