@@ -47,12 +47,10 @@ final class JobWorkspacePolicy {
                                     List<String> selectedUris, boolean replace) {
         if (job == null || !canCommitOcr(reviewedText) || !hasUsableScreenshotUri(selectedUris)) return false;
         List<String> merged = mergeScreenshotUris(job.screenshotUris, selectedUris, replace);
-        String reviewed = reviewedText.trim();
-        if (!replace && !job.ocrText.isEmpty() && !reviewed.startsWith(job.ocrText)) {
-            job.ocrText = job.ocrText + "\n\n[Additional screenshot OCR]\n" + reviewed;
-        } else {
-            job.ocrText = reviewed;
-        }
+        // The review editor is the canonical job description. Its initial value already
+        // contains existing text plus any newly extracted OCR; append here would duplicate
+        // old text whenever a user manually reordered or corrected the description.
+        job.ocrText = reviewedText.trim();
         job.screenshotUris.clear();
         job.screenshotUris.addAll(merged);
         return true;
