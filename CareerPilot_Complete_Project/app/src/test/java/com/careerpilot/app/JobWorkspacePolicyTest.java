@@ -87,6 +87,16 @@ public class JobWorkspacePolicyTest {
         assertEquals(Arrays.asList("replacement"), job.screenshotUris);
     }
 
+    @Test public void manualReviewIsCanonicalAndDoesNotReappendStaleOcr() {
+        JobWorkspacePolicy.JobRecord job = new JobWorkspacePolicy.JobRecord("A", "https://jobs.example/a",
+            "Old OCR sentence that the user corrected.", "network", Arrays.asList("old"));
+        String edited = "Corrected and reordered description with enough responsibilities and required skills for review.";
+        assertTrue(JobWorkspacePolicy.commitReviewedOcr(job, edited, Arrays.asList("new"), false));
+        assertEquals(edited, job.ocrText);
+        assertFalse(job.ocrText.contains("Old OCR sentence"));
+        assertEquals(Arrays.asList("old", "new"), job.screenshotUris);
+    }
+
     @Test public void failedOrEmptyOcrNeverCommitsDescriptionOrScreenshots() {
         JobWorkspacePolicy.JobRecord job = new JobWorkspacePolicy.JobRecord("A", "https://jobs.example/a", "existing valid description", "profile-a", Arrays.asList("old"));
         assertFalse(JobWorkspacePolicy.commitReviewedOcr(job, "", Arrays.asList("new"), true));
