@@ -6,6 +6,41 @@ import java.util.Collections;
 import static org.junit.Assert.*;
 
 public class JobWorkspacePolicyTest {
+    @Test public void tokenizerPreservesCAndCppSkillsInJobText() {
+        TargetProfilePolicy.Profile profile = new TargetProfilePolicy.Profile(
+            "c-network", "C Network", "Protocol Developer", "C C++ PFCP");
+        TargetProfilePolicy.Decision match = TargetProfilePolicy.decide(
+            Collections.singletonList(profile), "Protocol Developer",
+            "Develop in C/C++ and implement PFCP", "");
+        assertFalse(match.requiresChoice);
+        assertEquals(100, match.score);
+    }
+
+    @Test public void tokenizerMatchesUnicodeProfileText() {
+        TargetProfilePolicy.Profile profile = new TargetProfilePolicy.Profile(
+            "bn", "বাংলা", "নেটওয়ার্ক ইঞ্জিনিয়ার", "প্রোটোকল DHCP");
+        TargetProfilePolicy.Decision match = TargetProfilePolicy.decide(
+            Collections.singletonList(profile), "নেটওয়ার্ক ইঞ্জিনিয়ার",
+            "প্রোটোকল DHCP", "");
+        assertFalse(match.requiresChoice);
+        assertEquals(100, match.score);
+    }
+
+    @Test public void unicodeCombiningMarksStayInsideBengaliWords() {
+        TargetProfilePolicy.Profile profile = new TargetProfilePolicy.Profile(
+            "bn", "বাংলা", "নেটওয়ার্ক", "");
+        assertEquals(100, TargetProfilePolicy.score(profile, "নেটওয়ার্ক", ""));
+        // Prefix fragments must not create a misleading partial skill match.
+        assertEquals(0, TargetProfilePolicy.score(profile, "নেটওয়ার্কিং", ""));
+    }
+
+    @Test public void unicodeNormalizationMatchesCanonicallyEquivalentText() {
+        String decomposed = java.text.Normalizer.normalize("নেটওয়ার্ক", java.text.Normalizer.Form.NFD);
+        TargetProfilePolicy.Profile profile = new TargetProfilePolicy.Profile(
+            "bn-nfd", "বাংলা", decomposed, "");
+        assertEquals(100, TargetProfilePolicy.score(profile, "নেটওয়ার্ক", ""));
+    }
+
     @Test public void repeatedProfileEditActionsHaveDistinctAccessibleNames() {
         assertEquals("Edit target profile: Networking", TargetProfilePolicy.editActionLabel("  Networking  "));
         assertEquals("Edit target profile: Linux Systems", TargetProfilePolicy.editActionLabel("Linux\nSystems"));

@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.text.Normalizer;
 
 /** Candidate-target profile suggestions; the single master resume is never copied or mutated. */
 final class TargetProfilePolicy {
@@ -78,11 +79,48 @@ final class TargetProfilePolicy {
         int found = 0; for (String token : expected) if (actual.contains(token)) found++;
         return (int)Math.round(100.0 * found / expected.size());
     }
+    /**
+     * Tokenize Unicode role/skill text without dropping meaningful one-letter
+     * language names such as C and R. The previous ASCII-only expression also
+     * made profiles written in Bengali and other scripts score as empty.
+     */
     private static Set<String> tokens(String value) {
         Set<String> result = new LinkedHashSet<>();
-        for (String token : value.split("[^a-z0-9+#.]+"))
-            if (token.length() > 1) result.add(token);
+        String normalized = Normalizer.normalize(value, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+        StringBuilder token = new StringBuilder();
+        for (int offset = 0; offset < normalized.length();) {
+            int codePoint = normalized.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            if (Character.isLetterOrDigit(codePoint)
+                    || (isCombiningMark(codePoint) && token.length() > 0)
+                    || codePoint == '+' || codePoint == '#') {
+                token.appendCodePoint(codePoint);
+            } else {
+                addToken(result, token);
+            }
+        }
+        addToken(result, token);
         return result;
+    }
+
+    private static boolean isCombiningMark(int codePoint) {
+        int type = Character.getType(codePoint);
+        return type == Character.NON_SPACING_MARK
+            || type == Character.COMBINING_SPACING_MARK
+            || type == Character.ENCLOSING_MARK;
+    }
+
+    private static void addToken(Set<String> result, StringBuilder token) {
+        if (token.length() == 0) return;
+        String value = token.toString();
+        int count = value.codePointCount(0, value.length());
+        Character.UnicodeScript script = Character.UnicodeScript.of(value.codePointAt(0));
+        // Keep C/R and non-Latin single-code-point words; discard ordinary Latin noise.
+        if (count > 1 || "c".equals(value) || "r".equals(value)
+                || (script != Character.UnicodeScript.LATIN
+                    && script != Character.UnicodeScript.COMMON
+                    && script != Character.UnicodeScript.INHERITED)) result.add(value);
+        token.setLength(0);
     }
     private static String clean(String value) { return value == null ? "" : value.trim(); }
     private static String safe(String value) { return value == null ? "" : value; }
