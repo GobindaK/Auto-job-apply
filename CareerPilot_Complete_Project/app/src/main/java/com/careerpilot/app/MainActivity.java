@@ -1393,7 +1393,7 @@ public class MainActivity extends Activity {
         Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         picker.setType("image/*");picker.addCategory(Intent.CATEGORY_OPENABLE);
         picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
-        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try{startActivityForResult(picker,PICK_JOB_IMAGES);}
         catch(Exception error){screenshotTargetJobId="";screenshotReplaceMode=false;toast("Could not open the screenshot picker.");}
     }
@@ -1416,7 +1416,10 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode==PICK_JOB_IMAGES){
-            if(resultCode!=RESULT_OK||data==null){toast("No screenshots selected.");return;}
+            if(resultCode!=RESULT_OK||data==null){
+                screenshotTargetJobId="";screenshotReplaceMode=false;
+                toast("No screenshots selected.");return;
+            }
             ArrayList<Uri> images=new ArrayList<>();
             if(data.getClipData()!=null){
                 ClipData clip=data.getClipData();
@@ -1424,9 +1427,24 @@ public class MainActivity extends Activity {
                     Uri uri=clip.getItemAt(i).getUri();if(uri!=null)images.add(uri);
                 }
             }else if(data.getData()!=null)images.add(data.getData());
-            if(images.isEmpty()){toast("Choose image screenshots to import.");return;}
-            int grantFlags=data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION;
-            for(Uri uri:images)try{getContentResolver().takePersistableUriPermission(uri,grantFlags);}catch(Exception ignored){}
+            if(images.isEmpty()){
+                screenshotTargetJobId="";screenshotReplaceMode=false;
+                toast("Choose image screenshots to import.");return;
+            }
+            int grantFlags=data.getFlags();
+            if(!ScreenshotSelectionPolicy.hasPersistableReadGrant(grantFlags,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)){
+                screenshotTargetJobId="";screenshotReplaceMode=false;
+                toast("Android did not grant lasting access to these screenshots. Please select them again.");return;
+            }
+            try{
+                for(Uri uri:images)getContentResolver().takePersistableUriPermission(
+                    uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }catch(Exception grantError){
+                screenshotTargetJobId="";screenshotReplaceMode=false;
+                toast("Could not keep screenshot access after restart. Nothing was imported; please retry.");return;
+            }
             processJobScreenshots(images,"",screenshotTargetJobId,screenshotReplaceMode);
             screenshotTargetJobId="";screenshotReplaceMode=false;return;
         }
