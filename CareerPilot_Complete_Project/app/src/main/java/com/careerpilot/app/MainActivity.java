@@ -1439,8 +1439,17 @@ public class MainActivity extends Activity {
                 toast("Android did not grant lasting access to these screenshots. Please select them again.");return;
             }
             try{
-                for(Uri uri:images)getContentResolver().takePersistableUriPermission(
-                    uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                PersistableUriGrantTransaction.acquireAll(images,
+                    new PersistableUriGrantTransaction.GrantOps<Uri>() {
+                        @Override public void take(Uri uri) {
+                            getContentResolver().takePersistableUriPermission(
+                                uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        }
+                        @Override public void release(Uri uri) {
+                            getContentResolver().releasePersistableUriPermission(
+                                uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        }
+                    });
             }catch(Exception grantError){
                 screenshotTargetJobId="";screenshotReplaceMode=false;
                 toast("Could not keep screenshot access after restart. Nothing was imported; please retry.");return;
