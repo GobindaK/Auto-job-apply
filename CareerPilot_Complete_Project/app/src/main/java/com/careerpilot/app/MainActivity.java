@@ -2400,7 +2400,7 @@ public class MainActivity extends Activity {
             syncJobResolutionMetadataTo(source, existing, recordId);
         }
         for (JSONObject existing : results) {
-            syncJobResolutionMetadataTo(source, existing, identityKey);
+            syncJobResolutionMetadataTo(source, existing, recordId);
         }
     }
 
