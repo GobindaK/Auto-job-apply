@@ -1537,7 +1537,7 @@ public class MainActivity extends Activity {
             String desc=description.getText().toString().trim();
             if(desc.isEmpty()){toast("Paste the job description before matching.");return;}
             try{
-                String previousKey=jobIdentityKey(job);
+                String previousJobId=ensureJobRecordId(job);
                 job.put("title",title.getText().toString().trim().isEmpty()?"Job opening":title.getText().toString().trim());
                 job.put("company",company.getText().toString().trim());
                 job.put("location",location.getText().toString().trim());
@@ -1545,7 +1545,7 @@ public class MainActivity extends Activity {
                 job.put("skills",desc);
                 invalidateApplicationDraft(job);
                 invalidateAiMatch(job);
-                syncEditedJobCopies(job,previousKey);
+                syncEditedJobCopies(job,previousJobId);
                 persist();
                 persistImportedJobs();
                 show(currentTab);
@@ -1554,16 +1554,20 @@ public class MainActivity extends Activity {
         }).show();
     }
 
-    private void syncEditedJobCopies(JSONObject source, String previousIdentityKey) {
-        if (source == null || previousIdentityKey == null || previousIdentityKey.isEmpty()) return;
-        syncEditedJobCopiesIn(saved, source, previousIdentityKey);
-        syncEditedJobCopiesIn(results, source, previousIdentityKey);
+    private void syncEditedJobCopies(JSONObject source, String previousJobId) {
+        if (source == null || previousJobId == null || previousJobId.trim().isEmpty()) return;
+        syncEditedJobCopiesIn(saved, source, previousJobId);
+        syncEditedJobCopiesIn(results, source, previousJobId);
     }
 
     private void syncEditedJobCopiesIn(List<JSONObject> collection, JSONObject source,
-                                       String previousIdentityKey) {
+                                       String previousJobId) {
         for (JSONObject existing : collection) {
-            if (existing == source || !previousIdentityKey.equals(jobIdentityKey(existing))) continue;
+            // Saved and imported arrays may hold two serialized views of the same job.
+            // Stable IDs identify those mirrors; URL/company identity does not, because
+            // separate application records can legitimately share a listing URL.
+            if (existing == source || !JobRecordSyncPolicy.isSameRecord(
+                    previousJobId, existing.optString("jobId", ""))) continue;
             try {
                 existing.put("title", source.optString("title", ""));
                 existing.put("company", source.optString("company", ""));
