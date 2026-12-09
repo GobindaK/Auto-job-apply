@@ -2960,7 +2960,13 @@ public class MainActivity extends Activity {
         final String requestToken=aiToken==null?"":aiToken;
         if(!ApplicationRoutePolicy.isSafeBackendBaseUrl(requestBase)
                 ||requestToken.length()<32){
-            toast("Set a valid HTTPS backend URL and access token in Profile before OCR.");
+            // The picker grant is persisted, but no job owns these screenshots yet.
+            // Release any newly selected URI that is not referenced by another job;
+            // otherwise leaving this screen strands access after the user is sent
+            // to Profile to configure the OCR backend.
+            releaseUncommittedScreenshotGrants(selected,scopedJobId);
+            setStatus("OCR is not configured · screenshots were not saved",0xffb42318);
+            toast("Set a valid HTTPS backend URL and access token in Profile, then reselect screenshots. No job or profile data was changed.");
             show("Profile");return;
         }
         new AlertDialog.Builder(this)
