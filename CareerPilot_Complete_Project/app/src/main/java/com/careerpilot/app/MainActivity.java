@@ -2161,7 +2161,7 @@ public class MainActivity extends Activity {
             invalidateAiMatch(job);
             syncEditedJobCopies(job, previousKey);
         } else {
-            syncJobResolutionMetadata(job, jobIdentityKey(job));
+            syncJobResolutionMetadata(job, ensureJobRecordId(job));
         }
         persist();
         persistImportedJobs();
@@ -2459,7 +2459,7 @@ public class MainActivity extends Activity {
                 }
             }
             for (JSONObject existing : results) {
-                if (existing != job && !key.isEmpty() && key.equals(jobIdentityKey(existing))) {
+                if (existing != job && JobRecordSyncPolicy.isSameRecord(key,ensureJobRecordId(existing))) {
                     existing.put("applicationStatus", status);
                     existing.put("applicationError", error == null ? "" : error);
                 }
