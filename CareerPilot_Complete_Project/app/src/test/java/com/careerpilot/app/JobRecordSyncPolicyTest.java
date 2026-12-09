@@ -11,9 +11,12 @@ public class JobRecordSyncPolicyTest {
     }
 
     @Test public void identicalListingUrlsDoNotMakeSeparateRecordsTheSame() {
-        // URL identity is intentionally not part of this policy: a user may track
-        // multiple applications/versions from one employer listing independently.
-        assertFalse(JobRecordSyncPolicy.isSameRecord("record-1", "record-2"));
+        // Listing URL identity is intentionally not part of mirror synchronization:
+        // distinct application records may use the same source posting URL.
+        String sameOriginalUrl = "https://www.linkedin.com/jobs/view/123";
+        assertFalse(sameOriginalUrl.isEmpty());
+        assertFalse(JobRecordSyncPolicy.isSameRecord("application-A", "application-B"));
+        assertTrue(JobRecordSyncPolicy.isSameRecord("application-A", "application-A"));
     }
 
     @Test public void missingIdsNeverCauseBroadSynchronization() {

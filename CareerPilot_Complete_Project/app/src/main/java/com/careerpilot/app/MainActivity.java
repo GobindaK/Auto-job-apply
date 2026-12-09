@@ -533,8 +533,8 @@ public class MainActivity extends Activity {
     }
     String jobIdentityKey(JSONObject job){return JobShareParser.identityKey(job.optString("url",""),job.optString("identityUrl",""),job.optString("title",""),job.optString("company",""));}
     boolean containsJob(List<JSONObject> collection,JSONObject candidate){
-        String key=jobIdentityKey(candidate);if(key.isEmpty())return false;
-        for(JSONObject existing:collection)if(key.equals(jobIdentityKey(existing)))return true;
+        String recordId=ensureJobRecordId(candidate);
+        for(JSONObject existing:collection)if(JobRecordSyncPolicy.isSameRecord(recordId,ensureJobRecordId(existing)))return true;
         return false;
     }
     private boolean backfillStoredIdentityUrl(JSONObject job) {
@@ -557,6 +557,7 @@ public class MainActivity extends Activity {
     }
 
     void save(JSONObject job){
+        ensureJobRecordId(job);
         if(containsJob(saved,job)){
             show(currentTab);
             toast("Already in Applications.");
@@ -667,7 +668,7 @@ public class MainActivity extends Activity {
         }).show();
     }
     private void syncJobStatusCopies(JSONObject source,String targetStatus,String appliedDate){
-        String key=jobIdentityKey(source);
+        String key=ensureJobRecordId(source);
         long confirmedAt="Applied".equals(targetStatus)?System.currentTimeMillis():0L;
         updateJobStatusFields(source,targetStatus,appliedDate,confirmedAt);
         syncJobStatusCopiesIn(saved,source,key,targetStatus,appliedDate,confirmedAt);
@@ -679,7 +680,7 @@ public class MainActivity extends Activity {
                                        String targetStatus,String appliedDate,long confirmedAt){
         if(key==null||key.isEmpty())return;
         for(JSONObject existing:collection){
-            if(existing==source||!key.equals(jobIdentityKey(existing)))continue;
+            if(existing==source||!JobRecordSyncPolicy.isSameRecord(key,ensureJobRecordId(existing)))continue;
             updateJobStatusFields(existing,targetStatus,appliedDate,confirmedAt);
         }
     }
@@ -921,9 +922,7 @@ public class MainActivity extends Activity {
     }
 
     private String tailoringJobKey(JSONObject job) {
-        String key = jobIdentityKey(job);
-        if (!key.isEmpty()) return key;
-        return "fallback:" + job.optString("company", "") + "|" + job.optString("title", "");
+        return "record:" + ensureJobRecordId(job);
     }
 
     private String tailoringJobFingerprint(JSONObject job) {
@@ -1892,7 +1891,7 @@ public class MainActivity extends Activity {
             else job.put("applicationRouteVerifiedAt", System.currentTimeMillis());
 
             String coverLetter = letter.getText().toString().trim();
-            String fingerprint = ApplicationDraftBuilder.fingerprint(jobIdentityKey(job), finalFields, coverLetter);
+            String fingerprint = ApplicationDraftBuilder.fingerprint("record:" + ensureJobRecordId(job), finalFields, coverLetter);
             JSONObject serializedFields = new JSONObject();
             for (Map.Entry<String,String> entry : finalFields.entrySet()) {
                 serializedFields.put(entry.getKey(), entry.getValue());
@@ -1915,9 +1914,9 @@ public class MainActivity extends Activity {
             job.remove("applicationError");
 
             JSONObject savedJob = null;
-            String key = jobIdentityKey(job);
+            String key = ensureJobRecordId(job);
             for (JSONObject existing : saved) {
-                if (!key.isEmpty() && key.equals(jobIdentityKey(existing))) {
+                if (JobRecordSyncPolicy.isSameRecord(key,ensureJobRecordId(existing))) {
                     savedJob = existing;
                     break;
                 }
@@ -2096,7 +2095,7 @@ public class MainActivity extends Activity {
             job.put("jobResolutionProvider", provider);
             job.put("jobResolutionMessage", message);
             job.put("jobResolutionAt", System.currentTimeMillis());
-            syncJobResolutionMetadata(job, jobIdentityKey(job));
+            syncJobResolutionMetadata(job, ensureJobRecordId(job));
             persist();
             persistImportedJobs();
             toast(message);
@@ -2104,7 +2103,7 @@ public class MainActivity extends Activity {
             return;
         }
 
-        String previousKey = jobIdentityKey(job);
+        String previousKey = ensureJobRecordId(job);
         boolean changed = false;
         String title = response.optString("title", "").trim();
         if (!title.isEmpty() && (job.optString("title", "").trim().isEmpty()
@@ -2162,7 +2161,7 @@ public class MainActivity extends Activity {
             invalidateAiMatch(job);
             syncEditedJobCopies(job, previousKey);
         } else {
-            syncJobResolutionMetadata(job, jobIdentityKey(job));
+            syncJobResolutionMetadata(job, ensureJobRecordId(job));
         }
         persist();
         persistImportedJobs();
@@ -2395,18 +2394,18 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void syncJobResolutionMetadata(JSONObject source, String identityKey) {
-        if (source == null || identityKey == null || identityKey.isEmpty()) return;
+    private void syncJobResolutionMetadata(JSONObject source, String recordId) {
+        if (source == null || recordId == null || recordId.isEmpty()) return;
         for (JSONObject existing : saved) {
-            syncJobResolutionMetadataTo(source, existing, identityKey);
+            syncJobResolutionMetadataTo(source, existing, recordId);
         }
         for (JSONObject existing : results) {
-            syncJobResolutionMetadataTo(source, existing, identityKey);
+            syncJobResolutionMetadataTo(source, existing, recordId);
         }
     }
 
-    private void syncJobResolutionMetadataTo(JSONObject source, JSONObject existing, String identityKey) {
-        if (existing == null || existing == source || !identityKey.equals(jobIdentityKey(existing))) return;
+    private void syncJobResolutionMetadataTo(JSONObject source, JSONObject existing, String recordId) {
+        if (existing == null || existing == source || !JobRecordSyncPolicy.isSameRecord(recordId,ensureJobRecordId(existing))) return;
         String previousQuestions = publicAtsQuestionSnapshot(existing);
         copyPublicAtsMetadata(source, existing);
         if (!previousQuestions.equals(publicAtsQuestionSnapshot(existing))) {
@@ -2449,18 +2448,18 @@ public class MainActivity extends Activity {
     }
 
     private void updateApplicationStatus(JSONObject job, String status, String error) {
-        String key = jobIdentityKey(job);
+        String key = ensureJobRecordId(job);
         try {
             job.put("applicationStatus", status);
             job.put("applicationError", error == null ? "" : error);
             for (JSONObject existing : saved) {
-                if (existing != job && !key.isEmpty() && key.equals(jobIdentityKey(existing))) {
+                if (existing != job && JobRecordSyncPolicy.isSameRecord(key,ensureJobRecordId(existing))) {
                     existing.put("applicationStatus", status);
                     existing.put("applicationError", error == null ? "" : error);
                 }
             }
             for (JSONObject existing : results) {
-                if (existing != job && !key.isEmpty() && key.equals(jobIdentityKey(existing))) {
+                if (existing != job && JobRecordSyncPolicy.isSameRecord(key,ensureJobRecordId(existing))) {
                     existing.put("applicationStatus", status);
                     existing.put("applicationError", error == null ? "" : error);
                 }
@@ -2520,7 +2519,7 @@ public class MainActivity extends Activity {
 
     private void syncAiMatchResultCopies(JSONObject source, JSONObject response,
                                          int score, boolean recommended) {
-        String key = jobIdentityKey(source);
+        String key = ensureJobRecordId(source);
         if (key.isEmpty()) return;
         syncAiMatchResultCopiesIn(saved, source, key, response, score, recommended);
         syncAiMatchResultCopiesIn(results, source, key, response, score, recommended);
@@ -2530,7 +2529,7 @@ public class MainActivity extends Activity {
                                            String key, JSONObject response,
                                            int score, boolean recommended) {
         for (JSONObject existing : collection) {
-            if (existing == source || !key.equals(jobIdentityKey(existing))) continue;
+            if (existing == source || !JobRecordSyncPolicy.isSameRecord(key,ensureJobRecordId(existing))) continue;
             try {
                 applyAiMatchFields(existing, response, score, recommended);
             } catch (Exception ignored) { }
@@ -2538,11 +2537,11 @@ public class MainActivity extends Activity {
     }
 
     private void removeNonRecommendedImportedCopies(JSONObject source) {
-        String key = jobIdentityKey(source);
+        String key = ensureJobRecordId(source);
         Iterator<JSONObject> iterator = results.iterator();
         while (iterator.hasNext()) {
             JSONObject existing = iterator.next();
-            if (existing == source || (!key.isEmpty() && key.equals(jobIdentityKey(existing)))) {
+            if (existing == source || JobRecordSyncPolicy.isSameRecord(key,ensureJobRecordId(existing))) {
                 iterator.remove();
             }
         }
