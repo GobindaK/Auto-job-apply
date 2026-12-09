@@ -4,7 +4,7 @@ Native Android job-search companion built with Java.
 
 ## Current features
 
-Current main-branch release: **2.2.35** (version code 58; issue #57's job-specific screenshot OCR and target-profile workflow is merged). GitHub Actions verified the merge commit `63d64e8b8193f77524a0ba65ca2e0c6d42533cc9`: unit tests, debug APK assembly, package metadata and artifact upload passed.
+Current main-branch Android build: **2.2.37** (version code 60). The latest merged change, PR #70, synchronizes edits only between serialized copies carrying the same stable `jobId`; URL/company duplicate identity is not used to propagate edits across separate application records. GitHub Actions run [#469](https://github.com/GobindaK/Auto-job-apply/actions/runs/48214091440) verified main commit `1449f95b538f8117662cc0b2280ceb6f445ef895`: unit tests, debug APK assembly, package metadata verification and artifact upload passed. Artifact [16241093557](https://github.com/GobindaK/Auto-job-apply/actions/runs/48214091440/artifacts/16241093557) is the debug APK archive for that exact commit.
 
 - Student-friendly bottom navigation for Discover, Applications, Resume and Profile.
 - Native buttons use visible pressed-state ripples; status banners use semantic success, warning, error and informational surfaces, and bottom tabs expose button role and selected state to accessibility services.
