@@ -533,8 +533,8 @@ public class MainActivity extends Activity {
     }
     String jobIdentityKey(JSONObject job){return JobShareParser.identityKey(job.optString("url",""),job.optString("identityUrl",""),job.optString("title",""),job.optString("company",""));}
     boolean containsJob(List<JSONObject> collection,JSONObject candidate){
-        String key=jobIdentityKey(candidate);if(key.isEmpty())return false;
-        for(JSONObject existing:collection)if(key.equals(jobIdentityKey(existing)))return true;
+        String recordId=ensureJobRecordId(candidate);
+        for(JSONObject existing:collection)if(JobRecordSyncPolicy.isSameRecord(recordId,ensureJobRecordId(existing)))return true;
         return false;
     }
     private boolean backfillStoredIdentityUrl(JSONObject job) {
@@ -668,7 +668,7 @@ public class MainActivity extends Activity {
         }).show();
     }
     private void syncJobStatusCopies(JSONObject source,String targetStatus,String appliedDate){
-        String key=jobIdentityKey(source);
+        String key=ensureJobRecordId(source);
         long confirmedAt="Applied".equals(targetStatus)?System.currentTimeMillis():0L;
         updateJobStatusFields(source,targetStatus,appliedDate,confirmedAt);
         syncJobStatusCopiesIn(saved,source,key,targetStatus,appliedDate,confirmedAt);
