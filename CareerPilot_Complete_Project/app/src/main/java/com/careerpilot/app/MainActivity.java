@@ -30,6 +30,7 @@ public class MainActivity extends Activity {
     private static final int MAX_JOB_SCREENSHOTS=12;
     private String screenshotTargetJobId="";
     private boolean screenshotReplaceMode=false;
+    private boolean screenshotPickIsJobScoped=false;
     SharedPreferences prefs, securePrefs;
     LinearLayout content, navigation;
     final ArrayList<TextView> navigationItems = new ArrayList<>();
@@ -102,6 +103,11 @@ public class MainActivity extends Activity {
 
     public void onCreate(Bundle b){
         super.onCreate(b);
+        if(b!=null){
+            screenshotTargetJobId=b.getString("pendingScreenshotJobId","");
+            screenshotReplaceMode=b.getBoolean("pendingScreenshotReplace",false);
+            screenshotPickIsJobScoped=b.getBoolean("pendingScreenshotJobScoped",false);
+        }
         WindowCompat.setDecorFitsSystemWindows(getWindow(),false);
         PDFBoxResourceLoader.init(getApplicationContext());
         try {
@@ -1389,6 +1395,7 @@ public class MainActivity extends Activity {
     private void pickJobScreenshots(JSONObject job,boolean replace){
         screenshotTargetJobId=job==null?"":ensureJobRecordId(job);
         screenshotReplaceMode=replace;
+        screenshotPickIsJobScoped=job!=null;
         Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         picker.setType("image/*");picker.addCategory(Intent.CATEGORY_OPENABLE);
         picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
@@ -1416,7 +1423,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode==PICK_JOB_IMAGES){
             if(resultCode!=RESULT_OK||data==null){
-                screenshotTargetJobId="";screenshotReplaceMode=false;
+                clearPendingScreenshotPick();
                 toast("No screenshots selected.");return;
             }
             ArrayList<Uri> images=new ArrayList<>();
@@ -1427,14 +1434,14 @@ public class MainActivity extends Activity {
                 }
             }else if(data.getData()!=null)images.add(data.getData());
             if(images.isEmpty()){
-                screenshotTargetJobId="";screenshotReplaceMode=false;
+                clearPendingScreenshotPick();
                 toast("Choose image screenshots to import.");return;
             }
             int grantFlags=data.getFlags();
             if(!ScreenshotSelectionPolicy.hasPersistableReadGrant(grantFlags,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION,
                     Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)){
-                screenshotTargetJobId="";screenshotReplaceMode=false;
+                clearPendingScreenshotPick();
                 toast("Android did not grant lasting access to these screenshots. Please select them again.");return;
             }
             try{
@@ -1450,11 +1457,16 @@ public class MainActivity extends Activity {
                         }
                     });
             }catch(Exception grantError){
-                screenshotTargetJobId="";screenshotReplaceMode=false;
+                clearPendingScreenshotPick();
                 toast("Could not keep screenshot access after restart. Nothing was imported; please retry.");return;
             }
+            if(!ScreenshotPickerTargetPolicy.canProcess(screenshotPickIsJobScoped,screenshotTargetJobId)){
+                releaseUncommittedScreenshotGrants(images,screenshotTargetJobId);
+                clearPendingScreenshotPick();
+                toast("This job was not restored after Android reclaimed the screen. Reopen the job and select screenshots again.");return;
+            }
             processJobScreenshots(images,"",screenshotTargetJobId,screenshotReplaceMode);
-            screenshotTargetJobId="";screenshotReplaceMode=false;return;
+            clearPendingScreenshotPick();return;
         }
         if(requestCode!=PICK_PDF||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
         final Uri selectedUri=data.getData();
@@ -3277,5 +3289,14 @@ String bounded(String value,int max){if(value==null)return "";String clean=value
     }
     void load(){try{JSONArray a=new JSONArray(prefs.getString("jobs","[]"));boolean changed=false;for(int i=0;i<a.length();i++){JSONObject j=a.getJSONObject(i);if(j.optString("jobId","").isEmpty()){ensureJobRecordId(j);changed=true;}saved.add(j);}if(changed)persist();}catch(Exception e){}}
     void persist(){JSONArray a=new JSONArray();for(JSONObject j:saved)a.put(j);prefs.edit().putString("jobs",a.toString()).apply();}
+    private void clearPendingScreenshotPick(){
+        screenshotTargetJobId="";screenshotReplaceMode=false;screenshotPickIsJobScoped=false;
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        out.putString("pendingScreenshotJobId",screenshotTargetJobId);
+        out.putBoolean("pendingScreenshotReplace",screenshotReplaceMode);
+        out.putBoolean("pendingScreenshotJobScoped",screenshotPickIsJobScoped);
+        super.onSaveInstanceState(out);
+    }
     protected void onDestroy(){super.onDestroy();worker.shutdownNow();}
 }
