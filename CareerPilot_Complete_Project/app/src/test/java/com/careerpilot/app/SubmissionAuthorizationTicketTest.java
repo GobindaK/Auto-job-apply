@@ -32,15 +32,26 @@ public class SubmissionAuthorizationTicketTest {
         assertFalse(ticket.consume("ats:greenhouse:other-job", HASH, 1001L));
         assertFalse(ticket.consume(JOB, HASH.replace('a', 'b'), 1001L));
         assertFalse(ticket.isConsumed());
+        assertFalse(ticket.isInvalidated());
         assertTrue(ticket.consume(JOB, HASH, 1001L));
     }
 
-    @Test public void expiryAndClockRollbackFailClosed() {
+    @Test public void expiryPermanentlyInvalidatesTicket() {
+        SubmissionAuthorizationTicket ticket =
+            SubmissionAuthorizationTicket.issue(true, JOB, HASH, 1000L, 5000L);
+        assertFalse(ticket.consume(JOB, HASH, 6000L));
+        assertTrue(ticket.isInvalidated());
+        // A later wall-clock rollback or caller timestamp correction cannot revive approval.
+        assertFalse(ticket.consume(JOB, HASH, 2000L));
+        assertFalse(ticket.isConsumed());
+    }
+
+    @Test public void clockRollbackPermanentlyInvalidatesTicket() {
         SubmissionAuthorizationTicket ticket =
             SubmissionAuthorizationTicket.issue(true, JOB, HASH, 1000L, 5000L);
         assertFalse(ticket.consume(JOB, HASH, 999L));
-        assertFalse(ticket.consume(JOB, HASH, 6000L));
-        assertFalse(ticket.isConsumed());
+        assertTrue(ticket.isInvalidated());
+        assertFalse(ticket.consume(JOB, HASH, 1001L));
     }
 
     @Test public void concurrentAttemptsCanConsumeOnlyOnce() throws Exception {
