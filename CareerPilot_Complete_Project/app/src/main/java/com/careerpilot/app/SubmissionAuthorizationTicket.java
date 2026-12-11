@@ -2,7 +2,6 @@ package com.careerpilot.app;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Short-lived, single-use authorization ticket for a future supported submission adapter.
@@ -19,7 +18,8 @@ public final class SubmissionAuthorizationTicket {
     private final String draftFingerprint;
     private final long issuedAtMillis;
     private final long expiresAtMillis;
-    private final AtomicBoolean consumed = new AtomicBoolean(false);
+    private boolean consumed;
+    private boolean invalidated;
 
     private SubmissionAuthorizationTicket(String jobIdentity, String draftFingerprint,
                                          long issuedAtMillis, long expiresAtMillis) {
@@ -51,24 +51,40 @@ public final class SubmissionAuthorizationTicket {
     }
 
     /**
-     * Atomically consumes approval for one exact job/draft pair.
-     * Failed mismatches do not consume the ticket; expiry and clock rollback do.
+     * Consumes approval for one exact job/draft pair.
+     *
+     * A mismatch does not consume approval, allowing the legitimate draft to be retried.
+     * Observing expiry or a clock rollback permanently invalidates this ticket so a later
+     * timestamp correction cannot revive stale authorization. Callers should supply a
+     * monotonic elapsed-time value, not wall-clock time.
      */
-    public boolean consume(String requestedJobIdentity, String requestedFingerprint, long nowMillis) {
-        if (nowMillis < issuedAtMillis || nowMillis >= expiresAtMillis) return false;
+    public synchronized boolean consume(String requestedJobIdentity,
+                                        String requestedFingerprint,
+                                        long nowMillis) {
+        if (consumed || invalidated) return false;
+        if (nowMillis < issuedAtMillis || nowMillis >= expiresAtMillis) {
+            invalidated = true;
+            return false;
+        }
         String job = requestedJobIdentity == null ? "" : requestedJobIdentity.trim();
-        String fingerprint = requestedFingerprint == null ? "" : requestedFingerprint.trim().toLowerCase();
+        String fingerprint = requestedFingerprint == null
+            ? "" : requestedFingerprint.trim().toLowerCase();
         if (!constantTimeEquals(jobIdentity, job)
             || !constantTimeEquals(draftFingerprint, fingerprint)) return false;
-        return consumed.compareAndSet(false, true);
+        consumed = true;
+        return true;
     }
 
     public long expiresAtMillis() {
         return expiresAtMillis;
     }
 
-    public boolean isConsumed() {
-        return consumed.get();
+    public synchronized boolean isConsumed() {
+        return consumed;
+    }
+
+    synchronized boolean isInvalidated() {
+        return invalidated;
     }
 
     private static boolean isSha256(String value) {
