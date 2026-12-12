@@ -90,23 +90,23 @@ public final class ApplicationDraftBuilder {
         String experience = value(fields, "experience");
         String relevantSkills = value(fields, "relevantSkills");
 
-        StringBuilder letter = new StringBuilder("Dear Hiring Team,\\n\\n");
+        StringBuilder letter = new StringBuilder("Dear Hiring Team,\n\n");
         letter.append("I am interested in the ")
             .append(title.isEmpty() ? "open" : title)
             .append(" role");
         if (!company.isEmpty()) letter.append(" at ").append(company);
-        letter.append(".\\n\\n");
+        letter.append(".\n\n");
 
         List<String> facts = new ArrayList<>();
-        String normalizedExperience = experience.replaceAll("(?i)\\s*(?:years?|yrs?)\\s*$", "").trim();
+        String normalizedExperience = experience.replaceAll("(?i)\s*(?:years?|yrs?)\s*$", "").trim();
         if (!normalizedExperience.isEmpty()) {
             facts.add("My profile lists " + normalizedExperience + " years of experience");
         }
         if (!relevantSkills.isEmpty()) facts.add("My resume text includes references to " + relevantSkills);
-        if (!facts.isEmpty()) letter.append(String.join(". ", facts)).append(".\\n\\n");
-        if (hasResume) letter.append("I have a current resume available for your review.\\n\\n");
+        if (!facts.isEmpty()) letter.append(String.join(". ", facts)).append(".\n\n");
+        if (hasResume) letter.append("I have a current resume available for your review.\n\n");
         letter.append("I would welcome the opportunity to discuss how my background aligns with the role.")
-            .append("\\n\\nRegards,\\n")
+            .append("\n\nRegards,\n")
             .append(name.isEmpty() ? "[Your name]" : name);
         return letter.toString();
     }
@@ -131,7 +131,7 @@ public final class ApplicationDraftBuilder {
 
     private static void append(StringBuilder target, String key, String value) {
         String safe = value == null ? "" : value;
-        target.append(key.length()).append(':').append(key).append(safe.length()).append(':').append(safe).append('\\n');
+        target.append(key.length()).append(':').append(key).append(safe.length()).append(':').append(safe).append('\n');
     }
 
     private static String value(Map<String,String> fields, String key) {
