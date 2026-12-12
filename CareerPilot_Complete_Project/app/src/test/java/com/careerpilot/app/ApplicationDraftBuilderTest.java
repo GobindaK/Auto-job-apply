@@ -25,48 +25,61 @@ public class ApplicationDraftBuilderTest {
         Map<String,String> fields = ApplicationDraftBuilder.build(profile, job);
         assertEquals("Candidate", fields.get("fullName"));
         assertEquals("Network Software Engineer", fields.get("jobTitle"));
-        assertEquals("https://careers.example.com/jobs/123", fields.get("applicationUrl"));
+        assertEquals("", fields.get("applicationUrl"));
+        assertEquals("https://careers.example.com/jobs/123", fields.get("candidateApplicationUrl"));
+        assertEquals("false", fields.get("applicationRouteVerified"));
         assertEquals("", fields.get("phone"));
         assertEquals("", fields.get("expectedCtc"));
         assertEquals("C++, Linux", fields.get("relevantSkills"));
     }
 
     @Test
-    public void prefillsOnlySafeUnverifiedSharedApplyCandidateWithoutVerifyingIt() {
+    public void unverifiedCandidatesNeverBecomeApplicationRoutes() {
         Map<String,String> job = new LinkedHashMap<>();
         job.put("jobTitle", "Engineer");
         job.put("company", "Example");
         job.put("candidateApplicationStatus", "UNVERIFIED");
         job.put("candidateApplicationUrl", "https://jobs.lever.co/example/short-id");
         Map<String,String> fields = ApplicationDraftBuilder.build(null, job);
-        assertEquals("https://jobs.lever.co/example/short-id", fields.get("applicationUrl"));
+        assertEquals("", fields.get("applicationUrl"));
+        assertEquals("https://jobs.lever.co/example/short-id", fields.get("candidateApplicationUrl"));
 
         job.put("candidateApplicationStatus", "AMBIGUOUS");
         assertEquals("", ApplicationDraftBuilder.build(null, job).get("applicationUrl"));
-
         job.put("candidateApplicationStatus", "UNVERIFIED");
         job.put("candidateApplicationUrl", "https://www.linkedin.com/jobs/view/123");
-        assertEquals("", ApplicationDraftBuilder.build(null, job).get("applicationUrl"));
-
-        job.put("applicationUrl", "https://careers.example.com/jobs/123");
-        assertEquals("https://careers.example.com/jobs/123", ApplicationDraftBuilder.build(null, job).get("applicationUrl"));
+        assertEquals("", ApplicationDraftBuilder.build(null, job).get("candidateApplicationUrl"));
     }
 
     @Test
-    public void reportsMissingContactResumeAndRouteInformation() {
+    public void onlyExplicitlyVerifiedSafeEmployerRouteIsAccepted() {
+        Map<String,String> job = new LinkedHashMap<>();
+        job.put("applicationUrl", "https://careers.example.com/jobs/123");
+        assertEquals("", ApplicationDraftBuilder.build(null, job).get("applicationUrl"));
+        job.put("applicationRouteVerified", "true");
+        assertEquals("https://careers.example.com/jobs/123",
+            ApplicationDraftBuilder.build(null, job).get("applicationUrl"));
+        job.put("applicationUrl", "http://careers.example.com/jobs/123");
+        assertEquals("", ApplicationDraftBuilder.build(null, job).get("applicationUrl"));
+    }
+
+    @Test
+    public void reportsMissingContactResumeAndVerifiedRoute() {
         Map<String,String> fields = new LinkedHashMap<>();
         fields.put("fullName", "Candidate");
         fields.put("jobTitle", "Engineer");
         fields.put("company", "Example");
+        fields.put("originalListingUrl", "https://www.linkedin.com/jobs/view/123");
+        fields.put("candidateApplicationUrl", "https://careers.example.com/jobs/123");
         List<String> missing = ApplicationDraftBuilder.missingRequiredFields(fields, false);
         assertTrue(missing.contains("Email address"));
         assertTrue(missing.contains("Mobile number"));
-        assertTrue(missing.contains("Application route URL"));
+        assertTrue(missing.contains("Verified employer application route"));
         assertTrue(missing.contains("Resume PDF"));
     }
 
     @Test
-    public void acceptsEitherOriginalListingOrUserVerifiedEmployerRoute() {
+    public void verifiedRouteAndCompleteContactAndResumeSatisfyRequirements() {
         Map<String,String> fields = new LinkedHashMap<>();
         fields.put("fullName", "Candidate");
         fields.put("email", "candidate@example.com");
@@ -74,8 +87,8 @@ public class ApplicationDraftBuilderTest {
         fields.put("jobTitle", "Engineer");
         fields.put("company", "Example");
         fields.put("applicationUrl", "https://careers.example.com/jobs/123");
-        List<String> missing = ApplicationDraftBuilder.missingRequiredFields(fields, true);
-        assertTrue(missing.isEmpty());
+        fields.put("applicationRouteVerified", "true");
+        assertTrue(ApplicationDraftBuilder.missingRequiredFields(fields, true).isEmpty());
     }
 
     @Test
@@ -116,9 +129,9 @@ public class ApplicationDraftBuilderTest {
         fields.put("jobDescriptionFingerprint", "description-v1");
         fields.put("resumeFingerprint", "resume-v1");
         fields.put("applicationUrl", "https://careers.example.com/jobs/1");
+        fields.put("applicationRouteVerified", "true");
         String first = ApplicationDraftBuilder.fingerprint("url:linkedin/123", fields, "Hello");
         assertEquals(first, ApplicationDraftBuilder.fingerprint("url:linkedin/123", fields, "Hello"));
-
         fields.put("jobDescriptionFingerprint", "description-v2");
         assertNotEquals(first, ApplicationDraftBuilder.fingerprint("url:linkedin/123", fields, "Hello"));
         fields.put("jobDescriptionFingerprint", "description-v1");
