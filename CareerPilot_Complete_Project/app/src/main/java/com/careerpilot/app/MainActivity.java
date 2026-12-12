@@ -1699,6 +1699,8 @@ public class MainActivity extends Activity {
         String originalListingUrl = job.optString("url", "").trim();
         values.put("originalListingUrl", validHttpsUrl(originalListingUrl) ? originalListingUrl : "");
         values.put("applicationUrl", job.optString("applicationUrl", ""));
+        values.put("applicationRouteVerified",
+            "USER_VERIFIED_EMPLOYER_URL".equals(job.optString("applicationRouteSource")) ? "true" : "false");
         return values;
     }
 
