@@ -98,7 +98,7 @@ public final class ApplicationDraftBuilder {
         letter.append(".\\n\\n");
 
         List<String> facts = new ArrayList<>();
-        String normalizedExperience = experience.replaceAll("(?i)\\\\s*(?:years?|yrs?)\\\\s*$", "").trim();
+        String normalizedExperience = experience.replaceAll("(?i)\\s*(?:years?|yrs?)\\s*$", "").trim();
         if (!normalizedExperience.isEmpty()) {
             facts.add("My profile lists " + normalizedExperience + " years of experience");
         }
