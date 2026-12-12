@@ -19,14 +19,25 @@ public final class ApplicationDraftBuilder {
         put(result, "jobLocation", job, "jobLocation");
         put(result, "jobDescriptionFingerprint", job, "jobDescriptionFingerprint");
         put(result, "originalListingUrl", job, "originalListingUrl");
-        put(result, "applicationUrl", job, "applicationUrl");
-        if (result.get("applicationUrl").isEmpty() && job != null
-            && "UNVERIFIED".equals(job.get("candidateApplicationStatus"))) {
-            String candidateUrl = job.get("candidateApplicationUrl");
-            if (SharedApplicationLinkParser.isSafeExternalHttpsUrl(candidateUrl)) {
-                result.put("applicationUrl", candidateUrl.trim());
-            }
+
+        // Keep discovered URLs as review candidates. They do not become the
+        // application route until the user explicitly verifies the employer URL.
+        String candidateStatus = value(job, "candidateApplicationStatus");
+        String candidateUrl = value(job, "candidateApplicationUrl");
+        if (SharedApplicationLinkParser.isSafeExternalHttpsUrl(candidateUrl)) {
+            result.put("candidateApplicationUrl", candidateUrl);
+            result.put("candidateApplicationStatus",
+                candidateStatus.isEmpty() ? "UNVERIFIED" : candidateStatus);
+        } else {
+            result.put("candidateApplicationUrl", "");
+            result.put("candidateApplicationStatus", candidateStatus);
         }
+
+        boolean routeVerified = "true".equalsIgnoreCase(value(job, "applicationRouteVerified"))
+            && ApplicationRoutePolicy.mayUseEmployerRoute(value(job, "applicationUrl"), true);
+        result.put("applicationRouteVerified", Boolean.toString(routeVerified));
+        result.put("applicationUrl", routeVerified ? value(job, "applicationUrl") : "");
+
         put(result, "fullName", profile, "fullName");
         put(result, "email", profile, "email");
         put(result, "phone", profile, "phone");
@@ -54,8 +65,9 @@ public final class ApplicationDraftBuilder {
         require(fields, "phone", "Mobile number", missing);
         require(fields, "jobTitle", "Job title", missing);
         require(fields, "company", "Company", missing);
-        if (value(fields, "originalListingUrl").isEmpty() && value(fields, "applicationUrl").isEmpty()) {
-            missing.add("Application route URL");
+        if (!"true".equalsIgnoreCase(value(fields, "applicationRouteVerified"))
+            || !ApplicationRoutePolicy.mayUseEmployerRoute(value(fields, "applicationUrl"), true)) {
+            missing.add("Verified employer application route");
         }
         if (!hasResume) missing.add("Resume PDF");
         return missing;
