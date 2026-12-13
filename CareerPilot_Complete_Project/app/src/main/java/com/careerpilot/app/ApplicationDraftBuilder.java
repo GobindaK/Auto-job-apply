@@ -19,14 +19,29 @@ public final class ApplicationDraftBuilder {
         put(result, "jobLocation", job, "jobLocation");
         put(result, "jobDescriptionFingerprint", job, "jobDescriptionFingerprint");
         put(result, "originalListingUrl", job, "originalListingUrl");
-        put(result, "applicationUrl", job, "applicationUrl");
-        if (result.get("applicationUrl").isEmpty() && job != null
-            && "UNVERIFIED".equals(job.get("candidateApplicationStatus"))) {
-            String candidateUrl = job.get("candidateApplicationUrl");
-            if (SharedApplicationLinkParser.isSafeExternalHttpsUrl(candidateUrl)) {
-                result.put("applicationUrl", candidateUrl.trim());
-            }
+
+        boolean routeVerified = job != null
+            && "true".equalsIgnoreCase(job.get("applicationRouteVerified"));
+        String suppliedRoute = job == null ? "" : job.get("applicationUrl");
+        if (routeVerified && ApplicationRoutePolicy.mayUseEmployerRoute(suppliedRoute, true)) {
+            result.put("applicationUrl", suppliedRoute.trim());
+            result.put("applicationRouteVerified", "true");
+        } else {
+            result.put("applicationUrl", "");
+            result.put("applicationRouteVerified", "false");
         }
+
+        String candidateUrl = job == null ? "" : job.get("candidateApplicationUrl");
+        if (candidateUrl == null || candidateUrl.trim().isEmpty()) {
+            candidateUrl = suppliedRoute;
+        }
+        if (SharedApplicationLinkParser.isSafeExternalHttpsUrl(candidateUrl)) {
+            result.put("candidateApplicationUrl", candidateUrl.trim());
+        } else {
+            result.put("candidateApplicationUrl", "");
+        }
+        put(result, "candidateApplicationStatus", job, "candidateApplicationStatus");
+
         put(result, "fullName", profile, "fullName");
         put(result, "email", profile, "email");
         put(result, "phone", profile, "phone");
@@ -54,8 +69,10 @@ public final class ApplicationDraftBuilder {
         require(fields, "phone", "Mobile number", missing);
         require(fields, "jobTitle", "Job title", missing);
         require(fields, "company", "Company", missing);
-        if (value(fields, "originalListingUrl").isEmpty() && value(fields, "applicationUrl").isEmpty()) {
-            missing.add("Application route URL");
+        String route = value(fields, "applicationUrl");
+        boolean verified = "true".equalsIgnoreCase(value(fields, "applicationRouteVerified"));
+        if (!ApplicationRoutePolicy.mayUseEmployerRoute(route, verified)) {
+            missing.add("Verified employer application route");
         }
         if (!hasResume) missing.add("Resume PDF");
         return missing;
@@ -101,12 +118,9 @@ public final class ApplicationDraftBuilder {
             append(canonical, "job", jobKey == null ? "" : jobKey);
             Map<String,String> sorted = new TreeMap<>();
             if (fields != null) sorted.putAll(fields);
-            for (Map.Entry<String,String> entry : sorted.entrySet()) {
-                append(canonical, entry.getKey(), entry.getValue());
-            }
+            for (Map.Entry<String,String> entry : sorted.entrySet()) append(canonical, entry.getKey(), entry.getValue());
             append(canonical, "coverLetter", coverLetter == null ? "" : coverLetter);
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                .digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical.toString().getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder();
             for (byte value : digest) hex.append(String.format("%02x", value & 0xff));
             return hex.toString();
@@ -117,8 +131,7 @@ public final class ApplicationDraftBuilder {
 
     private static void append(StringBuilder target, String key, String value) {
         String safe = value == null ? "" : value;
-        target.append(key.length()).append(':').append(key)
-            .append(safe.length()).append(':').append(safe).append('\n');
+        target.append(key.length()).append(':').append(key).append(safe.length()).append(':').append(safe).append('\n');
     }
 
     private static String value(Map<String,String> fields, String key) {
