@@ -2,16 +2,32 @@
 
 Native Android job-search companion built with Java.
 
-## Current features
+## Current verified Android build
 
-Current main-branch Android build: **2.2.37** (version code 60). Merged PR #76 restores the pending job ID, Add/Replace mode and job-scoped/global context when Android recreates `MainActivity` while the system screenshot picker is open. Merged PR #78 hardens short-lived, single-use submission authorization: expiry or a clock-rollback timestamp permanently invalidates the ticket, while wrong-job/draft mismatches remain retryable. Neither change introduces automatic employer submission or changes the backend contract.
+Current main-branch Android build: **2.2.37** (version code 60).
 
-GitHub Actions run [#494](https://github.com/GobindaK/Auto-job-apply/actions/runs/48919728433) passed for exact main commit `479618ea565fd00d86e29b2278d4da2337ea855d`: project verification, Android unit tests, debug APK assembly, package metadata verification and artifact upload. Artifact [16593012544](https://github.com/GobindaK/Auto-job-apply/actions/runs/48919728433/artifacts/16593012544) is the debug APK archive for that exact commit (SHA-256 `9d4b5f55996d9634f68a1cfbd2f9c568201a187ac271e3596e9721e04eb1e413`). Physical-device screenshot URI/process-death validation and TalkBack walkthrough remain outstanding.
+GitHub Actions run [#502](https://github.com/GobindaK/Auto-job-apply/actions/runs/49056680455) passed on exact main commit `ac88e7a530ad8215503c786d80511f1ee6537e7c` on December 13, 2026. The workflow completed project verification, Android unit tests, debug APK assembly, package metadata verification, and artifact upload.
 
-## Application workflow boundaries
+Artifact [16652285395](https://github.com/GobindaK/Auto-job-apply/actions/runs/49056680455/artifacts/16652285395) is the debug APK archive for that exact commit. SHA-256: `0adeaec1a4c0d3dcf7dabeef8f81a9ae82305c26975f02ec1bff178eb0f81fcd`. It expires March 13, 2027. Extract `app-debug.apk` from the archive; this is debug-signed, not a production release.
 
-CareerPilot accepts Android share payloads, retains original listing URLs, deduplicates imported listings, supports job-specific screenshot OCR and profile-aware matching, and resolves supported public ATS job details. Resume matching is local to the backend ONNX model after explicit user consent. Public job resolution does not provide application-question schemas. Employer application submission remains user-controlled; no employer submission adapter is connected. Any future integration must require explicit authorization for the exact job and exact application data, preserve employer confirmation evidence, and fail closed on unsupported or ambiguous routes.
+## Current application workflow
+
+CareerPilot accepts Android `ACTION_SEND`, `ACTION_SEND_MULTIPLE`, `ACTION_VIEW`, and `ACTION_PROCESS_TEXT` payloads for supported LinkedIn and Naukri job links. Shared text, HTML and permitted text/URI stream content are bounded before parsing; binary attachments are not read as text. The parser preserves the original listing URL separately from its normalized identity URL and deduplicates repeated listings while retaining richer shared details.
+
+Job-specific screenshots can be explicitly shared or selected for OCR. Public job-detail resolution is consent-gated and supports Greenhouse, Lever, Ashby and SmartRecruiters public posting endpoints. The resolver does not use private LinkedIn/Naukri pages or authenticated employer APIs. Matching uses local MiniLM ONNX inference with deterministic skill/experience scoring after the user consents to resume/profile processing.
+
+Application drafts use saved profile facts and remain editable. Candidate Apply links returned by shared content or public ATS APIs are unverified suggestions. A draft is complete only when the user confirms a safe HTTPS employer application route. The original listing URL remains separate and is not promoted to an employer route. CareerPilot opens the route for user-directed review; it does not fill or submit employer website forms.
+
+## Authorization and safety boundary
+
+The repository contains fail-closed policy and single-use, short-lived, exact-job/exact-draft authorization primitives for a future supported submission adapter. These primitives do not perform network submission and are not evidence of an employer accepting an application. No employer submission adapter is connected; final submission remains user-controlled.
+
+No LinkedIn/Naukri private-page scraping, CAPTCHA/OTP bypass, third-party password/session-cookie storage, fabricated application answers, or automatic submission is implemented. Resume/profile data is stored in encrypted Android preferences; public ATS lookup receives only the verified job URL, not candidate resume/profile data. The current matching path uses local ONNX inference and does not require an OpenAI/Gemini key.
+
+Physical-device Share URI permission/process-death checks, screenshot-picker lifecycle validation and TalkBack walkthrough remain release validation tasks.
 
 ## Backend deployment
 
-Render service `careerpilot-ai-backend-nu9x` is configured for automatic deployment from `main` after checks pass. The latest observed live deployment is `dep-dcarkk3tqb8s738eee50`, running backend commit `63d64e8b8193f77524a0ba65ca2e0c6d42533cc9` (December 6, 2026). A fresh HTTP health response was not verified during this review. The backend uses local MiniLM ONNX inference and does not require an OpenAI/Gemini key for its current matching path.
+Render service `careerpilot-ai-backend-nu9x` is configured for automatic deployment from `main` after checks pass. The latest observed live deployment is `dep-dcarkk3tqb8s738eee50`, running backend commit `63d64e8b8193f77524a0ba65ca2e0c6d42533cc9` (December 6, 2026). The service is not suspended. A fresh HTTP health response was not verified during the December 13 review.
+
+Backend CI is defined in `.github/workflows/careerpilot-ai-backend.yml` and runs Maven `verify` plus a Docker image build when backend files change. No backend source changed in the December 13 Android route-validation release, so no new backend deployment was triggered.
